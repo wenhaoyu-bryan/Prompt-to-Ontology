@@ -1,6 +1,7 @@
 import { useEffect, useState } from "react";
-import { Alert, Button, Drawer, Skeleton, Tag } from "antd";
+import { Alert, Button, Drawer, Input, Skeleton, Tag } from "antd";
 import {
+  ArrowLeftOutlined,
   ArrowRightOutlined,
   CheckCircleOutlined,
   ClockCircleOutlined,
@@ -8,23 +9,25 @@ import {
   QuestionCircleOutlined,
 } from "@ant-design/icons";
 import { useTranslation } from "react-i18next";
+import { Link, useSearchParams } from "react-router-dom";
 import { api } from "../providers/dataProvider";
 import "./retailReturns.css";
 
 const DEMO_COMPARISON_URL = "/retail-returns/comparison";
+const ELIGIBILITY_URL = "/retail-returns/eligibility";
 
 function dateFormatter(zh, detailed = false) {
   return new Intl.DateTimeFormat(zh ? "zh-CN" : "en-US", {
     timeZone: "UTC",
     month: "short",
     day: "numeric",
-    ...(detailed && { year: "numeric", hour: "2-digit", minute: "2-digit", hourCycle: "h23" }),
+    ...(detailed && { year: "numeric", hour: "2-digit", minute: "2-digit", second: "2-digit", hourCycle: "h23" }),
   });
 }
 
 function DateValue({ value, zh, detailed = false }) {
   return value ? (
-    <time dateTime={value}>
+    <time dateTime={value} title={detailed ? value : undefined}>
       {dateFormatter(zh, detailed).format(new Date(value))}{detailed && " UTC"}
     </time>
   ) : "—";
@@ -77,9 +80,13 @@ function ReturnWindow({ decision, maxDays, zh }) {
   const windowDays = decision.policy.return_window_days;
   const elapsed = decision.elapsed_days;
   const hasDelivery = decision.delivered_at && Number.isFinite(elapsed);
-  const requestLabel = hasDelivery
-    ? zh ? `签收后 ${formatDays(elapsed, zh)}申请` : `Requested ${formatDays(elapsed, zh)} after delivery`
-    : zh ? "缺少可用签收记录" : "Delivery record unavailable";
+  let requestLabel = zh ? "缺少可用签收记录" : "Delivery record unavailable";
+  if (hasDelivery) {
+    const days = formatDays(Math.abs(elapsed), zh);
+    requestLabel = elapsed < 0
+      ? zh ? `签收前 ${days}申请` : `Requested ${days} before delivery`
+      : zh ? `签收后 ${days}申请` : `Requested ${days} after delivery`;
+  }
   const canPlot = hasDelivery && elapsed >= 0;
 
   return (
@@ -168,7 +175,7 @@ function EvidenceStep({ label, source, children }) {
   );
 }
 
-function DecisionDrawer({ decision, onClose, zh }) {
+function DecisionDrawer({ decision, onClose, zh, showDetailsLink = false }) {
   return (
     <Drawer
       open={!!decision}
@@ -211,15 +218,115 @@ function DecisionDrawer({ decision, onClose, zh }) {
             </span>
             <SourceRef source={decision.evidence.order_line} />
           </div>
+          {showDetailsLink && decision.web_path && (
+            <Link className="rr-decision-link" to={decision.web_path}>
+              {zh ? "打开此判定链接" : "Open this decision"} <ArrowRightOutlined aria-hidden="true" />
+            </Link>
+          )}
         </div>
       )}
     </Drawer>
   );
 }
 
-export default function RetailReturnsPage() {
-  const { i18n } = useTranslation();
-  const zh = i18n.language.startsWith("zh");
+function CheckOrderForm({ orderLineId, requestedAt, onCheck, zh }) {
+  function submit(event) {
+    event.preventDefault();
+    const fields = new FormData(event.currentTarget);
+    onCheck({
+      order_line_id: fields.get("order_line_id").trim(),
+      requested_at: fields.get("requested_at").trim(),
+    });
+  }
+
+  return (
+    <form className="rr-check" onSubmit={submit} aria-label={zh ? "查询单条订单明细" : "Check an order line"}>
+      <label>
+        <span>{zh ? "订单明细 ID" : "Order line ID"}</span>
+        <Input name="order_line_id" defaultValue={orderLineId} placeholder="LINE-A" required spellCheck={false} />
+      </label>
+      <label>
+        <span>{zh ? "申请时间（UTC）" : "Requested at (UTC)"}</span>
+        <Input name="requested_at" defaultValue={requestedAt} placeholder="2026-12-06T12:00:00Z" required spellCheck={false} />
+      </label>
+      <Button htmlType="submit">{zh ? "查询退货资格" : "Check eligibility"}</Button>
+    </form>
+  );
+}
+
+function checkError(status, zh) {
+  if (status === 404) return zh ? "未找到该订单明细" : "Order line not found";
+  if (status === 422) {
+    return zh
+      ? "请填写订单明细 ID，并使用不早于下单时间的 UTC 申请时间，例如 2026-12-06T12:00:00Z。"
+      : "Enter an order line ID and a UTC request time on or after purchase, for example 2026-12-06T12:00:00Z.";
+  }
+  return zh ? "无法加载退货判定" : "Return decision could not be loaded";
+}
+
+function SingleReturnDecision({ orderLineId, requestedAt, onCheck, zh }) {
+  const [decision, setDecision] = useState(null);
+  const [error, setError] = useState(null);
+  const [attempt, setAttempt] = useState(0);
+  const [showEvidence, setShowEvidence] = useState(true);
+  const hasQuery = Boolean(orderLineId && requestedAt);
+
+  useEffect(() => {
+    if (!hasQuery) return;
+    const controller = new AbortController();
+    api.get(ELIGIBILITY_URL, {
+      params: { order_line_id: orderLineId, requested_at: requestedAt },
+      signal: controller.signal,
+    }).then(({ data }) => {
+      if (!controller.signal.aborted) setDecision(data);
+    }).catch((err) => {
+      if (!controller.signal.aborted) setError(err.response?.status ?? 0);
+    });
+    return () => controller.abort();
+  }, [attempt, hasQuery, orderLineId, requestedAt]);
+
+  function retry() {
+    setError(null);
+    setAttempt((value) => value + 1);
+  }
+
+  return (
+    <section className="rr-page" aria-labelledby="retail-returns-title">
+      <header className="rr-header">
+        <Link className="rr-back" to="/returns">
+          <ArrowLeftOutlined aria-hidden="true" /> {zh ? "返回退货对比" : "Back to return comparison"}
+        </Link>
+        <h1 id="retail-returns-title">{zh ? "退货资格" : "Return eligibility"}</h1>
+        <CheckOrderForm orderLineId={orderLineId ?? ""} requestedAt={requestedAt ?? ""} onCheck={onCheck} zh={zh} />
+      </header>
+
+      {!hasQuery || error !== null ? (
+        <Alert
+          type="error"
+          showIcon
+          title={checkError(hasQuery ? error : 422, zh)}
+          action={hasQuery && (error === 0 || error >= 500) ? <Button onClick={retry}>{zh ? "重试" : "Try again"}</Button> : undefined}
+        />
+      ) : decision ? (
+        <div className="rr-single">
+          <OrderCard
+            decision={decision}
+            maxDays={Math.max(1, decision.policy.return_window_days, decision.elapsed_days ?? 0)}
+            onDetails={() => setShowEvidence(true)}
+            zh={zh}
+          />
+        </div>
+      ) : (
+        <div className="rr-single rr-loading" role="status" aria-label={zh ? "正在加载退货判定" : "Loading return decision"}>
+          <Skeleton active paragraph={{ rows: 4 }} />
+        </div>
+      )}
+      <DecisionDrawer decision={showEvidence ? decision : null} onClose={() => setShowEvidence(false)} zh={zh} />
+    </section>
+  );
+}
+
+function ReturnComparison({ onCheck, zh }) {
   const [comparison, setComparison] = useState(null);
   const [error, setError] = useState(false);
   const [attempt, setAttempt] = useState(0);
@@ -276,6 +383,7 @@ export default function RetailReturnsPage() {
               {cases.map((decision) => <OrderCard key={decision.order_line_id} decision={decision} maxDays={maxDays} onDetails={setSelected} zh={zh} />)}
             </div>
             {sameDelivery && <p className="rr-scale-note">{zh ? "两张时间轴采用相同的天数刻度。" : "Both timelines use the same day scale."}</p>}
+            <CheckOrderForm requestedAt={comparison.requested_at} onCheck={onCheck} zh={zh} />
           </>
         ) : <Alert type="info" showIcon title={zh ? "当前没有退货判定记录" : "No return decisions are available"} />
       ) : (
@@ -284,7 +392,28 @@ export default function RetailReturnsPage() {
           <Skeleton active paragraph={{ rows: 4 }} />
         </div>
       )}
-      <DecisionDrawer decision={selected} onClose={() => setSelected(null)} zh={zh} />
+      <DecisionDrawer decision={selected} onClose={() => setSelected(null)} zh={zh} showDetailsLink />
     </section>
   );
+}
+
+export default function RetailReturnsPage() {
+  const { i18n } = useTranslation();
+  const zh = i18n.language.startsWith("zh");
+  const [params, setParams] = useSearchParams();
+  const orderLineId = params.get("order_line_id");
+  const requestedAt = params.get("requested_at");
+
+  if (orderLineId !== null || requestedAt !== null) {
+    return (
+      <SingleReturnDecision
+        key={JSON.stringify([orderLineId, requestedAt])}
+        orderLineId={orderLineId}
+        requestedAt={requestedAt}
+        onCheck={setParams}
+        zh={zh}
+      />
+    );
+  }
+  return <ReturnComparison onCheck={setParams} zh={zh} />;
 }

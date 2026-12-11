@@ -12,3 +12,4 @@ httpx>=0.27,<1  # FastAPI TestClient in backend/tests
 sqlglot==30.29.0
 openpyxl==3.1.5
 defusedxml==0.7.1
+mcp==2.3.0

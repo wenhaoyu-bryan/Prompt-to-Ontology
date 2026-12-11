@@ -36,6 +36,7 @@ docs/*
 !docs/agent-operator.md
 !docs/query-workbench.md
 !docs/assisted-build.md
+!docs/retail-returns-mcp.md
 !docs/question-set-evaluation.md
 !docs/product-workflow.md
 !docs/release-notes.md

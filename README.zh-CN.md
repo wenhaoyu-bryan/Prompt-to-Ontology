@@ -8,6 +8,9 @@
 [![CI](https://github.com/wenhaoyu-bryan/Prompt-to-Ontology/actions/workflows/ci.yml/badge.svg?branch=main)](https://github.com/wenhaoyu-bryan/Prompt-to-Ontology/actions/workflows/ci.yml)
 [![License: MIT](https://img.shields.io/badge/license-MIT-blue)](LICENSE)
 
+> [!TIP]
+> **让 Coding Agent 调用退货规则。** 通过本机只读 MCP 查询退货资格，并打开网页上的同一组证据。**Codex CLI** 已端到端实测，**Codex 桌面端**和 **Claude Code** 提供接入步骤。 [接入 Coding Agent](#coding-agent-接入)
+
 **103 秒 Pet Food 流程演示 · 浅色主题 · DeepSeek** · [下载 MP4](https://github.com/wenhaoyu-bryan/Prompt-to-Ontology/releases/download/v0.6.0/prompt-to-ontology-v0.6.0-demo.mp4) · [English](README.md)
 
 https://github.com/user-attachments/assets/0e0b9ad5-71e1-483a-8989-9ebf2512f713
@@ -21,6 +24,27 @@ Prompt-to-Ontology 是一个开源本体工作台，连接来源数据、类型�
 - **审核后应用变更。** 通过 Import Plan 和 Review Queue 检查候选，再批准并应用到图谱。
 - **检查答案依据。** 沿样例答案的关系路径打开来源记录，核对运行时图谱中是否存在匹配关系。
 - **评测 Agent 执行。** 编辑评测问题，检查实际回答与工具结果，比较历史执行，并将反馈转为回归用例。
+
+## Coding Agent 接入
+
+Coding Agent 可以通过 MCP 查询网页上的同一套退货判定。只读工具 `check_return_eligibility(order_line_id, requested_at)` 返回结论、政策版本、截止时间、来源记录 ID，以及打开网页证据的链接。退货判定在本机执行，无需模型 API Key。
+
+在项目目录启动 MCP，并注册到 Codex CLI。
+
+```bash
+docker compose --profile mcp up --build -d
+codex mcp add retail-returns --url http://127.0.0.1:8767/mcp
+```
+
+| 客户端 | 验证状态 |
+| --- | --- |
+| Codex CLI | 已实测调用工具，并根据返回结果起草回归测试。 |
+| Codex 桌面端 | 提供本机 Streamable HTTP 配置方式，端到端调用待验证。 |
+| Claude Code | 已验证连接和工具发现，端到端调用待验证。 |
+
+> 用 `check_return_eligibility` 对比 `LINE-A` 和 `LINE-B` 在 `2026-12-06T12:00:00Z` 的退货结果。解释为什么只有一笔能退，附上网页证据链接，再为客服页面起草回归测试。然后查一下 `LINE-C` 缺哪条证据。
+
+[客户端配置与样例结果](docs/retail-returns-mcp.md)
 
 ## 快速开始
 

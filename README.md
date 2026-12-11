@@ -8,6 +8,9 @@ Design ontology definitions, map source data, and review changes before they rea
 [![CI](https://github.com/wenhaoyu-bryan/Prompt-to-Ontology/actions/workflows/ci.yml/badge.svg?branch=main)](https://github.com/wenhaoyu-bryan/Prompt-to-Ontology/actions/workflows/ci.yml)
 [![License: MIT](https://img.shields.io/badge/license-MIT-blue)](LICENSE)
 
+> [!TIP]
+> **Use Prompt-to-Ontology from a coding agent.** Query retail return eligibility over local, read-only MCP and open the same evidence in the web app. **Codex CLI** is verified end to end. Setup instructions cover **Codex desktop** and **Claude Code**. [Connect a coding agent](#coding-agents-via-mcp)
+
 **103-second Pet Food workflow demo · light theme · DeepSeek** · [Download MP4](https://github.com/wenhaoyu-bryan/Prompt-to-Ontology/releases/download/v0.6.0/prompt-to-ontology-v0.6.0-demo.mp4) · [中文](README.zh-CN.md)
 
 https://github.com/user-attachments/assets/0e0b9ad5-71e1-483a-8989-9ebf2512f713
@@ -21,6 +24,27 @@ Prompt-to-Ontology is an open-source ontology workbench for connecting source da
 - **Review before applying.** Inspect proposed changes in an Import Plan and Review Queue, then approve and apply them to the graph.
 - **Inspect the evidence.** Follow sample answers through relationship paths, open cited source records, and check for matching runtime relationships.
 - **Evaluate Agent runs.** Edit evaluation questions, inspect actual answers and tool results, compare runs, and turn feedback into regression cases.
+
+## Coding agents via MCP
+
+Give a coding agent the same retail return decisions the web app shows. The read-only tool `check_return_eligibility(order_line_id, requested_at)` returns the decision, policy version, deadline, source record IDs, and a link to open the evidence in the web app. The local MCP service calculates eligibility without a model API key.
+
+From the project directory, start the MCP profile and register it with Codex CLI.
+
+```bash
+docker compose --profile mcp up --build -d
+codex mcp add retail-returns --url http://127.0.0.1:8767/mcp
+```
+
+| Client | Verification |
+| --- | --- |
+| Codex CLI | Verified tool calls and regression test drafts for the sample orders. |
+| Codex desktop app | Local Streamable HTTP setup available. End-to-end call pending. |
+| Claude Code | Connection and tool discovery verified. End-to-end call pending. |
+
+> At `2026-12-06T12:00:00Z`, use `check_return_eligibility` to compare `LINE-A` and `LINE-B`. Explain why only one can be returned, link to the evidence, and draft regression tests for a customer-support page. Check what evidence is missing for `LINE-C`.
+
+[Client setup and sample results](docs/retail-returns-mcp.md)
 
 ## Quick start
 

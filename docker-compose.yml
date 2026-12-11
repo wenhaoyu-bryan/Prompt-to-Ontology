@@ -16,7 +16,7 @@ services:
       start_period: 30s
 
   backend:
-    build:
+    build: &backend-build
       context: .
       dockerfile: backend/Dockerfile
     ports:
@@ -54,6 +54,19 @@ services:
       timeout: 5s
       retries: 5
       start_period: 20s
+
+  retail-returns-mcp:
+    profiles: [mcp]
+    build: *backend-build
+    command: ["uvicorn", "retail_returns.mcp_server:create_app", "--factory", "--host", "0.0.0.0", "--port", "8767"]
+    ports:
+      - "127.0.0.1:${RETAIL_RETURNS_MCP_PORT:-8767}:8767"
+    environment:
+      RETAIL_RETURNS_API_URL: http://backend:8765
+      RETAIL_RETURNS_WEB_URL: ${RETAIL_RETURNS_WEB_URL:-http://127.0.0.1:${FRONTEND_PORT:-5173}}
+    depends_on:
+      backend:
+        condition: service_healthy
 
   frontend:
     build:

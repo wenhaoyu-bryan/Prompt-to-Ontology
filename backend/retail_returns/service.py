@@ -6,6 +6,7 @@ from datetime import datetime, timedelta
 from pathlib import Path
 from threading import RLock
 from typing import Annotated, Literal
+from urllib.parse import urlencode
 
 from pydantic import AfterValidator, AwareDatetime, BaseModel, Field, model_validator
 
@@ -100,12 +101,22 @@ class Eligibility(BaseModel):
     deadline_at: UtcTimestamp | None
     policy: PolicyVersion
     evidence: Evidence
+    missing_evidence: list[Literal["delivery_event"]]
+    web_path: str
 
 
 class Comparison(BaseModel):
     store: str
     requested_at: UtcTimestamp
     cases: list[Eligibility]
+
+
+class OrderLineNotFoundError(LookupError):
+    pass
+
+
+class ReturnBeforeOrderError(ValueError):
+    pass
 
 
 def require_unique(values, label):
@@ -196,10 +207,12 @@ def read_dataset(source_dir: Path) -> Dataset:
 
 def evaluate(dataset: Dataset, line_id: str, requested_at: datetime) -> Eligibility:
     requested_at = require_utc(requested_at)
-    line = dataset.order_lines[line_id]
+    line = dataset.order_lines.get(line_id)
+    if line is None:
+        raise OrderLineNotFoundError("Order line not found")
     order = dataset.orders[line.order_id]
     if requested_at < order.ordered_at:
-        raise ValueError(f"Return request for {line_id} precedes its order")
+        raise ReturnBeforeOrderError("Return request precedes its order")
     policy = max(
         (item for item in dataset.policies.versions if item.effective_from <= order.ordered_at),
         key=lambda item: item.effective_from,
@@ -224,6 +237,10 @@ def evaluate(dataset: Dataset, line_id: str, requested_at: datetime) -> Eligibil
         status, reason = "eligible", "within_window"
     else:
         status, reason = "ineligible", "outside_window"
+    query = urlencode({
+        "order_line_id": line.order_line_id,
+        "requested_at": requested_at.isoformat().replace("+00:00", "Z"),
+    })
     return Eligibility(
         **line.model_dump(),
         ordered_at=order.ordered_at,
@@ -240,6 +257,8 @@ def evaluate(dataset: Dataset, line_id: str, requested_at: datetime) -> Eligibil
             delivery=SourceRecord(file=EVENTS, record_id=delivery.event_id) if delivery else None,
             policy=SourceRecord(file=POLICIES, record_id=policy.policy_id),
         ),
+        missing_evidence=["delivery_event"] if delivery is None else [],
+        web_path=f"/returns?{query}",
     )
 
 
@@ -263,6 +282,9 @@ class RetailReturnsService:
             if not self.snapshot_path.exists():
                 self.import_dataset(self.sample_dir)
             return Dataset.model_validate_json(self.snapshot_path.read_bytes())
+
+    def check_return_eligibility(self, order_line_id: str, requested_at: datetime) -> Eligibility:
+        return evaluate(self.load(), order_line_id, requested_at)
 
     def comparison(self) -> Comparison:
         dataset = self.load()
