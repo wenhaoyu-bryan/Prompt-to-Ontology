@@ -68,7 +68,7 @@ function AppInner() {
       <Routes>
         <Route path="/login" element={<LoginPage />} />
         <Route element={<ProtectedLayout />}>
-          <Route index element={<Navigate to="/returns" replace />} />
+          <Route index element={<Navigate to="/workspace" replace />} />
           <Route path="/returns" element={<RetailReturnsPage />} />
           <Route path="/workspace" element={<WorkspaceHome />} />
           <Route path="/workspace/sources" element={<WorkspaceSources />} />
@@ -86,7 +86,7 @@ function AppInner() {
           <Route path="/rule-studio" element={<RuleStudioPage />} />
           <Route path="/agent-traces" element={<AgentTracePage />} />
           <Route path="/demo-center" element={<DemoCenterPage />} />
-          <Route path="*" element={<Navigate to="/returns" replace />} />
+          <Route path="*" element={<Navigate to="/workspace" replace />} />
         </Route>
       </Routes>
     </Refine>

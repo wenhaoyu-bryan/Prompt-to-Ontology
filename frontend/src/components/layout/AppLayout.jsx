@@ -1,7 +1,8 @@
-import { useState, useEffect } from "react";
+import { useEffect, useRef, useState } from "react";
 import {
   Layout,
   Menu,
+  Modal,
   Dropdown,
   Space,
   Button,
@@ -14,7 +15,6 @@ import {
 import {
   DashboardOutlined,
   DownOutlined,
-  SwapOutlined,
   AppstoreOutlined,
   NodeIndexOutlined,
   ApartmentOutlined,
@@ -27,12 +27,10 @@ import {
   SunOutlined,
   LeftOutlined,
   RightOutlined,
-  GlobalOutlined,
   ApiOutlined,
   SafetyOutlined,
   ExperimentOutlined,
   EyeOutlined,
-  RocketOutlined,
   FileSearchOutlined,
   FolderOpenOutlined,
   MenuOutlined,
@@ -46,6 +44,7 @@ import {
   workspacePath,
 } from "../../providers/workspaceContext";
 import AppLogo from "../common/AppLogo";
+import SettingsPage from "../../pages/settings";
 
 const { Sider, Header, Content } = Layout;
 const { useBreakpoint } = Grid;
@@ -75,6 +74,9 @@ function defaultOpenKeys(route) {
 export default function AppLayout() {
   const [collapsed, setCollapsed] = useState(false);
   const [drawerOpen, setDrawerOpen] = useState(false);
+  const [settingsOpen, setSettingsOpen] = useState(false);
+  const openSettingsAfterDrawer = useRef(false);
+  const mobileMenuTrigger = useRef(null);
   const navigate = useNavigate();
   const location = useLocation();
   const currentKey = location.pathname.replace(/\/+$/, "") || "/returns";
@@ -133,6 +135,12 @@ export default function AppLayout() {
 
   function navigateMenu({ key }) {
     setDrawerOpen(false);
+    if (key === "/settings") {
+      if (currentKey === "/settings") return;
+      if (isMobile && drawerOpen) openSettingsAfterDrawer.current = true;
+      else setSettingsOpen(true);
+      return;
+    }
     if (key === currentKey) return;
     const selection = { node: search.get("node"), node_type: search.get("node_type") };
     navigate((WORKSPACE_ROUTES.includes(key) || key === "/pipeline") && (isRetail || unknownOntology || hasDecisionScope)
@@ -176,15 +184,6 @@ export default function AppLayout() {
       children: toolItems,
     }] : []),
     {
-      key: "group-demo",
-      type: "group",
-      label: sidebarCollapsed ? null : t("nav.groupDemo"),
-      children: [
-        { key: "/returns", icon: <SwapOutlined />, label: t("nav.retailReturns") },
-        { key: "/demo-center", icon: <RocketOutlined />, label: t("nav.demoCenter") },
-      ],
-    },
-    {
       key: "group-platform",
       type: "group",
       label: sidebarCollapsed ? null : t("nav.groupPlatform"),
@@ -195,37 +194,27 @@ export default function AppLayout() {
     },
   ];
 
-  const currentItem = menuItems
-    .flatMap((item) => item.children || [item])
-    .find((item) => item.key === currentKey);
+  const currentLabel = isReturns
+    ? t("nav.retailReturns")
+    : currentKey === "/demo-center"
+      ? t("nav.demoCenter")
+      : menuItems.flatMap((item) => item.children || [item])
+        .find((item) => item.key === currentKey)?.label || t("app.name");
 
   const userMenuItems = [
     {
-      key: "theme",
-      icon: mode === "dark" ? <SunOutlined /> : <MoonOutlined />,
-      label: mode === "dark" ? t("settings.lightMode") : t("settings.darkMode"),
-      onClick: () => setMode(mode === "dark" ? "light" : "dark"),
-    },
-    {
-      key: "lang",
-      icon: <GlobalOutlined />,
-      label: i18n.language === "en" ? t("settings.chinese") : "English",
-      onClick: () => {
-        const next = i18n.language === "en" ? "zh" : "en";
-        i18n.changeLanguage(next);
-        localStorage.setItem("pto-lang", next);
-      },
-    },
-    { type: "divider" },
-    {
-      key: "logout",
-      icon: <LogoutOutlined />,
-      label: t("auth.logout"),
-      danger: true,
-      onClick: () => {
-        localStorage.removeItem("pto-auth");
-        window.location.href = "/login";
-      },
+      key: "account",
+      type: "group",
+      label: t("auth.demoUser"),
+      children: [{
+        key: "logout",
+        icon: <LogoutOutlined />,
+        label: t("auth.logout"),
+        onClick: () => {
+          localStorage.removeItem("pto-auth");
+          window.location.href = "/login";
+        },
+      }],
     },
   ];
 
@@ -367,6 +356,12 @@ export default function AppLayout() {
           placement="left"
           open={drawerOpen}
           onClose={() => setDrawerOpen(false)}
+          afterOpenChange={(open) => {
+            if (!open && openSettingsAfterDrawer.current) {
+              openSettingsAfterDrawer.current = false;
+              setSettingsOpen(true);
+            }
+          }}
           size={248}
           styles={{ body: { padding: 0 } }}
           closable={false}
@@ -398,6 +393,7 @@ export default function AppLayout() {
               <Button
                 type="text"
                 icon={<MenuOutlined />}
+                ref={mobileMenuTrigger}
                 aria-label={
                   i18n.language.startsWith("zh")
                     ? "打开导航"
@@ -429,37 +425,24 @@ export default function AppLayout() {
                   <span aria-hidden="true">/</span>
                 </>
               ) : null}
-              <strong>{currentItem?.label || t("app.name")}</strong>
+              <strong>{currentLabel}</strong>
               {isRetail && isWorkspacePage && !isMobile && context.snapshot_id && (
                 <span title={context.snapshot_id} style={{ whiteSpace: "nowrap" }}>{zh ? "快照链接" : "Snapshot link"}</span>
               )}
             </span>
           </Space>
 
-          <Space size={16}>
-            <Dropdown menu={{ items: userMenuItems }} placement="bottomRight">
-              <Button
-                type="text"
-                size="small"
-                aria-label={t("auth.demoUser")}
-                style={{ display: "flex", alignItems: "center", gap: 6 }}
-              >
-                <Space size={6}>
-                  <Avatar
-                    size={24}
-                    icon={<UserOutlined />}
-                    style={{
-                      backgroundColor: token.colorFillAlter,
-                      color: token.colorTextSecondary,
-                    }}
-                  />
-                  {!isMobile && (
-                    <span style={{ fontSize: 14 }}>{t("auth.demoUser")}</span>
-                  )}
-                </Space>
-              </Button>
-            </Dropdown>
-          </Space>
+          <Dropdown menu={{ items: userMenuItems }} trigger={["click"]} placement="bottomRight">
+            <Button type="text" aria-label={t("auth.accountMenu")} title={t("auth.accountMenu")}
+              style={{ width: 36, height: 36, padding: 0, borderRadius: "50%" }}
+              icon={
+                <Avatar size={26} icon={<UserOutlined />} style={{
+                  backgroundColor: token.colorFillAlter,
+                  color: token.colorTextSecondary,
+                }} />
+              }
+            />
+          </Dropdown>
         </Header>
 
         <Content
@@ -477,6 +460,20 @@ export default function AppLayout() {
           ) : <Outlet />}
         </Content>
       </Layout>
+      <Modal
+        title={t("settings.title")}
+        open={settingsOpen}
+        onCancel={() => setSettingsOpen(false)}
+        afterClose={() => { if (isMobile) mobileMenuTrigger.current?.focus(); }}
+        width={720}
+        centered
+        footer={null}
+        mask={{ closable: false }}
+        destroyOnHidden
+        styles={{ body: { maxHeight: "min(66dvh, 650px)", overflowY: "auto" } }}
+      >
+        <SettingsPage inDialog />
+      </Modal>
     </Layout>
   );
 }

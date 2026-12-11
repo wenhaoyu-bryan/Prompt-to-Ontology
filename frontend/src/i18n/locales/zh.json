@@ -94,6 +94,7 @@
     "loginButton": "登录",
     "loginError": "用户名或密码错误",
     "demoHint": "演示账号：demo / demo",
+    "accountMenu": "账户菜单",
     "demoUser": "演示用户"
   },
   "dashboard": {
@@ -340,6 +341,9 @@
     "runId": "运行 ID"
   },
   "settings": {
+    "preferences": "偏好设置",
+    "system": "系统信息",
+    "demoMaintenance": "演示与维护",
     "demoUnavailable": "无法加载演示状态。",
     "title": "系统设置",
     "subtitle": "管理主题、语言、API 信息和本地演示。",

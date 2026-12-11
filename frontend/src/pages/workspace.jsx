@@ -1,5 +1,5 @@
 import { Alert, Button, Empty, Space, Spin, Table, Tag, Typography } from "antd";
-import { ApartmentOutlined, ArrowRightOutlined, DatabaseOutlined, FolderOpenOutlined } from "@ant-design/icons";
+import { ApartmentOutlined, ArrowRightOutlined, DatabaseOutlined, RocketOutlined } from "@ant-design/icons";
 import { useTranslation } from "react-i18next";
 import { Link, useSearchParams } from "react-router-dom";
 import {
@@ -16,6 +16,7 @@ export default function WorkspaceHome() {
       key: "returns", name: zh ? "退货政策" : "Return policies",
       description: zh ? "订单、签收记录和政策的判定证据" : "Decision evidence for orders, delivery records, and policies",
       to: workspacePath("/objects", { ontology: RETAIL_ONTOLOGY }),
+      demo: "/returns",
     },
     {
       key: "pet-food", name: zh ? "Pet Food 参考本体" : "Pet Food reference",
@@ -47,13 +48,16 @@ export default function WorkspaceHome() {
             {
               key: "action",
               align: "right",
-              render: (_, item) => <Link to={item.to}>{zh ? "打开" : "Open"} <ArrowRightOutlined /></Link>,
+              render: (_, item) => <Space wrap>
+                {item.demo && <Link to={item.demo}>{zh ? "查看判定演示" : "View decision demo"}</Link>}
+                <Link to={item.to}>{zh ? "打开" : "Open"} <ArrowRightOutlined /></Link>
+              </Space>,
             },
           ]}
         />
       </section>
       <Space className="workspace-toolbar" style={{ marginTop: 16 }}>
-        <Link to="/returns"><FolderOpenOutlined /> {zh ? "查看退货案例" : "View the return decision demo"}</Link>
+        <Link to="/demo-center"><RocketOutlined /> {zh ? "演示中心" : "Demo Center"}</Link>
       </Space>
     </>
   );

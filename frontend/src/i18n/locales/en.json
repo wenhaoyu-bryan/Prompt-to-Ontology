@@ -94,6 +94,7 @@
     "loginButton": "Sign In",
     "loginError": "Invalid username or password",
     "demoHint": "Demo credentials: demo / demo",
+    "accountMenu": "Account menu",
     "demoUser": "Demo User"
   },
   "dashboard": {
@@ -340,6 +341,9 @@
     "runId": "Run ID"
   },
   "settings": {
+    "preferences": "Preferences",
+    "system": "System",
+    "demoMaintenance": "Demo & maintenance",
     "demoUnavailable": "Demo status unavailable.",
     "title": "System Settings",
     "subtitle": "Manage appearance, language, API information, and the local demo.",

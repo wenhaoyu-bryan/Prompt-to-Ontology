@@ -6,7 +6,7 @@ test("a fresh visit uses light mode before and after the app loads", async ({
   await page.goto("/login");
   await expect(page.locator("html")).toHaveAttribute("data-theme", "light");
   await page.getByRole("button", { name: "Sign In", exact: true }).click();
-  await expect(page).toHaveURL(/\/returns$/);
+  await expect(page).toHaveURL(/\/workspace$/);
   await expect(page.locator("html")).toHaveAttribute("data-theme", "light");
   await expect(
     page.getByRole("button", { name: "Switch to dark mode" }),

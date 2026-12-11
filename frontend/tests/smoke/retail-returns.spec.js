@@ -1,8 +1,11 @@
 import { expect, test } from "@playwright/test";
 
-test("the default demo compares imported orders and opens decision evidence", async ({ page }) => {
+test("the returns sample compares imported orders and opens decision evidence", async ({ page }) => {
   await page.goto("/login");
   await page.getByRole("button", { name: "Sign In", exact: true }).click();
+  await expect(page).toHaveURL(/\/workspace$/);
+  await expect(page.getByRole("menuitem", { name: /Retail returns/i })).toHaveCount(0);
+  await page.getByRole("link", { name: "View decision demo" }).click();
   await expect(page).toHaveURL(/\/returns$/);
   await expect(page.getByRole("menuitem", { name: /pet food/i })).toHaveCount(0);
   await expect(page.getByRole("menuitem", { name: /Ontology workspace/ })).toBeVisible();
@@ -106,6 +109,7 @@ test("a draft window changes LINE-B in the acceptance preview without changing i
 
   await page.goto("/login");
   await page.getByRole("button", { name: "Sign In", exact: true }).click();
+  await page.getByRole("link", { name: "View decision demo" }).click();
   const simulation = page.getByRole("button", { name: "Simulate policy change" });
   await expect(simulation).toBeInViewport();
   await expect(page.getByRole("article", { name: "ORD-B" })).toContainText("Expired");
@@ -144,6 +148,7 @@ test("returns evidence opens the same decision in the ontology workspace", async
 
   await page.goto("/login");
   await page.getByRole("button", { name: "Sign In", exact: true }).click();
+  await page.getByRole("link", { name: "View decision demo" }).click();
   await page.getByRole("button", { name: "View decision evidence for ORD-B" }).click();
 
   const drawer = page.getByRole("dialog");
@@ -163,4 +168,29 @@ test("returns evidence opens the same decision in the ontology workspace", async
   await expect(page.getByRole("row", { name: /LINE-B.*RET-02.*Expired/ })).toBeVisible();
   expect(new URL(page.url()).searchParams.get("snapshot_id")).toBe(evidenceUrl.searchParams.get("snapshot_id"));
   expect(legacyCalls).toEqual([]);
+});
+
+test("system settings keeps the current decision and draft state in place", async ({ page }) => {
+  await page.goto("/login");
+  await page.getByRole("button", { name: "Sign In", exact: true }).click();
+  await page.getByRole("link", { name: "View decision demo" }).click();
+  await page.getByRole("button", { name: "Simulate policy change" }).click();
+  const draft = page.getByRole("spinbutton", { name: "Draft return window (days)" });
+  await draft.fill("21");
+  const url = page.url();
+
+  await page.getByRole("menuitem", { name: /System settings/i }).click();
+  const dialog = page.getByRole("dialog", { name: "System Settings" });
+  await expect(dialog.getByRole("tab", { name: "Preferences" })).toHaveAttribute("aria-selected", "true");
+  await dialog.getByRole("tab", { name: "System", exact: true }).click();
+  await expect(dialog.getByText("API Configuration", { exact: true })).toBeVisible();
+  await expect(page).toHaveURL(url);
+  await page.keyboard.press("Escape");
+  await expect(dialog).toBeHidden();
+  await expect(draft).toHaveValue("21");
+  await expect(page).toHaveURL(url);
+
+  await page.getByRole("button", { name: "Account menu" }).click();
+  await expect(page.getByText("Demo User", { exact: true })).toBeVisible();
+  await expect(page.getByRole("menuitem", { name: /Sign Out|Logout/i })).toBeVisible();
 });
