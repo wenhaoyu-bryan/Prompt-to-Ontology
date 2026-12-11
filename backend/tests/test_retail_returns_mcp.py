@@ -2,6 +2,7 @@
 
 from functools import partial
 import json
+import os
 from pathlib import Path
 import shutil
 from tempfile import TemporaryDirectory
@@ -13,14 +14,17 @@ import httpx
 from fastapi import FastAPI
 from starlette.testclient import TestClient
 
-from retail_returns import api, mcp_server, policy_review
+from retail_returns import api, build_api, mcp_server, policy_review
 from retail_returns.service import RetailReturnsService
+from tests.test_retail_build_inputs import POLICY_TWO, build_fixture
 
 
 REQUEST_TIME = "2026-12-06T12:00:00Z"
 FIXTURE = Path(__file__).resolve().parents[2] / "sample-data" / "retail-returns"
 TOOL_NAME = "check_return_eligibility"
 COVERAGE_TOOL_NAME = "get_return_requirement_coverage"
+BUILD_API = "/api/retail-returns/build"
+REVIEW_HEADERS = {"Authorization": "Bearer test-retail-build-reviewer"}
 
 
 class RetailReturnsMcpTests(unittest.TestCase):
@@ -37,8 +41,10 @@ class RetailReturnsMcpTests(unittest.TestCase):
         self.temporary = Path(self.enterContext(TemporaryDirectory()))
         self.service = RetailReturnsService(FIXTURE, self.temporary / "dataset.sqlite3")
         self.enterContext(patch.object(api, "service", self.service))
+        self.enterContext(patch.dict(os.environ, {"ONTOLOGY_BUILD_REVIEW_TOKEN": "test-retail-build-reviewer"}))
         web_app = FastAPI()
         web_app.include_router(api.router)
+        web_app.include_router(build_api.router)
         web_app.include_router(policy_review.router)
         self.web = self.enterContext(TestClient(web_app))
         transport = httpx.ASGITransport(app=web_app)
@@ -52,12 +58,130 @@ class RetailReturnsMcpTests(unittest.TestCase):
         })
         self.headers["MCP-Protocol-Version"] = initialized["protocolVersion"]
 
-    def test_lists_read_only_tools(self):
+    def test_lists_read_and_staging_tools_but_no_publish_tool(self):
         tools = self.rpc("tools/list", {})["tools"]
-        self.assertEqual({tool["name"] for tool in tools}, {TOOL_NAME, COVERAGE_TOOL_NAME})
+        readonly = {TOOL_NAME, COVERAGE_TOOL_NAME, "get_build_status"}
+        staging = {"create_ontology_draft", "preview_ontology_change", "request_review"}
+        self.assertEqual({tool["name"] for tool in tools}, readonly | staging)
         for tool in tools:
-            self.assertTrue(tool["annotations"]["readOnlyHint"])
+            self.assertEqual(tool["annotations"]["readOnlyHint"], tool["name"] in readonly)
             self.assertFalse(tool["annotations"]["destructiveHint"])
+
+    def call_tool(self, name, **arguments):
+        return self.rpc("tools/call", {"name": name, "arguments": arguments})
+
+    def tool_content(self, name, **arguments):
+        result = self.call_tool(name, **arguments)
+        self.assertFalse(result["isError"], result)
+        return result["structuredContent"]
+
+    def upload_draft(self, days=14):
+        proposal, sources = build_fixture()
+        if days != 14:
+            name, sop = sources["src-sop"]
+            updated = POLICY_TWO.replace("14 days", f"{days} days")
+            sources["src-sop"] = (name, sop.decode().replace(POLICY_TWO, updated).encode())
+            proposal["policies"][1]["return_window_days"] = days
+            proposal["policy_evidence"]["R-TWO"] = updated
+            proposal["acceptance"][1].update(expected_status="eligible", expected_reason_code="within_window")
+        response = self.web.post(
+            f"{BUILD_API}/sources", files=[("files", source) for source in sources.values()]
+        )
+        self.assertEqual(response.status_code, 201, response.text)
+        registered = response.json()["sources"]
+        ids = {old: row["id"] for old, row in zip(sources, registered, strict=True)}
+        proposal["files"] = {role: ids[source_id] for role, source_id in proposal["files"].items()}
+        draft = self.tool_content("create_ontology_draft", goal="Review fulfillment evidence and return policies", source_ids=list(ids.values()))
+        return draft, proposal
+
+    def stage(self, draft, proposal):
+        return self.tool_content(
+            "preview_ontology_change", draft_id=draft["id"], expected_revision=draft["revision"], proposal=proposal,
+        )
+
+    def submit_args(self, previewed):
+        return {"revision": previewed["revision"], "preview_hash": previewed["preview"]["hash"]}
+
+    def publish(self, submitted, headers=REVIEW_HEADERS):
+        return self.web.post(
+            f"{BUILD_API}/drafts/{submitted['id']}/publish", json=self.submit_args(submitted), headers=headers,
+        )
+
+    def test_build_tools_stage_results_require_review_and_publish_the_same_snapshot_to_web_and_mcp(self):
+        initial = self.tool_content(TOOL_NAME, order_line_id="LINE-B", requested_at=REQUEST_TIME)
+        draft, proposal = self.upload_draft()
+        status = self.tool_content("get_build_status", draft_id=draft["id"])
+        self.assertTrue(status["review_url"].endswith(f"/returns/build?draft={draft['id']}"))
+        tracking = next(row for row in status["sources"] if row["name"] == "tracking.csv")
+        self.assertIn("event_ts", tracking["columns"])
+
+        unmapped = json.loads(json.dumps(proposal))
+        del unmapped["mappings"]["fulfillment_events"]["event_at"]
+        blocked = self.stage(draft, unmapped)
+        self.assertIn("delivery_time_unbound", {issue["code"] for issue in blocked["preview"]["issues"]})
+        failed = self.call_tool("request_review", draft_id=blocked["id"], **self.submit_args(blocked))
+        self.assertTrue(failed["isError"])
+        self.assertEqual(self.publish(blocked).status_code, 422)
+
+        reviewed = self.stage(blocked, proposal)
+        self.assertEqual(reviewed["preview"]["issues"], [])
+        self.assertEqual(reviewed["preview"]["policy_sources"]["R-TWO"]["file"], "policy.md")
+        self.assertTrue(all(case["passed"] for case in reviewed["preview"]["cases"]))
+        self.assertTrue(self.call_tool("preview_ontology_change",
+            draft_id=draft["id"], expected_revision=blocked["revision"], proposal=proposal,
+        )["isError"])
+        self.assertEqual(self.publish(reviewed).status_code, 409)
+        submitted = self.tool_content("request_review", draft_id=reviewed["id"], **self.submit_args(reviewed))
+        self.assertEqual(submitted["status"], "submitted")
+        self.assertEqual(self.tool_content(TOOL_NAME, order_line_id="LINE-B", requested_at=REQUEST_TIME), initial)
+        self.assertEqual(self.publish(submitted, {}).status_code, 401)
+        self.assertEqual(self.publish(submitted, {"Authorization": "Bearer wrong"}).status_code, 401)
+        published = self.publish(submitted)
+        self.assertEqual(published.status_code, 200, published.text)
+        first_snapshot = published.json()["snapshot_id"]
+        self.assertEqual(self.publish(submitted).json()["snapshot_id"], first_snapshot)
+
+        arguments = {"order_line_id": "LB", "requested_at": REQUEST_TIME}
+        first = self.tool_content(TOOL_NAME, **arguments)
+        self.assertEqual((first["status"], first["snapshot_id"]), ("ineligible", first_snapshot))
+        self.assertEqual(first["evidence"]["delivery"], {"file": "tracking.csv", "record_id": "EB"})
+        self.assertEqual(first["evidence"]["policy"], {"file": "policy.md", "record_id": "R-TWO"})
+        coverage = self.tool_content(COVERAGE_TOOL_NAME)
+        self.assertEqual(coverage["status"], "covered")
+        self.assertEqual(coverage["acceptance"]["order_line_id"], "LC")
+        self.assertEqual(coverage["acceptance"]["reason_code"], "missing_delivery")
+
+        later_draft, revised_proposal = self.upload_draft(days=21)
+        previewed = self.stage(later_draft, revised_proposal)
+        impacts = {case["order_line_id"]: case for case in previewed["preview"]["impact"]}
+        self.assertEqual((impacts["LB"]["before"]["status"], impacts["LB"]["after"]["status"]), ("ineligible", "eligible"))
+        self.assertEqual(impacts["LC"]["after"]["reason_code"], "missing_delivery")
+        later_submission = self.tool_content("request_review", draft_id=previewed["id"], **self.submit_args(previewed))
+        self.assertEqual(self.tool_content(TOOL_NAME, **arguments), first)
+        latest = self.publish(later_submission)
+        self.assertEqual(latest.status_code, 200, latest.text)
+        latest_snapshot = latest.json()["snapshot_id"]
+        second = self.tool_content(TOOL_NAME, **arguments)
+        self.assertEqual((second["status"], second["snapshot_id"]), ("eligible", latest_snapshot))
+        self.assertEqual(second["evidence"]["delivery"], first["evidence"]["delivery"])
+        web = self.web.get("/api/retail-returns/eligibility", params=arguments).json()
+        self.assertEqual(web, {key: value for key, value in second.items() if key != "web_url"})
+        self.assertEqual(self.tool_content(TOOL_NAME, **arguments, snapshot_id=first_snapshot,
+            evaluation_version=first["evaluation_version"]), first)
+
+    def test_build_gate_and_stale_review_cannot_replace_a_newer_active_snapshot(self):
+        with patch.dict(os.environ, {"ONTOLOGY_BUILD_REVIEW_TOKEN": ""}):
+            response = self.web.post(f"{BUILD_API}/sources", files={"files": ("fake.csv", b"event_ts\n")})
+            self.assertEqual(response.status_code, 403, response.text)
+        queued = []
+        for _ in range(2):
+            draft, proposal = self.upload_draft()
+            previewed = self.stage(draft, proposal)
+            queued.append(self.tool_content("request_review", draft_id=previewed["id"], **self.submit_args(previewed)))
+        first = self.publish(queued[0]).json()
+        obsolete = self.publish(queued[1])
+        self.assertEqual(obsolete.status_code, 409, obsolete.text)
+        self.assertEqual(self.service.load_snapshot().snapshot_id, first["snapshot_id"])
 
     def test_decisions_and_evidence_match_web_api(self):
         for order_line_id, status in [("LINE-A", "eligible"), ("LINE-B", "ineligible"), ("LINE-C", "unknown")]:

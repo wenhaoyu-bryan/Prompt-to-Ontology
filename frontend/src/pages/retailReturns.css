@@ -17,7 +17,15 @@
 }
 
 .rr-dataset > :first-child { color: var(--pto-text); }
-.rr-dataset > :nth-child(2) { border-inline-start: 1px solid var(--pto-border); padding-inline-start: 8px; }
+.rr-dataset > span:nth-child(2) { border-inline-start: 1px solid var(--pto-border); padding-inline-start: 8px; }
+.rr-build-link {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  margin-inline-start: auto;
+  color: var(--pto-primary);
+}
+.rr-build-link:hover { text-decoration: underline; }
 
 .rr-header h1 {
   max-width: 28ch;

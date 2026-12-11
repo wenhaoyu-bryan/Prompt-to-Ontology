@@ -406,9 +406,17 @@ function ReturnComparison({ onCheck, zh }) {
         <div className="rr-dataset">
           <span>{zh ? "电商退货" : "Retail returns"}</span>
           {comparison?.store && <span>{comparison.store}</span>}
+          {comparison?.published_draft_id && (
+            <Link to={`/returns/build?draft=${encodeURIComponent(comparison.published_draft_id)}`}>
+              {zh ? "已发布的本体" : "Published ontology"}
+            </Link>
+          )}
+          <Link className="rr-build-link" to="/returns/build">
+            {zh ? "构建退货本体" : "Build returns ontology"} <ArrowRightOutlined aria-hidden="true" />
+          </Link>
         </div>
         <h1 id="retail-returns-title">
-          {sameProduct && differingDecisions
+          {!comparison?.published_draft_id && sameProduct && differingDecisions
             ? zh ? "同款台灯，为什么一单能退？" : "Same lamp. Different return decisions."
             : zh ? "退货资格对比" : "Compare return decisions"}
         </h1>

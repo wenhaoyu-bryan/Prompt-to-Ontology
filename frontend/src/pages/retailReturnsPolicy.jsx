@@ -3,19 +3,22 @@ import { Alert, Button, InputNumber, Select } from "antd";
 import { api } from "../providers/dataProvider";
 import "./retailReturnsPolicy.css";
 
-function RuleCoverage({ zh }) {
+function RuleCoverage({ snapshotId, evaluationVersion, zh }) {
   const [coverage, setCoverage] = useState(null);
   const [failed, setFailed] = useState(false);
 
   useEffect(() => {
     const controller = new AbortController();
-    api.get("/retail-returns/rule-coverage", { signal: controller.signal }).then(({ data }) => {
+    api.get("/retail-returns/rule-coverage", {
+      signal: controller.signal,
+      params: { snapshot_id: snapshotId, evaluation_version: evaluationVersion },
+    }).then(({ data }) => {
       if (!controller.signal.aborted) setCoverage(data);
     }).catch(() => {
       if (!controller.signal.aborted) setFailed(true);
     });
     return () => controller.abort();
-  }, []);
+  }, [snapshotId, evaluationVersion]);
 
   return (
     <div className="rr-policy-section">
@@ -158,7 +161,7 @@ function DraftImpact({ comparison, zh, StatusTag, DateValue }) {
 export default function RetailReturnsPolicy({ comparison, zh, StatusTag, DateValue }) {
   return (
     <section className="rr-policy" aria-labelledby="rr-rule-coverage">
-      <RuleCoverage zh={zh} />
+      <RuleCoverage snapshotId={comparison.snapshot_id} evaluationVersion={comparison.evaluation_version} zh={zh} />
       <DraftImpact comparison={comparison} zh={zh} StatusTag={StatusTag} DateValue={DateValue} />
     </section>
   );

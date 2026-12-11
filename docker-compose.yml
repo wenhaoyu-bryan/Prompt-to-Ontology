@@ -44,6 +44,7 @@ services:
       MINIMAX_BASE_URL: ${MINIMAX_BASE_URL:-https://api.minimaxi.com/v1}
       MODEL_CONFIG_TOKEN: ${MODEL_CONFIG_TOKEN:-}
       MODEL_CONFIG_ALLOWED_ORIGINS: ${MODEL_CONFIG_ALLOWED_ORIGINS:-}
+      ONTOLOGY_BUILD_REVIEW_TOKEN: ${ONTOLOGY_BUILD_REVIEW_TOKEN:-}
     volumes:
       - backend_runtime:/app/.runtime
     depends_on:

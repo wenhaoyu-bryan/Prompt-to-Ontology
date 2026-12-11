@@ -34,6 +34,8 @@ https://github.com/user-attachments/assets/0e0b9ad5-71e1-483a-8989-9ebf2512f713
 
 Coding Agent 可以通过 MCP 查询网页上的同一套退货判定。只读工具 `check_return_eligibility(order_line_id, requested_at)` 返回结论、政策版本、截止时间、来源记录 ID，以及打开网页证据的链接。退货判定在本机执行，无需模型 API Key。
 
+**让 Coding Agent 构建退货本体。** 在退货构建页上传 DDL、三份 CSV 和退货 SOP。Agent 可通过 MCP 建立草稿、查看来源、预览校验和提交审核。审核人可在网页核对来源与影响，再发布所审核的版本。 [构建和发布说明](docs/retail-returns-mcp.md#build-and-publish-a-retail-returns-version)
+
 在项目目录启动 MCP，并注册到 Codex CLI。
 
 ```bash

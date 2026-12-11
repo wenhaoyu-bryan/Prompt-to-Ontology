@@ -66,6 +66,18 @@ The **Requirement coverage** panel and the read-only `get_return_requirement_cov
 
 To exercise the two states, copy the [bundled dataset](../sample-data/retail-returns/) to a temporary directory in a disposable backend. Remove `delivery_time` from its `bindings.json`, leaving the relationship entry in place, and import the copy. Inspect the report and try `LINE-C`. Restore the entry and re-import before checking again. The import stores the bindings in the SQLite snapshot, so older evidence keeps the bindings it was evaluated with. Datasets without a manifest retain the original CSV adapter defaults.
 
+## Build and publish a Retail Returns version
+
+Set `ONTOLOGY_BUILD_REVIEW_TOKEN` in the backend environment for a trusted local deployment and recreate the backend. Keep the token with the human reviewer. Codex uses the same local MCP connection for the four build tools and never needs the reviewer token.
+
+1. Open **Retail returns → Build with your data** and upload one SQL/DDL file, one Markdown policy or SOP, and CSVs for orders, order lines, and fulfillment events. Include declared primary/foreign keys in DDL. CSV columns can differ from the runtime names.
+2. Give Codex the generated prompt or the uploaded source IDs and your goal. It calls `create_ontology_draft`, then `get_build_status` to inspect bounded source samples.
+3. Codex calls `preview_ontology_change` with the draft revision and its proposal. The server validates table and field bindings, exact SOP excerpts, policy values, and acceptance cases by running the existing decision logic. Include two distinct lines with expected decisions at the same request time and a line that should return `unknown` with reason `missing_delivery`.
+4. Once the preview has no blockers, ask Codex to call `request_review` with its revision and preview hash. Open the returned review link to inspect the definitions, mappings, cited policy text, acceptance results and impact against the active snapshot.
+5. The reviewer enters the token and explicitly publishes. The same SQLite transaction saves the reviewed snapshot and switches the active pointer. If another version became active after the preview, create a new preview and review it. After publication, query through the page or `check_return_eligibility`. Use the returned versions to revisit an older decision.
+
+This workflow handles the existing Retail Returns policy model. The first implementation accepts uploaded files, including CSV columns such as `event_ts` bound to delivery time. It evaluates the declared field mappings with the existing return policy evaluator. It does not create a live database connection or activate a different ontology domain. The reviewer token guards publication in the local demo. For a shared deployment, put the app behind real user and project authorization before enabling builds.
+
 ## Recalculate from historical inputs
 
 The backend keeps immutable data snapshots and a current-snapshot pointer in SQLite under `.runtime/retail-returns/` in the `backend_runtime` volume. On first use it migrates an existing `dataset.json`, or loads the bundled sample if none exists. The original file is retained. Keep the volume when replacing containers to keep access to historical links.

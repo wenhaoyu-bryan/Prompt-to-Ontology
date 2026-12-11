@@ -1,4 +1,4 @@
-"""Connect the bundled acceptance cases to rules and preview a draft return window."""
+"""Connect snapshot acceptance cases to rules and preview a draft return window."""
 
 import csv
 import logging
@@ -12,12 +12,15 @@ from . import api
 from .bindings import DELIVERY_RELATIONSHIP, DELIVERY_TIME, DeliveryBindingError, delivery_binding_issues
 from .service import (
     ComparisonRequest,
+    Dataset,
     Eligibility,
     EvaluationVersionUnavailableError,
     Evidence,
     Key,
     OrderLineNotFoundError,
     PolicyVersion,
+    PublishedAcceptance,
+    PublishedBuild,
     ReturnBeforeOrderError,
     SnapshotProvenance,
     SnapshotRequestError,
@@ -34,6 +37,17 @@ logger = logging.getLogger(__name__)
 BUNDLED_REVIEW_DIR = api.BACKEND.parent / "sample-data" / "retail-returns"
 DELIVERY_QUESTION_ID = "RET-Q03"
 DELIVERY_ACCEPTANCE_LINE = "LINE-C"
+RULE_SOURCE_ROLES = {
+    "orders.csv": "orders",
+    "fulfillment_events.csv": "fulfillment_events",
+    "order_lines.csv": "order_lines",
+    "policies.json": "sop",
+}
+REASONS_BY_RULE = {
+    "RET-R02": {"within_window", "outside_window", "before_delivery", "missing_delivery"},
+    "RET-R03": {"missing_delivery"},
+    "RET-R04": {"final_sale"},
+}
 
 
 class ReviewQuestion(ComparisonRequest):
@@ -47,7 +61,7 @@ class QuestionBank(BaseModel):
 
 
 class RuleSource(BaseModel):
-    file: Literal["orders.csv", "fulfillment_events.csv", "policies.json", "order_lines.csv"]
+    file: Key
     fields: Annotated[list[Key], Field(min_length=1)]
 
 
@@ -88,8 +102,8 @@ class RequirementCheck(BaseModel):
 
 
 class RequirementAcceptance(BaseModel):
-    question_id: Literal["RET-Q03"] = DELIVERY_QUESTION_ID
-    order_line_id: Literal["LINE-C"] = DELIVERY_ACCEPTANCE_LINE
+    question_id: Key | None = DELIVERY_QUESTION_ID
+    order_line_id: Key | None = DELIVERY_ACCEPTANCE_LINE
     status: Literal["passed", "failed", "blocked", "missing"]
     expected_status: Literal["unknown"] = "unknown"
     actual_status: Literal["eligible", "ineligible", "unknown"] | None = None
@@ -151,15 +165,59 @@ class PolicyImpact(SnapshotProvenance):
     unavailable: list[UnavailableCase]
 
 
-def _load_review_inputs() -> tuple[RuleManifest, dict[str, ReviewQuestion]]:
+def _load_rule_manifest() -> RuleManifest:
     manifest = RuleManifest.model_validate_json((BUNDLED_REVIEW_DIR / "rules.json").read_bytes())
+    require_unique([rule.id for rule in manifest.rules], "return rule ID")
+    return manifest
+
+
+def _load_review_inputs() -> tuple[RuleManifest, dict[str, ReviewQuestion]]:
+    manifest = _load_rule_manifest()
     bank = QuestionBank.model_validate_json((BUNDLED_REVIEW_DIR / "questions.json").read_bytes())
     require_unique([question.id for question in bank.questions], "acceptance question ID")
-    require_unique([rule.id for rule in manifest.rules], "return rule ID")
     return manifest, {question.id: question for question in bank.questions}
 
 
-def _load_rule_coverage() -> RuleCoverage:
+def _published_question(case: PublishedAcceptance) -> ReviewQuestion:
+    expectation = f"{case.expected_status} · {case.expected_reason_code}" if case.expected_reason_code else case.expected_status
+    return ReviewQuestion(
+        id=case.id, order_line_ids=(case.order_line_id,), requested_at=case.requested_at,
+        question_en=f"Check the reviewed expectation for {case.order_line_id}: {expectation}.",
+        question_zh=f"验证订单明细 {case.order_line_id} 的审核预期：{expectation}。",
+    )
+
+
+def _published_rule_source(source: RuleSource, build: PublishedBuild) -> RuleSource:
+    role = RULE_SOURCE_ROLES.get(source.file)
+    if role is None:
+        return source
+    return RuleSource(
+        file=build.source_files.get(role, source.file),
+        fields=["policy text"] if role == "sop" else [
+            build.mappings.get(role, {}).get(field, field) for field in source.fields
+        ],
+    )
+
+
+def _load_rule_coverage(snapshot: StoredSnapshot | None = None) -> RuleCoverage:
+    build = snapshot.dataset.build if snapshot is not None else None
+    if build is not None:
+        manifest = _load_rule_manifest()
+        return RuleCoverage(
+            requirements_version=f"{manifest.requirements_version}:{build.draft_id}",
+            rules=[
+                CoveredRule(
+                    **rule.model_dump(exclude={"question_ids", "sources"}),
+                    sources=[_published_rule_source(source, build) for source in rule.sources],
+                    questions=[
+                        _published_question(case) for case in build.acceptance
+                        if case.expected_reason_code in REASONS_BY_RULE.get(rule.id, ())
+                    ],
+                )
+                for rule in manifest.rules
+            ],
+        )
+
     manifest, questions_by_id = _load_review_inputs()
     rules = []
     for rule in manifest.rules:
@@ -172,12 +230,36 @@ def _load_rule_coverage() -> RuleCoverage:
 
 
 @router.get("/rule-coverage")
-def rule_coverage() -> RuleCoverage:
+def rule_coverage(
+    snapshot_id: Annotated[str | None, Query(min_length=1, max_length=128)] = None,
+    evaluation_version: Annotated[str | None, Query(min_length=1, max_length=128)] = None,
+) -> RuleCoverage:
     try:
-        return _load_rule_coverage()
-    except (OSError, ValueError, KeyError):
+        if snapshot_id is None and evaluation_version is None:
+            record = api.service.store.read()
+            snapshot = StoredSnapshot(record, Dataset.model_validate_json(record.payload)) if record else None
+        else:
+            snapshot = api.service.load_snapshot(snapshot_id, evaluation_version)
+        return _load_rule_coverage(snapshot)
+    except SnapshotRequestError as exc:
+        raise HTTPException(422, str(exc)) from None
+    except EvaluationVersionUnavailableError as exc:
+        raise HTTPException(409, str(exc)) from None
+    except SnapshotUnavailableError as exc:
+        raise HTTPException(410, str(exc)) from None
+    except (OSError, ValueError, KeyError, sqlite3.Error):
         logger.exception("Retail Returns rule coverage could not be loaded")
         raise HTTPException(503, "Retail Returns rule coverage is unavailable") from None
+
+
+def _binding_source(snapshot: StoredSnapshot, role: str, field: str, fallback: str) -> str:
+    build = snapshot.dataset.build
+    if build is not None:
+        file = build.source_files.get(role)
+        column = build.mappings.get(role, {}).get(field)
+        if file and column:
+            return f"{file}.{column}"
+    return fallback
 
 
 def _delivery_checks(snapshot: StoredSnapshot) -> list[RequirementCheck]:
@@ -189,7 +271,10 @@ def _delivery_checks(snapshot: StoredSnapshot) -> list[RequirementCheck]:
             status="covered",
             message_en="Order lines are linked to delivery events",
             message_zh="订单明细已关联签收事件",
-            sources=[DELIVERY_RELATIONSHIP.source_key, DELIVERY_RELATIONSHIP.target_key],
+            sources=[
+                _binding_source(snapshot, "order_lines", "order_line_id", DELIVERY_RELATIONSHIP.source_key),
+                _binding_source(snapshot, "fulfillment_events", "order_line_id", DELIVERY_RELATIONSHIP.target_key),
+            ],
         ),
         RequirementCheck(
             id="delivery_time",
@@ -197,7 +282,7 @@ def _delivery_checks(snapshot: StoredSnapshot) -> list[RequirementCheck]:
             status="covered",
             message_en="Delivery time is bound",
             message_zh="签收时间已绑定",
-            sources=[DELIVERY_TIME],
+            sources=[_binding_source(snapshot, "fulfillment_events", "event_at", DELIVERY_TIME)],
         ),
     ]
     return [
@@ -208,7 +293,30 @@ def _delivery_checks(snapshot: StoredSnapshot) -> list[RequirementCheck]:
     ]
 
 
-def _delivery_acceptance(snapshot: StoredSnapshot) -> RequirementAcceptance:
+def _published_delivery_case(build: PublishedBuild) -> PublishedAcceptance | None:
+    candidates = [case for case in build.acceptance if case.expected_status == "unknown"]
+    return next(
+        (case for case in candidates if case.expected_reason_code == "missing_delivery"),
+        next((case for case in candidates if case.expected_reason_code is None), None),
+    )
+
+
+def _delivery_acceptance(snapshot: StoredSnapshot, bindings_covered: bool) -> RequirementAcceptance:
+    if snapshot.dataset.build is not None:
+        case = _published_delivery_case(snapshot.dataset.build)
+        if not bindings_covered or case is None:
+            return RequirementAcceptance(
+                question_id=case.id if case else None,
+                order_line_id=case.order_line_id if case else None,
+                status="missing" if bindings_covered else "blocked",
+            )
+        return _evaluate_delivery_case(
+            snapshot, case.id, case.order_line_id, case.requested_at,
+            reason_asserted=case.expected_reason_code == "missing_delivery",
+        )
+
+    if not bindings_covered:
+        return RequirementAcceptance(status="blocked")
     manifest, questions = _load_review_inputs()
     rule = next((rule for rule in manifest.rules if rule.id == api.DELIVERY_REQUIREMENT_ID), None)
     question = questions.get(DELIVERY_QUESTION_ID)
@@ -219,25 +327,38 @@ def _delivery_acceptance(snapshot: StoredSnapshot) -> RequirementAcceptance:
         or DELIVERY_ACCEPTANCE_LINE not in question.order_line_ids
     ):
         return RequirementAcceptance(status="missing")
+    return _evaluate_delivery_case(
+        snapshot, question.id, DELIVERY_ACCEPTANCE_LINE, question.requested_at, reason_asserted=True,
+    )
+
+
+def _evaluate_delivery_case(
+    snapshot: StoredSnapshot, question_id: str, line_id: str, requested_at: UtcTimestamp, *, reason_asserted: bool,
+) -> RequirementAcceptance:
+    identity = {"question_id": question_id, "order_line_id": line_id}
     try:
         decision = evaluate(
             snapshot.dataset,
-            DELIVERY_ACCEPTANCE_LINE,
-            question.requested_at,
+            line_id,
+            requested_at,
             provenance=snapshot.provenance(),
         )
     except OrderLineNotFoundError:
-        return RequirementAcceptance(status="missing")
+        return RequirementAcceptance(**identity, status="missing")
     except ReturnBeforeOrderError:
-        return RequirementAcceptance(status="failed", reason_code="request_before_order")
+        return RequirementAcceptance(**identity, status="failed", reason_code="request_before_order")
 
     passed = (
         decision.status == "unknown"
         and decision.reason_code == "missing_delivery"
         and "delivery_event" in decision.missing_evidence
     )
+    status = "failed"
+    if passed:
+        status = "passed" if reason_asserted else "missing"
     return RequirementAcceptance(
-        status="passed" if passed else "failed",
+        **identity,
+        status=status,
         actual_status=decision.status,
         reason_code=decision.reason_code,
         web_path=decision.web_path,
@@ -253,7 +374,7 @@ def requirement_coverage(
         snapshot = api.service.load_snapshot(snapshot_id, evaluation_version)
         checks = _delivery_checks(snapshot)
         bindings_covered = all(check.status == "covered" for check in checks)
-        acceptance = _delivery_acceptance(snapshot) if bindings_covered else RequirementAcceptance(status="blocked")
+        acceptance = _delivery_acceptance(snapshot, bindings_covered)
         return RequirementCoverage(
             **snapshot.provenance().model_dump(),
             status="covered" if bindings_covered and acceptance.status == "passed" else "not_covered",
@@ -279,8 +400,8 @@ def policy_impact(
     evaluation_version: Annotated[str | None, Query(min_length=1)] = None,
 ) -> PolicyImpact:
     try:
-        coverage = _load_rule_coverage()
         snapshot = api.service.load_snapshot(snapshot_id, evaluation_version)
+        coverage = _load_rule_coverage(snapshot)
         dataset = snapshot.dataset
         baseline_policy = next((policy for policy in dataset.policies.versions if policy.policy_id == policy_id), None)
         if baseline_policy is None:
@@ -291,7 +412,11 @@ def policy_impact(
         })
         versions = [draft_policy if policy.policy_id == policy_id else policy for policy in dataset.policies.versions]
         draft = dataset.model_copy(update={"policies": dataset.policies.model_copy(update={"versions": versions})})
-        questions = {question.id: question for rule in coverage.rules for question in rule.questions}
+        questions = (
+            {case.id: _published_question(case) for case in dataset.build.acceptance}
+            if dataset.build else
+            {question.id: question for rule in coverage.rules for question in rule.questions}
+        )
         cases = []
         unavailable = []
         provenance = snapshot.provenance()

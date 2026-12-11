@@ -126,6 +126,7 @@ class Comparison(SnapshotProvenance):
     requested_at: UtcTimestamp
     cases: list[Eligibility]
     policies: list[PolicyVersion]
+    published_draft_id: str | None = None
 
 
 class OrderLineNotFoundError(LookupError):
@@ -160,6 +161,21 @@ def policy_at_purchase(versions: list[PolicyVersion], ordered_at: datetime) -> P
     )
 
 
+class PublishedAcceptance(BaseModel):
+    id: Key
+    order_line_id: Key
+    requested_at: UtcTimestamp
+    expected_status: Literal["eligible", "ineligible", "unknown"]
+    expected_reason_code: str | None = None
+
+
+class PublishedBuild(BaseModel):
+    draft_id: Key
+    source_files: dict[str, str]
+    mappings: dict[str, dict[str, str]]
+    acceptance: list[PublishedAcceptance]
+
+
 class Dataset(BaseModel):
     orders: dict[str, Order]
     order_lines: dict[str, OrderLine]
@@ -167,6 +183,7 @@ class Dataset(BaseModel):
     policies: PolicyBook
     comparison: tuple[ComparisonRequest, ComparisonRequest]
     bindings: DeliveryBindings = Field(default_factory=legacy_delivery_bindings)
+    build: PublishedBuild | None = None
 
     @model_validator(mode="after")
     def validate_references(self):
@@ -281,7 +298,9 @@ class StoredSnapshot:
 
 
 def build_snapshot(dataset: Dataset, mapping_version: str = MAPPING_VERSION) -> StoredSnapshot:
-    payload = json.dumps(dataset.model_dump(mode="json"), ensure_ascii=False, separators=(",", ":"), sort_keys=True)
+    # Preserve IDs already issued for sample and pre-build snapshots.
+    inputs = dataset.model_dump(mode="json", exclude={"build"} if dataset.build is None else None)
+    payload = json.dumps(inputs, ensure_ascii=False, separators=(",", ":"), sort_keys=True)
     return StoredSnapshot(SnapshotRecord.build(mapping_version, payload), dataset)
 
 
@@ -325,6 +344,7 @@ def evaluate(
         status, reason = "ineligible", "outside_window"
     if provenance is None:
         provenance = build_snapshot(dataset).provenance()
+    sources = dataset.build.source_files if dataset.build else {}
     query = urlencode({
         "order_line_id": line.order_line_id,
         "requested_at": requested_at.isoformat().replace("+00:00", "Z"),
@@ -343,10 +363,10 @@ def evaluate(
         deadline_at=deadline,
         policy=policy,
         evidence=Evidence(
-            order=SourceRecord(file=ORDERS, record_id=order.order_id),
-            order_line=SourceRecord(file=ORDER_LINES, record_id=line.order_line_id),
-            delivery=SourceRecord(file=EVENTS, record_id=delivery.event_id) if delivery else None,
-            policy=SourceRecord(file=POLICIES, record_id=policy.policy_id),
+            order=SourceRecord(file=sources.get("orders", ORDERS), record_id=order.order_id),
+            order_line=SourceRecord(file=sources.get("order_lines", ORDER_LINES), record_id=line.order_line_id),
+            delivery=SourceRecord(file=sources.get("fulfillment_events", EVENTS), record_id=delivery.event_id) if delivery else None,
+            policy=SourceRecord(file=sources.get("sop", POLICIES), record_id=policy.policy_id),
         ),
         missing_evidence=["delivery_event"] if delivery is None else [],
         web_path=f"/returns?{query}",
@@ -420,6 +440,7 @@ class RetailReturnsService:
             store=dataset.policies.shop,
             requested_at=dataset.comparison[0].requested_at,
             policies=sorted(dataset.policies.versions, key=lambda policy: policy.effective_from),
+            published_draft_id=dataset.build.draft_id if dataset.build else None,
             cases=[
                 evaluate(dataset, case.order_line_ids[0], case.requested_at, provenance=provenance)
                 for case in dataset.comparison

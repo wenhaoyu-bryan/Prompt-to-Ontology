@@ -51,6 +51,8 @@ codex mcp add retail-returns --url http://127.0.0.1:8767/mcp
 
 [Client setup and sample results](docs/retail-returns-mcp.md)
 
+**Build with a coding agent.** Upload DDL, three source CSVs, and a policy SOP in Retail Returns. Codex can create a draft, inspect the source summaries, preview validation and request review over MCP. A human can then review the policy evidence and publish the exact version in the web app. [Build and publish a Retail Returns version](docs/retail-returns-mcp.md#build-and-publish-a-retail-returns-version)
+
 ## Quick start
 
 Install Git and Docker with Docker Compose v2, then run:

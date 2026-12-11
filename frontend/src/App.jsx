@@ -13,6 +13,7 @@ import dataProvider from "./providers/dataProvider";
 import AppLayout from "./components/layout/AppLayout";
 import LoginPage from "./pages/login";
 import RetailReturnsPage from "./pages/retailReturns";
+import RetailReturnsBuildPage from "./pages/retailReturnsBuild";
 import DashboardPage from "./pages/dashboard";
 import ObjectsPage from "./pages/objects";
 import GraphPage from "./pages/graph";
@@ -69,6 +70,7 @@ function AppInner() {
         <Route element={<ProtectedLayout />}>
           <Route index element={<Navigate to="/returns" replace />} />
           <Route path="/returns" element={<RetailReturnsPage />} />
+          <Route path="/returns/build" element={<RetailReturnsBuildPage />} />
           <Route path="/dashboard" element={<DashboardPage />} />
           <Route path="/objects" element={<ObjectsPage />} />
           <Route path="/graph" element={<GraphPage />} />
