@@ -2,7 +2,7 @@
 
 Design ontology definitions, map source data, and review changes before they reach the graph.
 
-**Same lamp, same delivery, different return decisions.** Start with Retail Returns, the default demo. Compare two orders and trace each decision to its order record, delivery, policy version, and exact deadline. [Run the demo](#quick-start) · [Retail Returns dataset](sample-data/retail-returns)
+**Same lamp, same delivery, different return decisions.** Start with Retail Returns, the default demo. Compare two orders and trace each decision to its order record, delivery, policy version, and exact deadline. [Run the demo](#quick-start) · [Connect a coding agent](#coding-agents-via-mcp) · [Retail Returns dataset](sample-data/retail-returns)
 
 [![Latest release](https://img.shields.io/github/v/release/wenhaoyu-bryan/Prompt-to-Ontology?label=Latest%20release)](https://github.com/wenhaoyu-bryan/Prompt-to-Ontology/releases/latest)
 [![CI](https://github.com/wenhaoyu-bryan/Prompt-to-Ontology/actions/workflows/ci.yml/badge.svg?branch=main)](https://github.com/wenhaoyu-bryan/Prompt-to-Ontology/actions/workflows/ci.yml)
@@ -22,6 +22,27 @@ Prompt-to-Ontology is an open-source ontology workbench for connecting source da
 - **Inspect the evidence.** Follow sample answers through relationship paths, open cited source records, and check for matching runtime relationships.
 - **Evaluate Agent runs.** Edit evaluation questions, inspect actual answers and tool results, compare runs, and turn feedback into regression cases.
 
+## Coding agents via MCP
+
+Give a coding agent the same retail return decisions the web app shows. The read-only tool `check_return_eligibility(order_line_id, requested_at)` returns the decision, policy version, deadline, source record IDs, and a link to open the evidence in the web app. The local MCP service calculates eligibility without a model API key.
+
+From the project directory, start the MCP profile and register it with Codex CLI.
+
+```bash
+docker compose --profile mcp up --build -d
+codex mcp add retail-returns --url http://127.0.0.1:8767/mcp
+```
+
+| Client | Verification |
+| --- | --- |
+| Codex CLI | Verified tool calls and regression test drafts for the sample orders. |
+| Codex desktop app | Local Streamable HTTP setup available. End-to-end call pending. |
+| Claude Code | Connection and tool discovery verified. End-to-end call pending. |
+
+> At `2026-12-06T12:00:00Z`, use `check_return_eligibility` to compare `LINE-A` and `LINE-B`. Explain why only one can be returned, link to the evidence, and draft regression tests for a customer-support page. Check what evidence is missing for `LINE-C`.
+
+[Client setup and sample results](docs/retail-returns-mcp.md)
+
 ## Quick start
 
 Install Git and Docker with Docker Compose v2, then run:
@@ -36,7 +57,7 @@ docker compose up --build
 1. Open **http://localhost:5173** and sign in with **`demo` / `demo`**.
 2. The home page opens **Retail returns**. On either order, select **View decision evidence** to see how the purchase time selects the policy version and the delivery time starts the return window.
 
-The first request imports the bundled order, line, fulfillment, and policy records into local runtime storage. The server calculates both decisions from those records **without an API key**. Run the same read-only check in Codex or Claude Code and open the decision’s evidence in the web app. [Connect through MCP](docs/retail-returns-mcp.md)
+The first request imports the bundled order, line, fulfillment, and policy records into local runtime storage. The server calculates both decisions from those records **without an API key**.
 
 Open **Pet Food workspace → Dashboard** for the original Neo4j workflow. The backend seeds Pet Food on startup by default. Its Analyst Agent also supports deterministic fallback without an external LLM API key.
 

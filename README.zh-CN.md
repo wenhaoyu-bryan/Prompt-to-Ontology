@@ -2,7 +2,7 @@
 
 设计本体定义，映射来源数据，在变更进入图谱前完成审核。
 
-**同款台灯，同一时间送达，为什么一单能退、另一单却超期？** 默认演示是电商退货。对比两笔订单，可查看各自的订单记录、签收时间、适用政策版本和准确的退货截止日。 [运行演示](#快速开始) · [电商退货数据集](sample-data/retail-returns)
+**同款台灯，同一时间送达，为什么一单能退、另一单却超期？** 默认演示是电商退货。对比两笔订单，可查看各自的订单记录、签收时间、适用政策版本和准确的退货截止日。 [运行演示](#快速开始) · [接入 Coding Agent](#coding-agent-接入) · [电商退货数据集](sample-data/retail-returns)
 
 [![最新版本](https://img.shields.io/github/v/release/wenhaoyu-bryan/Prompt-to-Ontology?label=Latest%20release)](https://github.com/wenhaoyu-bryan/Prompt-to-Ontology/releases/latest)
 [![CI](https://github.com/wenhaoyu-bryan/Prompt-to-Ontology/actions/workflows/ci.yml/badge.svg?branch=main)](https://github.com/wenhaoyu-bryan/Prompt-to-Ontology/actions/workflows/ci.yml)
@@ -22,6 +22,27 @@ Prompt-to-Ontology 是一个开源本体工作台，连接来源数据、类型�
 - **检查答案依据。** 沿样例答案的关系路径打开来源记录，核对运行时图谱中是否存在匹配关系。
 - **评测 Agent 执行。** 编辑评测问题，检查实际回答与工具结果，比较历史执行，并将反馈转为回归用例。
 
+## Coding Agent 接入
+
+Coding Agent 可以通过 MCP 查询网页上的同一套退货判定。只读工具 `check_return_eligibility(order_line_id, requested_at)` 返回结论、政策版本、截止时间、来源记录 ID，以及打开网页证据的链接。退货判定在本机执行，无需模型 API Key。
+
+在项目目录启动 MCP，并注册到 Codex CLI。
+
+```bash
+docker compose --profile mcp up --build -d
+codex mcp add retail-returns --url http://127.0.0.1:8767/mcp
+```
+
+| 客户端 | 验证状态 |
+| --- | --- |
+| Codex CLI | 已实测调用工具，并根据返回结果起草回归测试。 |
+| Codex 桌面端 | 提供本机 Streamable HTTP 配置方式，端到端调用待验证。 |
+| Claude Code | 已验证连接和工具发现，端到端调用待验证。 |
+
+> 用 `check_return_eligibility` 对比 `LINE-A` 和 `LINE-B` 在 `2026-12-06T12:00:00Z` 的退货结果。解释为什么只有一笔能退，附上网页证据链接，再为客服页面起草回归测试。然后查一下 `LINE-C` 缺哪条证据。
+
+[客户端配置与样例结果](docs/retail-returns-mcp.md)
+
 ## 快速开始
 
 安装 Git、Docker 和 Docker Compose v2，然后运行：
@@ -36,7 +57,7 @@ docker compose up --build
 1. 打开 **http://localhost:5173**，使用 **`demo` / `demo`** 登录。
 2. 首页打开**电商退货**。在任一订单上选择**查看判定依据**，可以看到下单时间如何决定适用政策版本，以及退货期限如何从签收时间起算。
 
-首次访问会将内置订单、订单明细、履约事件和政策版本导入本地运行时。后端用这些记录计算两笔订单的判定，**无需 API 密钥**。也可以在 Codex 或 Claude Code 中执行同一项只读查询，再回到网页查看判定依据。 [通过 MCP 接入](docs/retail-returns-mcp.md)
+首次访问会将内置订单、订单明细、履约事件和政策版本导入本地运行时。后端用这些记录计算两笔订单的判定，**无需 API 密钥**。
 
 从**宠物食品工作区 → 仪表盘**进入原有 Neo4j 流程。后端首次启动默认导入 Pet Food 样例。Analyst Agent 也支持无需外部 LLM 密钥的确定性模式。
 
