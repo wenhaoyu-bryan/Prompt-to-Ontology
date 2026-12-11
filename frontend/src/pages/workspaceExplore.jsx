@@ -3,6 +3,7 @@ import { Alert, Button, Card, Descriptions, Drawer, Empty, Input, Space, Table, 
 import { BranchesOutlined, FilterOutlined, ReloadOutlined, SearchOutlined } from '@ant-design/icons';
 import { useTranslation } from 'react-i18next';
 import { useNavigate } from 'react-router-dom';
+import { hasRetailDecisionContext, useRetailOntology } from '../providers/retailOntology';
 import { useRetailWorkspace, workspacePath } from '../providers/workspaceContext';
 
 const { Title, Text } = Typography;
@@ -20,6 +21,7 @@ const typeLabels = {
 
 const relationLabels = {
   contains: ['包含明细', 'Contains line'],
+  shipment: ['发货事件', 'Shipment event'],
   delivery: ['签收事件', 'Delivery event'],
   policy: ['适用政策（按下单时间选取）', 'Policy at purchase (derived)'],
 };
@@ -28,13 +30,23 @@ export function evidenceTypeLabel(type, zh) {
   return typeLabels[type]?.[zh ? 0 : 1] || type;
 }
 
-export function projectEvidence(cases, zh) {
+function nodeKey(type, recordId) {
+  return JSON.stringify([type, recordId]);
+}
+
+function putRelation(links, zh, relation, source, target) {
+  if (!source || !target) return;
+  const id = JSON.stringify([relation, source, target]);
+  links.set(id, { id, source, target, relation, linkType: relationLabels[relation][zh ? 0 : 1] });
+}
+
+function projectEvidence(cases, zh) {
   const nodes = new Map();
   const links = new Map();
   cases.forEach(decision => {
     const addNode = (objectType, source, properties) => {
       if (!source) return null;
-      const id = JSON.stringify([objectType, source.record_id]);
+      const id = nodeKey(objectType, source.record_id);
       if (!nodes.has(id)) {
         nodes.set(id, {
           id, objectType, label: source.record_id, source, properties, decision,
@@ -42,12 +54,6 @@ export function projectEvidence(cases, zh) {
       }
       return id;
     };
-    const addLink = (relation, source, target) => {
-      if (!source || !target) return;
-      const id = JSON.stringify([relation, source, target]);
-      links.set(id, { id, source, target, relation, linkType: relationLabels[relation][zh ? 0 : 1] });
-    };
-
     const order = addNode('Order', decision.evidence.order, {
       ordered_at: decision.ordered_at,
     });
@@ -62,19 +68,64 @@ export function projectEvidence(cases, zh) {
       return_window_days: decision.policy.return_window_days,
       final_sale_excluded: decision.policy.final_sale_excluded,
     });
-    addLink('contains', order, line);
-    addLink('delivery', line, delivery);
-    addLink('policy', order, policy);
+    putRelation(links, zh, 'contains', order, line);
+    putRelation(links, zh, 'delivery', line, delivery);
+    putRelation(links, zh, 'policy', order, policy);
   });
   return { nodes: [...nodes.values()], links: [...links.values()] };
 }
 
+function projectOntology(data, zh) {
+  const nodes = new Map();
+  const links = new Map();
+  for (const type of data?.types ?? []) {
+    for (const record of type.records) {
+      const label = record[type.id_field];
+      const id = nodeKey(type.name, label);
+      const source = { file: type.source_file, record_id: label };
+      const properties = Object.fromEntries(Object.entries(record).filter(([field]) => field !== type.id_field));
+      nodes.set(id, { id, objectType: type.name, label, source, properties });
+    }
+  }
+
+  for (const node of nodes.values()) {
+    if (node.objectType === 'OrderLine') {
+      const order = nodeKey('Order', node.properties.order_id);
+      if (nodes.has(order)) putRelation(links, zh, 'contains', order, node.id);
+    }
+    if (node.objectType === 'FulfillmentEvent') {
+      const line = nodeKey('OrderLine', node.properties.order_line_id);
+      const relation = node.properties.event_type === 'delivered' ? 'delivery' : 'shipment';
+      if (nodes.has(line)) putRelation(links, zh, relation, line, node.id);
+    }
+  }
+  for (const [orderId, policyId] of Object.entries(data?.policy_at_purchase ?? {})) {
+    const order = nodeKey('Order', orderId);
+    const policy = nodeKey('PolicyVersion', policyId);
+    if (nodes.has(order) && nodes.has(policy)) putRelation(links, zh, 'policy', order, policy);
+  }
+  return { nodes: [...nodes.values()], links: [...links.values()] };
+}
+
+export function useRetailBrowse(context, zh) {
+  const hasDecision = hasRetailDecisionContext(context);
+  const decision = useRetailWorkspace(context, hasDecision);
+  const current = useRetailOntology(!hasDecision);
+  const { loading, error, reload } = hasDecision ? decision : current;
+  const graph = useMemo(() => hasDecision
+    ? projectEvidence(decision.capsule?.cases ?? [], zh)
+    : projectOntology(current.data, zh), [hasDecision, decision.capsule, current.data, zh]);
+  return { graph, loading, error, reload, scope: hasDecision ? 'decision' : 'current' };
+}
+
 export function evidencePath(path, context, node, decision = node.decision) {
   return workspacePath(path, context, {
-    snapshot_id: decision.snapshot_id,
-    evaluation_version: decision.evaluation_version,
-    order_line_id: decision.order_line_id,
-    requested_at: decision.requested_at,
+    ...(decision ? {
+      snapshot_id: decision.snapshot_id,
+      evaluation_version: decision.evaluation_version,
+      order_line_id: decision.order_line_id,
+      requested_at: decision.requested_at,
+    } : {}),
     node: node.label,
     node_type: node.objectType,
   });
@@ -82,10 +133,17 @@ export function evidencePath(path, context, node, decision = node.decision) {
 
 export function evidenceScope(scope, zh) {
   if (scope === 'decision') return zh ? '当前退货判定引用的对象' : 'Objects cited by this return decision';
-  return zh ? '两单对比引用的对象' : 'Objects cited by the order comparison';
+  return zh ? '当前快照中的对象' : 'Objects in the current snapshot';
 }
 
-export function evidenceError(error, zh) {
+export function evidenceMissingObject(scope, zh) {
+  return scope === 'decision'
+    ? (zh ? '当前判定证据中没有此对象。' : 'This object is absent from the current decision evidence.')
+    : (zh ? '当前快照中没有此对象。' : 'This object is absent from the current snapshot.');
+}
+
+export function evidenceError(error, scope, zh) {
+  if (scope === 'current') return zh ? '无法加载当前快照。' : 'Could not load the current snapshot.';
   if (error === 400) return zh ? '此链接缺少读取快照所需的参数。' : 'This link is missing parameters needed to read the snapshot.';
   if (error === 404) return zh ? '此快照中找不到该订单明细。' : 'This order line was not found in the snapshot.';
   if (error === 409 || error === 410) return zh ? '此快照或判定版本已不可用。' : 'This snapshot or evaluation version is unavailable.';
@@ -111,8 +169,7 @@ export function WorkspaceObjects({ context, nodeId, nodeType }) {
   const { t, i18n } = useTranslation();
   const zh = i18n.language.startsWith('zh');
   const navigate = useNavigate();
-  const { capsule, loading, error, scope, reload } = useRetailWorkspace(context);
-  const graph = useMemo(() => projectEvidence(capsule?.cases || [], zh), [capsule, zh]);
+  const { graph, loading, error, scope, reload } = useRetailBrowse(context, zh);
   const [type, setType] = useState(nodeType || '');
   const [query, setQuery] = useState('');
   const [selection, setSelection] = useState({ label: nodeId, objectType: nodeType });
@@ -156,11 +213,11 @@ export function WorkspaceObjects({ context, nodeId, nodeType }) {
         aria-label={t('objects.searchPlaceholder')} placeholder={t('objects.searchPlaceholder')} />
     </div>
     {selectedNodeIsMissing && <Alert showIcon type="warning" style={{ marginBottom: 16 }}
-      title={zh ? '当前判定证据中没有此对象。' : 'This object is absent from the current decision evidence.'} />}
-    {error !== null && !loading ? <Alert type="error" showIcon title={evidenceError(error, zh)} /> : (
+      title={evidenceMissingObject(scope, zh)} />}
+    {error !== null && !loading ? <Alert type="error" showIcon title={evidenceError(error, scope, zh)} /> : (
       <Card styles={{ body: { padding: 0 } }}>
         <Table rowKey="id" size="small" loading={loading} dataSource={rows} columns={columns} pagination={false}
-          locale={{ emptyText: <Empty description={zh ? '当前证据中没有匹配对象' : 'No matching objects in this evidence'} /> }} />
+          locale={{ emptyText: <Empty description={zh ? '没有匹配的对象' : 'No matching objects'} /> }} />
       </Card>
     )}
     {selected && <Drawer title={<Space><span>{selected.label}</span><Tag>{evidenceTypeLabel(selected.objectType, zh)}</Tag></Space>}

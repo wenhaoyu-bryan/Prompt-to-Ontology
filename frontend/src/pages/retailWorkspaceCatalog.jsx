@@ -11,6 +11,8 @@ import {
 } from "antd";
 import { useTranslation } from "react-i18next";
 import { Link, useSearchParams } from "react-router-dom";
+import { hasRetailDecisionContext, useRetailOntology } from "../providers/retailOntology";
+import { evidenceTypeLabel } from "./workspaceExplore";
 import { workspacePath, useRetailWorkspace } from "../providers/workspaceContext";
 import { DateValue, StatusTag } from "./retailReturns";
 import { DraftPolicyImpact, RuleCoverage } from "./retailReturnsPolicy";
@@ -21,36 +23,53 @@ export function RetailModelCatalog({ context }) {
   const { i18n } = useTranslation();
   const zh = i18n.language.startsWith("zh");
 
+  const pinned = hasRetailDecisionContext(context);
+  const { data, loading, error, reload } = useRetailOntology(!pinned);
+  const types = data?.types || [];
+
   return (
     <>
       <div className="page-heading">
         <div>
           <Title level={3}>{zh ? "本体管理器" : "Ontology Manager"}</Title>
           <Text type="secondary">
-            {zh ? "在此维护对象类型、属性和关系定义。" : "Manage object types, properties, and relationships."}
+            {zh ? "查看数据中已绑定的对象类型、属性和关系。" : "Inspect object types, fields, and relationships bound to the data."}
           </Text>
         </div>
+        <Link to={workspacePath("/objects", context)}>{zh ? "查看对象" : "View objects"}</Link>
       </div>
-      <section className="page-section" aria-label={zh ? "对象和关系定义" : "Object and relationship definitions"}>
-        <Empty
-          image={Empty.PRESENTED_IMAGE_SIMPLE}
-          description={
-            <Space orientation="vertical" size={4}>
-              <Text strong>{zh ? "这个本体尚未绑定模型定义" : "This ontology has no bound model definitions"}</Text>
-              <Text type="secondary">
-                {zh
-                  ? "可以查看判定涉及的来源记录和对象。编辑对象类型和关系需要先绑定本体模型。"
-                  : "Source records and objects are available for the recorded decisions. Editing types and relationships requires a bound model."}
-              </Text>
-            </Space>
-          }
-        >
-          <Space wrap>
-            <Link to={workspacePath("/workspace/sources", context)}>{zh ? "查看数据源与映射" : "View sources and mappings"}</Link>
-            <Link to={workspacePath("/objects", context)}>{zh ? "查看证据对象" : "Explore evidence objects"}</Link>
-          </Space>
-        </Empty>
-      </section>
+      {pinned ? (
+        <Alert showIcon type="info"
+          title={zh ? "当前链接固定在一条判定上。" : "This link is scoped to one decision."}
+          description={zh ? "可查看该判定的对象，或另行打开当前数据的模型。" : "View that decision’s objects or open the model for the current dataset separately."}
+          action={<Link to={workspacePath("/schema", { ontology: context.ontology })}>{zh ? "查看当前模型" : "View current model"}</Link>} />
+      ) : loading ? <Skeleton active /> : error != null ? (
+        <Alert showIcon type="error" title={zh ? "无法读取模型。" : "The model could not be loaded."}
+          action={<Button onClick={reload}>{zh ? "重试" : "Retry"}</Button>} />
+      ) : (
+        <Space orientation="vertical" size={16} style={{ width: "100%" }}>
+          <Card size="small" title={zh ? "对象类型" : "Object types"} styles={{ body: { padding: 0 } }}>
+            <Table size="small" rowKey="name" dataSource={types} pagination={false} columns={[
+              { title: zh ? "类型" : "Type", dataIndex: "name", render: (name) => <Text strong>{evidenceTypeLabel(name, zh)}</Text> },
+              { title: zh ? "实例" : "Instances", key: "count", render: (_, type) => type.records.length },
+              { title: zh ? "数据源" : "Source", key: "source", responsive: ["sm"], render: (_, type) => <Text code>{type.source_file}</Text> },
+            ]} expandable={{ expandedRowRender: (type) => (
+              <Table size="small" rowKey="name" dataSource={type.fields} pagination={false} columns={[
+                { title: zh ? "属性" : "Field", dataIndex: "name", render: (name) => <Text code>{name}</Text> },
+                { title: zh ? "类型" : "Type", dataIndex: "type" },
+                { title: zh ? "主键" : "Primary key", key: "key", render: (_, field) => field.name === type.id_field ? "✓" : null },
+              ]} />
+            ) }} />
+          </Card>
+          <Card size="small" title={zh ? "关系" : "Relationships"}>
+            <ul style={{ margin: 0, paddingInlineStart: 20 }}>
+              <li>{zh ? "订单包含订单明细" : "Orders contain order lines"}</li>
+              <li>{zh ? "订单明细关联发货和签收事件" : "Order lines have shipment and delivery events"}</li>
+              <li>{zh ? "订单关联下单时适用的政策版本" : "Orders link to the applicable policy version at purchase"}</li>
+            </ul>
+          </Card>
+        </Space>
+      )}
     </>
   );
 }
@@ -105,7 +124,10 @@ export function RetailRulesWorkspace({ context }) {
             {zh ? "查看规则来源，核对判定结果并预览政策变更。" : "Inspect rule sources, verify decisions, and preview policy changes."}
           </Text>
         </div>
-        <Link to={workspacePath("/workspace/sources", pinnedContext)}>{zh ? "查看来源" : "View sources"}</Link>
+        <Space wrap>
+          {scope === "comparison" && <Link to="/returns">{zh ? "对比判定" : "Compare decisions"}</Link>}
+          <Link to={workspacePath("/workspace/sources", pinnedContext)}>{zh ? "查看来源" : "View sources"}</Link>
+        </Space>
       </div>
       <Tabs
         activeKey={params.get("tab") === "preview" ? "preview" : "rules"}
@@ -145,7 +167,7 @@ export function RetailRulesWorkspace({ context }) {
             children: loadState || (
               <>
                 <Text type="secondary">
-                  {zh ? "使用此快照上的样例验收题试算草稿。" : "Preview the draft using the sample acceptance cases on this snapshot."}
+                  {zh ? "使用此快照上的验收题试算草稿。" : "Preview the draft using the acceptance cases on this snapshot."}
                 </Text>
                 <DraftPolicyImpact key={draftKey} comparison={capsule} zh={zh} StatusTag={StatusTag} DateValue={DateValue} />
               </>

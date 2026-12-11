@@ -8,6 +8,8 @@ import {
   Button,
   Drawer,
   Empty,
+  Spin,
+  Alert,
   Grid,
   Avatar,
   theme,
@@ -44,6 +46,7 @@ import {
   workspacePath,
   workspaceReturnLocation,
 } from "../../providers/workspaceContext";
+import { OntologyCatalogProvider, REFERENCE_ONTOLOGY, ontologyName, useOntologyCatalog } from "../../providers/ontologyCatalog";
 import AppLogo from "../common/AppLogo";
 import SettingsPage from "../../pages/settings";
 
@@ -64,7 +67,6 @@ const WORKSPACE_ROUTES = [
   "/graph",
   "/rule-studio",
 ];
-const REFERENCE_ONTOLOGY = "pet-food";
 
 function defaultOpenKeys(route) {
   const keys = [];
@@ -73,6 +75,10 @@ function defaultOpenKeys(route) {
 }
 
 export default function AppLayout() {
+  return <OntologyCatalogProvider><WorkspaceLayout /></OntologyCatalogProvider>;
+}
+
+function WorkspaceLayout() {
   const [collapsed, setCollapsed] = useState(false);
   const [drawerOpen, setDrawerOpen] = useState(false);
   const [settingsOpen, setSettingsOpen] = useState(false);
@@ -90,8 +96,15 @@ export default function AppLayout() {
   const navSearch = returnLocation ? new URLSearchParams(returnLocation.search) : currentSearch;
   const navContext = readWorkspaceContext(navSearch);
   const isRetail = navContext.ontology === RETAIL_ONTOLOGY || returnLocation?.pathname === "/returns";
-  const unknownOntology = currentContext.ontology !== null &&
-    currentContext.ontology !== RETAIL_ONTOLOGY && currentContext.ontology !== REFERENCE_ONTOLOGY;
+  const { ontologies, loading: catalogLoading, error: catalogError, reload: reloadCatalog } = useOntologyCatalog();
+  const selectedOntology = ontologies.find(({ id }) => id === currentContext.ontology);
+  const navigationOntology = ontologies.find(({ id }) => id === navContext.ontology);
+  const requiresCatalog = currentContext.ontology !== null &&
+    currentContext.ontology !== RETAIL_ONTOLOGY && currentContext.ontology !== REFERENCE_ONTOLOGY &&
+    !selectedOntology;
+  const unknownOntology = requiresCatalog && !catalogLoading && !catalogError;
+  const draftNavigation = navigationOntology?.kind === "draft";
+  const selectedDraft = selectedOntology?.kind === "draft";
   const hasDecisionScope = [
     currentContext.snapshot_id,
     currentContext.evaluation_version,
@@ -100,7 +113,8 @@ export default function AppLayout() {
   ].some((value) => value !== null);
   const unsupportedScope =
     (currentContext.ontology === RETAIL_ONTOLOGY && !WORKSPACE_ROUTES.includes(currentKey) && !isReturns) ||
-    (isWorkspacePage && currentContext.ontology !== RETAIL_ONTOLOGY && hasDecisionScope);
+    (isWorkspacePage && currentContext.ontology !== RETAIL_ONTOLOGY && hasDecisionScope) ||
+    (selectedDraft && currentKey !== "/schema");
   const navPage = returnLocation?.pathname || currentKey;
   const [openKeys, setOpenKeys] = useState(() => defaultOpenKeys(navPage));
   const { t, i18n } = useTranslation();
@@ -125,24 +139,29 @@ export default function AppLayout() {
     setOpenKeys(defaultOpenKeys(navPage));
   }, [navPage, navContext.ontology]);
 
-  const ontologyLabel = isRetail
-    ? (zh ? "退货政策" : "Return policies")
-    : unknownOntology
-      ? (zh ? "未知本体" : "Unknown ontology")
-      : (zh ? "Pet Food 参考本体" : "Pet Food reference");
+  function labelFor(id) {
+    const ontology = ontologies.find((item) => item.id === id);
+    if (ontology) return ontologyName(ontology, zh);
+    if (id === RETAIL_ONTOLOGY) return zh ? "退货政策" : "Return policies";
+    if (id === REFERENCE_ONTOLOGY) return zh ? "宠物食品" : "Pet Food";
+    return catalogLoading
+      ? (zh ? "正在加载本体…" : "Loading ontology…")
+      : (zh ? "未知本体" : "Unknown ontology");
+  }
+
+  const activeOntologyId = currentContext.ontology ?? REFERENCE_ONTOLOGY;
+  const ontologyLabel = labelFor(activeOntologyId);
   const ontologyOptions = {
-    selectedKeys: unknownOntology ? [] : [currentContext.ontology ?? REFERENCE_ONTOLOGY],
-    items: [
-      { key: RETAIL_ONTOLOGY, label: zh ? "退货政策" : "Return policies" },
-      { key: REFERENCE_ONTOLOGY, label: zh ? "Pet Food 参考本体" : "Pet Food reference" },
-    ],
+    selectedKeys: unknownOntology ? [] : [activeOntologyId],
+    items: ontologies.map((ontology) => ({ key: ontology.id, label: ontologyName(ontology, zh) })),
     onClick: ({ key }) => {
-      if (key === (currentContext.ontology ?? REFERENCE_ONTOLOGY) && !unsupportedScope) return;
+      if (key === activeOntologyId && !unsupportedScope) return;
+      const destination = ontologies.find((ontology) => ontology.id === key);
+      if (!destination) return;
       const isSources = currentKey === "/workspace/sources" || currentKey === "/pipeline";
-      const path = isSources
-        ? key === REFERENCE_ONTOLOGY ? "/pipeline" : "/workspace/sources"
-        : currentKey;
-      navigate(workspacePath(path, key === RETAIL_ONTOLOGY ? { ontology: key } : {}));
+      const path = destination.kind === "draft" ? "/schema"
+        : isSources ? (destination.kind === "retail" ? "/workspace/sources" : "/pipeline") : currentKey;
+      navigate(workspacePath(path, { ontology: key }));
     },
   };
 
@@ -175,12 +194,13 @@ export default function AppLayout() {
     { key: "/schema", icon: <ApartmentOutlined />, label: zh ? "模型" : "Model" },
     {
       key: isRetail || currentKey === "/workspace/sources" ? "/workspace/sources" : "/pipeline",
+      disabled: draftNavigation,
       icon: <ApiOutlined />,
       label: zh ? "数据源与映射" : "Sources & mappings",
     },
-    { key: "/objects", icon: <AppstoreOutlined />, label: t("nav.objects") },
-    { key: "/graph", icon: <NodeIndexOutlined />, label: t("nav.graph") },
-    { key: "/rule-studio", icon: <ExperimentOutlined />, label: zh ? "规则与验证" : "Rules & validation" },
+    { key: "/objects", disabled: draftNavigation, icon: <AppstoreOutlined />, label: t("nav.objects") },
+    { key: "/graph", disabled: draftNavigation, icon: <NodeIndexOutlined />, label: t("nav.graph") },
+    { key: "/rule-studio", disabled: draftNavigation, icon: <ExperimentOutlined />, label: zh ? "规则与验证" : "Rules & validation" },
   ];
   const toolItems = [
     { key: "/dashboard", icon: <DashboardOutlined />, label: t("nav.dashboard") },
@@ -202,8 +222,8 @@ export default function AppLayout() {
       key: "tools",
       icon: <SafetyOutlined />,
       label: zh ? "治理与调试" : "Governance & tools",
-      disabled: isRetail,
-      children: isRetail ? undefined : toolItems,
+      disabled: isRetail || draftNavigation,
+      children: isRetail || draftNavigation ? undefined : toolItems,
     },
     {
       key: "group-platform",
@@ -218,10 +238,8 @@ export default function AppLayout() {
 
   const currentLabel = isReturns
     ? t("nav.retailReturns")
-    : currentKey === "/demo-center"
-      ? t("nav.demoCenter")
-      : menuItems.flatMap((item) => item.children || [item])
-        .find((item) => item.key === currentKey)?.label || t("app.name");
+    : menuItems.flatMap((item) => item.children || [item])
+      .find((item) => item.key === currentKey)?.label || t("app.name");
 
   const userMenuItems = [
     {
@@ -474,7 +492,11 @@ export default function AppLayout() {
             background: token.colorBgLayout,
           }}
         >
-          {unknownOntology || unsupportedScope ? (
+          {requiresCatalog && catalogLoading ? <Spin /> : requiresCatalog && catalogError ? (
+            <Alert type="error" showIcon
+              title={zh ? "无法加载本体目录。" : "The ontology catalog could not be loaded."}
+              action={<Button onClick={reloadCatalog}>{t("common.retry")}</Button>} />
+          ) : unknownOntology || unsupportedScope ? (
             <Empty description={unknownOntology
               ? (zh ? "找不到此本体。" : "This ontology could not be found.")
               : (zh ? "当前页面不支持此本体的快照或查询。" : "This view does not support this ontology or its snapshot.")}>

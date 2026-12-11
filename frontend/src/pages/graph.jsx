@@ -4,9 +4,9 @@ import { ApartmentOutlined, ArrowLeftOutlined, FilterOutlined, ReloadOutlined, S
 import { useTranslation } from 'react-i18next';
 import { useNavigate, useSearchParams } from 'react-router-dom';
 import { api } from '../providers/dataProvider';
-import { readWorkspaceContext, RETAIL_ONTOLOGY, useRetailWorkspace } from '../providers/workspaceContext';
+import { readWorkspaceContext, RETAIL_ONTOLOGY } from '../providers/workspaceContext';
 import SigmaGraph, { typeColor } from '../components/graph/SigmaGraph';
-import { EVIDENCE_TYPE_COLORS, EvidenceProperties, evidenceError, evidencePath, evidenceScope, evidenceTypeLabel, projectEvidence } from './workspaceExplore';
+import { EVIDENCE_TYPE_COLORS, EvidenceProperties, evidenceError, evidenceMissingObject, evidencePath, evidenceScope, evidenceTypeLabel, useRetailBrowse } from './workspaceExplore';
 import './graphExplorer.css';
 
 const { Text, Title } = Typography;
@@ -15,6 +15,12 @@ const EVIDENCE_LAYOUT = {
   OrderLine: { x: 1.7, y: 0.85, spacing: 0.68 },
   FulfillmentEvent: { x: 3.4, y: 0.85, spacing: 0.68 },
   PolicyVersion: { x: 0, y: -0.85, spacing: 0.68 },
+};
+const SNAPSHOT_LAYOUT = {
+  Order: { x: 0, y: 0, spacing: 0.76 },
+  OrderLine: { x: 1.7, y: 0, spacing: 0.62 },
+  FulfillmentEvent: { x: 3.4, y: 0, spacing: 0.40 },
+  PolicyVersion: { x: -1.7, y: 0, spacing: 0.9 },
 };
 
 function relationshipKey(edge) {
@@ -36,9 +42,8 @@ export default function GraphPage() {
 function WorkspaceGraph({ context }) {
   const { i18n } = useTranslation();
   const zh = i18n.language.startsWith('zh');
-  const { capsule, loading, error, scope, reload } = useRetailWorkspace(context);
-  const graph = useMemo(() => projectEvidence(capsule?.cases || [], zh), [capsule, zh]);
-  return <GraphView evidence={{ context, graph, loading, error: error === null ? '' : evidenceError(error, zh), scope, reload }} />;
+  const { graph, loading, error, scope, reload } = useRetailBrowse(context, zh);
+  return <GraphView evidence={{ context, graph, loading, error: error === null ? '' : evidenceError(error, scope, zh), scope, reload }} />;
 }
 
 function GraphView({ evidence = null }) {
@@ -50,8 +55,9 @@ function GraphView({ evidence = null }) {
   const questionId = evidence ? null : params.get('question');
   const initialLabel = params.get('node');
   const initialType = params.get('node_type');
+  const isDecision = evidence?.scope === 'decision';
   const initialNode = evidence ? evidence.graph.nodes.find(node => node.label === initialLabel &&
-    (!initialType || node.objectType === initialType))?.id ?? (!initialLabel
+    (!initialType || node.objectType === initialType))?.id ?? (!initialLabel && isDecision
     ? evidence.graph.nodes.find(node => node.objectType === 'OrderLine')?.id : null) : initialLabel;
   const targetNode = params.get('target');
   const relation = params.get('relation');
@@ -122,7 +128,7 @@ function GraphView({ evidence = null }) {
     const edges = steps.flatMap(step => graph.links.filter(edge => edgeMatches(step, edge)));
     return { steps, edges, missing: steps.filter(step => !graph.links.some(edge => edgeMatches(step, edge))) };
   }, [answer, runtimePath, graph.links]);
-  const highlighted = useMemo(() => (hasEvidence ? graph.links : match.edges).map(edge => edge.id), [graph.links, hasEvidence, match.edges]);
+  const highlighted = useMemo(() => (isDecision ? graph.links : match.edges).map(edge => edge.id), [graph.links, isDecision, match.edges]);
   const filteredLinks = useMemo(() => graph.links.filter(edge => !enabledTypes || enabledTypes.includes(relationshipKey(edge))), [graph.links, enabledTypes]);
   const overviewLinks = useMemo(() => {
     const seen = new Set();
@@ -156,8 +162,9 @@ function GraphView({ evidence = null }) {
 
   const showInspector = !!(questionId || selectedNode || selectedEdge);
   const related = selectedNode ? graph.links.filter(edge => edge.source === selectedNode.id || edge.target === selectedNode.id) : [];
-  const focusedDecision = evidence?.scope === 'decision' ? graph.nodes[0]?.decision : null;
+  const focusedDecision = isDecision ? graph.nodes[0]?.decision : null;
   const palette = evidence ? EVIDENCE_TYPE_COLORS : undefined;
+  const layout = evidence ? (isDecision ? EVIDENCE_LAYOUT : SNAPSHOT_LAYOUT) : undefined;
   const nodeLabel = id => evidence ? graph.nodes.find(node => node.id === id)?.label || id : id;
   const labelForType = type => evidence ? evidenceTypeLabel(type, zh) : type;
   const summaryFields = selectedNode ? Object.entries(evidence ? selectedNode.properties : selectedNode).filter(([key]) =>
@@ -183,7 +190,7 @@ function GraphView({ evidence = null }) {
       <Button icon={<ReloadOutlined />} onClick={load}>{zh ? '刷新' : 'Refresh'}</Button>
     </div>
     {evidence && !loading && !error && initialLabel && !initialNode && <Alert showIcon type="warning"
-      title={zh ? '当前判定证据中没有此对象。' : 'This object is absent from the current decision evidence.'} />}
+      title={evidenceMissingObject(evidence.scope, zh)} />}
     <div className="graph-legend-row"><span className="graph-legend-label">{zh ? '对象类型' : 'Object types'}</span>
       {types.map(type => <span className="graph-legend" key={type}><i style={{ background: typeColor(type, palette) }} />{labelForType(type)}</span>)}
     </div>
@@ -191,7 +198,7 @@ function GraphView({ evidence = null }) {
       <section className="graph-canvas" aria-label={zh ? '图谱画布' : 'Graph canvas'}>
         {loading ? <div className="graph-centered"><Spin /></div> : error ? <div className="graph-centered"><Alert type="error" showIcon title={error} action={<Button onClick={load}>{zh ? '重试' : 'Retry'}</Button>} /></div> : !displayed.nodes.length ? <div className="graph-centered"><Empty description={zh ? '暂无图谱数据' : 'No graph data'} /></div> :
           <SigmaGraph data={displayed} mode={mode} selectedId={selectedId} highlightedEdges={highlighted} onNodeSelect={selectNode} onEdgeSelect={selectEdge} zh={zh}
-            palette={palette} layout={evidence ? EVIDENCE_LAYOUT : undefined} labelHighlightedEdges={!evidence} />}
+            palette={palette} layout={layout} labelHighlightedEdges={!evidence} />}
         <div className="graph-canvas-caption">{mode === 'local' && selectedNode ? (zh ? '选择节点探索邻域' : 'Select a node to explore its neighborhood') : !evidence && !showAllRelations && overviewLinks.length < filteredLinks.length ? (zh ? '精简概览 · 每个对象按关系类型展示一条真实关系' : 'Simplified overview · One real relationship per object and type') : (zh ? '选择对象以查看关系' : 'Select an object to inspect its relationships')}</div>
       </section>
       {showInspector && <aside className="graph-inspector" data-testid="graph-evidence-panel">
@@ -211,7 +218,7 @@ function GraphView({ evidence = null }) {
           {!questionId && related.length > 0 && <div className="graph-inspector-section"><div className="graph-section-title">{zh ? '相关关系' : 'Related relationships'} <span>{related.length}</span></div>
             {related.slice(0, 8).map(edge => { const id = edge.source === selectedNode.id ? edge.target : edge.source; const node = graph.nodes.find(item => item.id === id); return <button className="graph-related" type="button" key={edge.id} onClick={() => selectNode(id)}><span>{edge.linkType}</span><strong>{node?.label || id}</strong></button>; })}
           </div>}
-          {evidence && selectedNode.objectType === 'OrderLine' && selectedNode.decision.missing_evidence?.includes('delivery_event') &&
+          {isDecision && selectedNode.objectType === 'OrderLine' && selectedNode.decision?.missing_evidence?.includes('delivery_event') &&
             <div className="graph-inspector-section"><Alert type="warning" showIcon
               title={zh ? '此判定没有签收记录' : 'This decision has no delivery record'} /></div>}
           {evidence && <div className="graph-inspector-section">

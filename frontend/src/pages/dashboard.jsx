@@ -153,7 +153,7 @@ export default function DashboardPage() {
     <Space direction="vertical" size={20} style={{ width: '100%' }}>
       <div className="page-heading">
         <div><Title level={3} style={{ margin: 0 }}>{t('dashboard.title')}</Title><Text type="secondary">{t('dashboard.heroPipeline')}</Text></div>
-        <Space wrap><Button type="primary" onClick={() => navigate('/pipeline')}>{t('dashboard.buildData')}</Button><Button onClick={() => navigate('/demo-center')}>{t('dashboard.startDemo')}</Button></Space>
+        <Button type="primary" onClick={() => navigate('/pipeline')}>{t('dashboard.buildData')}</Button>
       </div>
       {unavailableDomains.length > 0 && <Text type="secondary" role="status">{t('dashboard.partialUnavailable', { domains: unavailableDomains.map(domain => t(`dashboard.domain.${domain}`)).join(', ') })}</Text>}
       <div className="stat-strip">

@@ -1,5 +1,5 @@
-import { useState, useEffect, useCallback } from 'react';
-import { App, Button, Card, Descriptions, Divider, Radio, Space, Tabs, Tag, Typography } from 'antd';
+import { useState } from 'react';
+import { App, Button, Card, Descriptions, Radio, Space, Tabs, Typography } from 'antd';
 import {
   BulbOutlined,
   GlobalOutlined,
@@ -9,16 +9,12 @@ import {
   ApiOutlined,
   DeleteOutlined,
   ExclamationCircleOutlined,
-  PlayCircleOutlined,
-  ReloadOutlined,
-  ExperimentOutlined,
   SunOutlined,
   MoonOutlined,
   CheckOutlined,
 } from '@ant-design/icons';
 import { useTranslation } from 'react-i18next';
 import { useThemeContext } from '../providers/ThemeProvider';
-import { api } from '../providers/dataProvider';
 import frontendPackage from '../../package.json';
 
 const { Title, Text, Link } = Typography;
@@ -39,53 +35,8 @@ export default function SettingsPage({ inDialog = false }) {
   const { modal, message } = App.useApp();
   const { mode, setMode, color, setColor } = useThemeContext();
   const [tab, setTab] = useState('preferences');
-  const [demoState, setDemoState] = useState(null);
-  const [demoStateStatus, setDemoStateStatus] = useState("loading");
-  const [demoLoading, setDemoLoading] = useState(false);
 
-  const loadDemoState = useCallback(async () => {
-    setDemoStateStatus("loading");
-    try {
-      const { data } = await api.get('/demo/state');
-      setDemoState(data);
-      setDemoStateStatus("ready");
-    } catch {
-      setDemoState(null);
-      setDemoStateStatus("unavailable");
-    }
-  }, []);
-
-  useEffect(() => {
-    if (tab === 'maintenance') loadDemoState();
-  }, [tab, loadDemoState]);
-
-  const handleDemoReset = (resetMode) => {
-    const msg = resetMode === 'seeded'
-      ? t('settings.demoResetSeededConfirm')
-      : t('settings.demoResetCleanConfirm');
-    modal.confirm({
-      title: t('settings.demoResetTitle', { mode: resetMode }),
-      icon: <ExclamationCircleOutlined />,
-      content: msg,
-      okText: t('common.confirm'),
-      cancelText: t('common.cancel'),
-      okButtonProps: { danger: true },
-      onOk: async () => {
-        setDemoLoading(true);
-        try {
-          await api.post('/demo/reset', { mode: resetMode, confirm: true });
-          message.success(t('settings.demoResetSuccess'));
-          await loadDemoState();
-        } catch (e) {
-          message.error(e?.response?.data?.detail || t('settings.demoResetFailed'));
-        } finally {
-          setDemoLoading(false);
-        }
-      },
-    });
-  };
-
-  const handleResetDemo = () => {
+  const handleResetPreferences = () => {
     modal.confirm({
       title: t('settings.resetConfirmTitle'),
       icon: <ExclamationCircleOutlined />,
@@ -201,62 +152,14 @@ export default function SettingsPage({ inDialog = false }) {
   );
 
   const maintenance = (
-    <Space orientation="vertical" size={12} style={{ width: '100%' }}>
-      <Card
-        size="small"
-        title={<><PlayCircleOutlined /> {t('settings.demoMode')}</>}
-        extra={<Button type="link" size="small" icon={<ReloadOutlined />} onClick={loadDemoState}>{t('settings.demoRefresh')}</Button>}
-      >
-        {demoState ? (
-          <Space direction="vertical" size={16} style={{ width: '100%' }}>
-            <div style={{ display: 'flex', gap: 12, alignItems: 'center' }}>
-              <Tag color={demoState.mode === 'seeded' ? 'green' : demoState.mode === 'clean' ? 'blue' : 'default'} style={{ fontSize: 14, padding: '4px 12px' }}>
-                {t(`dashboard.demoMode.${demoState.mode}`, demoState.mode)}
-              </Tag>
-              <Text type="secondary">{t('settings.demoCurrentMode')}</Text>
-            </div>
-            <Descriptions column={2} size="small">
-              <Descriptions.Item label={t('dashboard.totalNodes')}>{demoState.graph?.node_count || 0}</Descriptions.Item>
-              <Descriptions.Item label={t('dashboard.graphEdges')}>{demoState.graph?.relationship_count || 0}</Descriptions.Item>
-              <Descriptions.Item label={t('review.pending')}>{demoState.review_queue?.pending_count || 0}</Descriptions.Item>
-              <Descriptions.Item label={t('review.applied')}>{demoState.review_queue?.applied_count || 0}</Descriptions.Item>
-            </Descriptions>
-            <Divider />
-            <Space wrap>
-              <Button
-                icon={<ExperimentOutlined />}
-                loading={demoLoading}
-                onClick={() => handleDemoReset('seeded')}
-              >
-                {t('settings.demoResetSeeded')}
-              </Button>
-              <Button
-                icon={<DeleteOutlined />}
-                loading={demoLoading}
-                onClick={() => handleDemoReset('clean')}
-              >
-                {t('settings.demoResetClean')}
-              </Button>
-            </Space>
-          </Space>
-        ) : (
-          <Text type="secondary">{t(demoStateStatus === 'loading' ? 'common.loading' : 'settings.demoUnavailable')}</Text>
-        )}
-      </Card>
-
-      <Card size="small" title={<><DeleteOutlined /> {t('settings.dangerZone')}</>}>
-        <div style={{ display: 'flex', flexWrap: 'wrap', gap: 8, justifyContent: 'space-between', alignItems: 'center' }}>
-          <div>
-            <Text>{t('settings.resetDemo')}</Text>
-            <br />
-            <Text type="secondary" style={{ fontSize: 12 }}>{t('settings.resetDemoHint')}</Text>
-          </div>
-          <Button danger icon={<DeleteOutlined />} onClick={handleResetDemo}>
-            {t('settings.reset')}
-          </Button>
-        </div>
-      </Card>
-    </Space>
+    <Card size="small" title={t('settings.resetPreferences')}>
+      <div style={{ display: 'flex', flexWrap: 'wrap', gap: 8, justifyContent: 'space-between', alignItems: 'center' }}>
+        <Text type="secondary">{t('settings.resetPreferencesHint')}</Text>
+        <Button danger icon={<DeleteOutlined />} onClick={handleResetPreferences}>
+          {t('settings.reset')}
+        </Button>
+      </div>
+    </Card>
   );
 
   return (
@@ -273,7 +176,7 @@ export default function SettingsPage({ inDialog = false }) {
         items={[
           { key: 'preferences', label: t('settings.preferences'), children: preferences },
           { key: 'system', label: t('settings.system'), children: system },
-          { key: 'maintenance', label: t('settings.demoMaintenance'), children: maintenance },
+          { key: 'maintenance', label: t('settings.maintenance'), children: maintenance },
         ]}
       />
     </div>

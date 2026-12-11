@@ -1,4 +1,4 @@
-"""Atomic local design catalog, kept separate from the reference runtime schema."""
+"""Persistent ontology catalog and revisioned design definitions."""
 
 import copy
 import fcntl
@@ -11,16 +11,19 @@ from contextlib import contextmanager
 from datetime import datetime, timezone
 from pathlib import Path
 from threading import RLock
+from uuid import uuid4
 
 from pydantic import BaseModel
 
 from ontology_kernel.schema_loader import load_ontology_schema
+from ontology_kernel.models import OntologySchema
 from schema_drafts import load_schema_drafts
-from ontology_design.models import DesignObject, DesignLink
+from ontology_design.models import CreateOntologyRequest, DesignObject, DesignLink
 
 
 _LOCK = RLock()
 _IDENTIFIER = re.compile(r"^[A-Za-z][A-Za-z0-9_]{0,63}$")
+_RETAIL_INPUTS = ("orders.csv", "order_lines.csv", "fulfillment_events.csv", "policies.json", "questions.json")
 MAX_STORAGE_BYTES = 8 * 1024 * 1024
 
 
@@ -96,8 +99,12 @@ def _properties(properties):
 
 class OntologyDesignService:
     def __init__(self, root=None, storage_path=None):
-        self.root = Path(root) if root else Path(__file__).resolve().parents[2]
-        self.storage_path = Path(storage_path) if storage_path else self.root / "backend/.runtime/ontology_design.json"
+        backend = Path(root) / "backend" if root is not None else Path(__file__).resolve().parents[1]
+        self.root = backend.parent
+        self.runtime_path = backend / ".runtime"
+        self.storage_path = Path(storage_path) if storage_path is not None else self.runtime_path / "ontology_design.json"
+        legacy_path = self.root / "backend/.runtime/ontology_design.json"
+        self._legacy_storage_path = legacy_path if storage_path is None and legacy_path != self.storage_path else None
 
     @contextmanager
     def _locked(self):
@@ -110,9 +117,41 @@ class OntologyDesignService:
                 finally:
                     fcntl.flock(lock, fcntl.LOCK_UN)
 
-    def _base(self, domain):
+    def list_ontologies(self):
+        ontologies = []
+        retail_dir = self.root / "sample-data/retail-returns"
+        retail_db = self.runtime_path / "retail-returns/dataset.sqlite3"
+        if (retail_db.is_file() or retail_db.with_suffix(".json").is_file()
+                or all((retail_dir / filename).is_file() for filename in _RETAIL_INPUTS)):
+            ontologies.append({
+                "id": "retail-returns", "kind": "retail", "name": "Return policies",
+                "description": "Orders, fulfillment events, policy versions, and decision evidence.",
+            })
+        if (self.root / "ontology/pet_food/object_types.yaml").is_file():
+            ontologies.append({
+                "id": "pet-food", "kind": "reference", "name": "Pet Food",
+                "description": "Products, ingredients, and risk rules.",
+            })
+        with self._locked():
+            ontologies.extend(saved["ontology"] for saved in self._read().values() if "ontology" in saved)
+        return ontologies
+
+    def create_ontology(self, request: CreateOntologyRequest):
+        with self._locked():
+            data = self._read()
+            domain = f"ont_{uuid4().hex}"
+            while domain in data or (self.root / "ontology" / domain).exists():
+                domain = f"ont_{uuid4().hex}"
+            ontology = {"id": domain, "kind": "draft", **request.model_dump()}
+            data[domain] = {"ontology": ontology}
+            self._write(data)
+            return ontology
+
+    def _base(self, domain, saved):
         if not isinstance(domain, str) or not _IDENTIFIER.fullmatch(domain):
             raise KeyError("Unknown ontology domain")
+        if "ontology" in saved:
+            return OntologySchema(domain=domain).model_dump(mode="json")
         directory = self.root / "ontology" / domain
         if not (directory / "object_types.yaml").is_file():
             raise KeyError("Unknown ontology domain")
@@ -129,23 +168,27 @@ class OntologyDesignService:
         return schema
 
     def _read(self):
-        if not self.storage_path.exists():
+        path = self.storage_path
+        if not path.exists() and self._legacy_storage_path is not None:
+            path = self._legacy_storage_path
+        if not path.exists():
             return {}
-        if self.storage_path.stat().st_size > MAX_STORAGE_BYTES:
+        if path.stat().st_size > MAX_STORAGE_BYTES:
             raise RuntimeError("Design catalog exceeds its storage limit")
-        data = json.loads(self.storage_path.read_text(encoding="utf-8"))
+        data = json.loads(path.read_text(encoding="utf-8"))
         if not isinstance(data, dict):
             raise RuntimeError("Invalid design catalog storage")
         return data
 
     def _catalog(self, domain, data):
-        base = self._base(domain)
         saved = data.get(domain, {})
+        base = self._base(domain, saved)
         return {
             **base, "revision": saved.get("revision", 1),
             "object_types": {**base["object_types"], **saved.get("object_types", {})},
             "link_types": {**base["link_types"], **saved.get("link_types", {})},
             "changes": saved.get("changes", []), "legacy_drafts": load_schema_drafts(domain),
+            **({"ontology": saved["ontology"]} if "ontology" in saved else {}),
         }
 
     def get_catalog(self, domain):
@@ -249,7 +292,9 @@ class OntologyDesignService:
             catalog["revision"] += 1
             history.append({"revision": catalog["revision"], "at": datetime.now(timezone.utc).isoformat(),
                             "operator": "local_user", "definitions": changed})
-            data[domain] = {key: catalog[key] for key in ("revision", "object_types", "link_types", "changes")}
+            data.setdefault(domain, {}).update({
+                key: catalog[key] for key in ("revision", "object_types", "link_types", "changes")
+            })
             self._write(data)
             return catalog
 

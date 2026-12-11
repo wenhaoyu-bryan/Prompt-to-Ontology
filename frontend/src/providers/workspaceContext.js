@@ -31,7 +31,7 @@ export function workspacePath(path, context, extra = {}) {
   return params.size ? `${path}?${params}` : path;
 }
 
-export function useRetailWorkspace(context) {
+export function useRetailWorkspace(context, enabled = true) {
   const { snapshot_id, evaluation_version, order_line_id, requested_at } = context;
   const [result, setResult] = useState(null);
   const [attempt, setAttempt] = useState(0);
@@ -42,7 +42,7 @@ export function useRetailWorkspace(context) {
   const requestKey = JSON.stringify([snapshot_id, evaluation_version, order_line_id, requested_at, attempt]);
 
   useEffect(() => {
-    if (!validQuery) return;
+    if (!enabled || !validQuery) return;
     const controller = new AbortController();
     const url = hasDecision ? "/retail-returns/eligibility" : "/retail-returns/comparison";
     api.get(url, {
@@ -57,13 +57,13 @@ export function useRetailWorkspace(context) {
       if (!controller.signal.aborted) setResult({ requestKey, capsule: null, error: error.response?.status ?? 0 });
     });
     return () => controller.abort();
-  }, [evaluation_version, hasDecision, order_line_id, requestKey, requested_at, snapshot_id, validQuery]);
+  }, [enabled, evaluation_version, hasDecision, order_line_id, requestKey, requested_at, snapshot_id, validQuery]);
 
-  const current = result?.requestKey === requestKey ? result : null;
+  const current = enabled && result?.requestKey === requestKey ? result : null;
   return {
     capsule: current?.capsule ?? null,
-    error: validQuery ? current?.error ?? null : 400,
-    loading: Boolean(validQuery && !current),
+    error: enabled && !validQuery ? 400 : current?.error ?? null,
+    loading: Boolean(enabled && validQuery && !current),
     scope,
     reload: () => setAttempt((value) => value + 1),
   };

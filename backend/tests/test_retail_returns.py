@@ -30,6 +30,7 @@ from retail_returns.service import (
 FIXTURE = Path(__file__).resolve().parents[2] / "sample-data" / "retail-returns"
 URL = "/api/retail-returns/comparison"
 ELIGIBILITY_URL = "/api/retail-returns/eligibility"
+ONTOLOGY_URL = "/api/retail-returns/ontology"
 REQUESTED_AT = "2026-12-06T12:00:00Z"
 
 
@@ -93,6 +94,36 @@ class RetailReturnsTests(unittest.TestCase):
         })
         shutil.rmtree(self.sources)
         self.assertEqual(self.comparison(), comparison)
+
+    def test_ontology_lists_all_records_from_the_active_snapshot(self):
+        response = self.client.get(ONTOLOGY_URL)
+        self.assertEqual(response.status_code, 200, response.text)
+        ontology = response.json()
+        comparison = self.comparison()
+        self.assertEqual(ontology["snapshot_id"], comparison["snapshot_id"])
+        for case in comparison["cases"]:
+            self.assertEqual(ontology["policy_at_purchase"][case["order_id"]], case["policy"]["policy_id"])
+        self.assertEqual(ontology["mapping_version"], MAPPING_VERSION)
+        mapped_types = {item["name"]: item for item in ontology["types"]}
+        self.assertEqual(set(mapped_types), {"Order", "OrderLine", "FulfillmentEvent", "PolicyVersion"})
+        self.assertEqual(mapped_types["Order"]["source_file"], "orders.csv")
+        self.assertEqual(mapped_types["Order"]["id_field"], "order_id")
+        self.assertEqual(mapped_types["Order"]["fields"], [
+            {"name": "order_id", "type": "string"}, {"name": "ordered_at", "type": "datetime"},
+        ])
+        self.assertIn("LINE-C", {row["order_line_id"] for row in mapped_types["OrderLine"]["records"]})
+        self.assertIn("shipped", {row["event_type"] for row in mapped_types["FulfillmentEvent"]["records"]})
+        self.assertEqual(mapped_types["PolicyVersion"]["records"][1]["return_window_days"], 14)
+
+        policies_path = self.sources / "policies.json"
+        policies = json.loads(policies_path.read_text())
+        policies["versions"][1]["return_window_days"] = 21
+        policies_path.write_text(json.dumps(policies))
+        self.assertEqual(self.client.get(ONTOLOGY_URL).json(), ontology)
+        self.service.import_dataset(self.sources)
+        updated = self.client.get(ONTOLOGY_URL).json()
+        self.assertNotEqual(updated["snapshot_id"], ontology["snapshot_id"])
+        self.assertEqual(updated["types"][3]["records"][1]["return_window_days"], 21)
 
     def test_single_line_matches_comparison_and_links_to_same_request(self):
         for case in self.comparison()["cases"]:

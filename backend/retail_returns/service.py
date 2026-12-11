@@ -5,7 +5,7 @@ from dataclasses import dataclass
 import json
 from datetime import datetime, timedelta
 from pathlib import Path
-from typing import Annotated, Literal
+from typing import Annotated, Literal, get_origin
 from urllib.parse import urlencode
 
 from pydantic import AfterValidator, AwareDatetime, BaseModel, Field, model_validator
@@ -118,6 +118,38 @@ class Comparison(SnapshotProvenance):
     store: str
     requested_at: UtcTimestamp
     cases: list[Eligibility]
+
+
+class OntologyField(BaseModel):
+    name: str
+    type: Literal["string", "datetime", "boolean", "integer", "enum"]
+
+
+class OntologyObjectType(BaseModel):
+    name: str
+    source_file: str
+    id_field: str
+    fields: list[OntologyField]
+    records: list[dict[str, str | int | bool]]
+
+
+class RetailOntology(SnapshotProvenance):
+    types: list[OntologyObjectType]
+    policy_at_purchase: dict[str, str]
+
+
+_ONTOLOGY_FIELD_TYPES = {str: "string", AwareDatetime: "datetime", bool: "boolean", int: "integer", Literal: "enum"}
+
+
+def ontology_object_type(record_type, source_file, id_field, records):
+    return OntologyObjectType(
+        name=record_type.__name__,
+        source_file=source_file,
+        id_field=id_field,
+        fields=[OntologyField(name=name, type=_ONTOLOGY_FIELD_TYPES[get_origin(field.annotation) or field.annotation])
+                for name, field in record_type.model_fields.items()],
+        records=[record.model_dump(mode="json") for record in records],
+    )
 
 
 class OrderLineNotFoundError(LookupError):
@@ -386,6 +418,24 @@ class RetailReturnsService:
 
     def load(self) -> Dataset:
         return self.load_snapshot().dataset
+
+    def ontology(self) -> RetailOntology:
+        snapshot = self.load_snapshot()
+        dataset = snapshot.dataset
+        order_ids_with_lines = {line.order_id for line in dataset.order_lines.values()}
+        return RetailOntology(
+            **snapshot.provenance().model_dump(),
+            types=[
+                ontology_object_type(Order, ORDERS, "order_id", dataset.orders.values()),
+                ontology_object_type(OrderLine, ORDER_LINES, "order_line_id", dataset.order_lines.values()),
+                ontology_object_type(FulfillmentEvent, EVENTS, "event_id", dataset.events.values()),
+                ontology_object_type(PolicyVersion, POLICIES, "policy_id", dataset.policies.versions),
+            ],
+            policy_at_purchase={
+                order.order_id: policy_at_purchase(dataset.policies.versions, order.ordered_at).policy_id
+                for order in dataset.orders.values() if order.order_id in order_ids_with_lines
+            },
+        )
 
     def check_return_eligibility(
         self,

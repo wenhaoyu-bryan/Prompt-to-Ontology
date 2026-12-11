@@ -17,7 +17,7 @@ import { RETAIL_ONTOLOGY, workspacePath } from "../providers/workspaceContext";
 import { DraftPolicyImpact, RuleCoverage } from "./retailReturnsPolicy";
 import "./retailReturns.css";
 
-const DEMO_COMPARISON_URL = "/retail-returns/comparison";
+const COMPARISON_URL = "/retail-returns/comparison";
 const ELIGIBILITY_URL = "/retail-returns/eligibility";
 
 function dateFormatter(zh, detailed = false) {
@@ -410,7 +410,7 @@ function ReturnComparison({ onCheck, zh }) {
 
   useEffect(() => {
     const controller = new AbortController();
-    api.get(DEMO_COMPARISON_URL, { signal: controller.signal }).then(({ data }) => {
+    api.get(COMPARISON_URL, { signal: controller.signal }).then(({ data }) => {
       setComparison(data);
     }).catch(() => {
       if (!controller.signal.aborted) setError(true);
@@ -470,7 +470,7 @@ function ReturnComparison({ onCheck, zh }) {
                 {cases.map((decision) => <OrderCard key={decision.order_line_id} decision={decision} maxDays={maxDays} onDetails={setSelected} zh={zh} />)}
               </div>
               <Link className="rr-open-workspace" to={workspacePath("/objects", { ontology: RETAIL_ONTOLOGY })}>
-                <ApartmentOutlined aria-hidden="true" /> {zh ? "在工作区查看样例对象" : "Explore sample objects in the workspace"} <ArrowRightOutlined aria-hidden="true" />
+                <ApartmentOutlined aria-hidden="true" /> {zh ? "在工作区查看对象" : "View objects in the workspace"} <ArrowRightOutlined aria-hidden="true" />
               </Link>
             </section>
             {canPreview && (

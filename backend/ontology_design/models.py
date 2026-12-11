@@ -8,6 +8,12 @@ from ontology_kernel.models import ObjectTypeDef, PropertyDef, LinkTypeDef
 Identifier = Annotated[str, Field(pattern=r"^[A-Za-z][A-Za-z0-9_]{0,63}$")]
 
 
+class CreateOntologyRequest(BaseModel):
+    model_config = ConfigDict(extra="forbid", str_strip_whitespace=True)
+    name: str = Field(min_length=1, max_length=120)
+    description: str = Field(default="", max_length=1000)
+
+
 class DesignProperty(PropertyDef):
     model_config = ConfigDict(extra="forbid")
     name: Identifier

@@ -3,6 +3,7 @@ import {
   Alert,
   Button,
   Card,
+  Empty,
   Space,
   Spin,
   Table,
@@ -28,10 +29,9 @@ import { RetailModelCatalog } from "./retailWorkspaceCatalog";
 import "../components/ontology/ontologyDesign.css";
 
 const { Title, Text } = Typography;
-const TAB_KEYS = [
-  "objectTypes",
-  "linkTypes",
-  "typeMap",
+const DEFINITION_TAB_KEYS = ["objectTypes", "linkTypes", "typeMap"];
+const REFERENCE_TAB_KEYS = [
+  ...DEFINITION_TAB_KEYS,
   "rules",
   "actions",
   "metrics",
@@ -81,20 +81,24 @@ function legacyDefinition(category, name, draft, catalog) {
 export default function SchemaPage() {
   const [params] = useSearchParams();
   const context = readWorkspaceContext(params);
+  const domain = context.ontology && context.ontology !== "pet-food"
+    ? context.ontology : "pet_food";
   return context.ontology === RETAIL_ONTOLOGY
     ? <RetailModelCatalog context={context} />
-    : <ReferenceSchemaPage />;
+    : <OntologyModel key={domain} domain={domain} />;
 }
 
-function ReferenceSchemaPage() {
+function OntologyModel({ domain }) {
   const { t, i18n } = useTranslation();
   const zh = i18n.language.startsWith("zh");
   const tr = (en, cn) => (zh ? cn : en);
+  const isReference = domain === "pet_food";
+  const tabKeys = isReference ? REFERENCE_TAB_KEYS : DEFINITION_TAB_KEYS;
   const [params, setParams] = useSearchParams();
   const [tab, setTab] = useState(
-    TAB_KEYS.includes(params.get("tab")) ? params.get("tab") : "objectTypes",
+    tabKeys.includes(params.get("tab")) ? params.get("tab") : "objectTypes",
   );
-  const [schema, setSchema] = useState(null);
+  const [schema, setSchema] = useState({});
   const [catalog, setCatalog] = useState(null);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState("");
@@ -107,11 +111,11 @@ function ReferenceSchemaPage() {
     setError("");
     try {
       const [reference, design] = await Promise.all([
-        api.get("/ontology/pet_food/schema"),
-        api.get("/ontology/pet_food/design"),
+        isReference ? api.get("/ontology/pet_food/schema") : null,
+        api.get(`/ontology/${encodeURIComponent(domain)}/design`),
       ]);
       if (current !== request.current) return;
-      setSchema(reference.data);
+      setSchema(reference?.data ?? {});
       setCatalog(design.data);
       setActiveAsset(null);
     } catch {
@@ -131,7 +135,7 @@ function ReferenceSchemaPage() {
   }, []);
   useEffect(() => {
     const requestedTab = params.get("tab");
-    if (TAB_KEYS.includes(requestedTab)) setTab(requestedTab);
+    if (tabKeys.includes(requestedTab)) setTab(requestedTab);
     const name = params.get("asset");
     const category =
       params.get("assetType") ||
@@ -145,7 +149,7 @@ function ReferenceSchemaPage() {
           : { category, name },
       );
     }
-  }, [params, catalog]);
+  }, [params, catalog, tabKeys]);
 
   const closeAsset = () => {
     setActiveAsset(null);
@@ -190,7 +194,7 @@ function ReferenceSchemaPage() {
         <Spin size="large" />
       </div>
     );
-  if (error || !schema || !catalog)
+  if (error || !catalog)
     return (
       <Alert
         type="error"
@@ -287,23 +291,26 @@ function ReferenceSchemaPage() {
       </Space>
     ),
   });
-  const tools = (category) => (
-    <div className="od-manager-actions od-manager-tools">
-      <Text type="secondary">
-        {category === "objectTypes"
-          ? tr(
-              "Define identities and typed properties.",
-              "定义对象标识与属性结构。",
-            )
-          : tr("Describe how object types relate.", "定义对象类型之间的关系。")}
-      </Text>
-      <Button type="primary" onClick={() => openAsset(category)}>
-        {category === "objectTypes"
-          ? tr("New object", "新建对象")
-          : tr("New relationship", "新建关系")}
-      </Button>
-    </div>
-  );
+  const tools = (category) => {
+    const isObjectTab = category === "objectTypes";
+    const needsObjectType = !isReference && !isObjectTab && objects.length === 0;
+    const description = isObjectTab
+      ? tr("Define identities and typed properties.", "定义对象标识与属性结构。")
+      : tr("Describe how object types relate.", "定义对象类型之间的关系。");
+    const objectAction = isReference
+      ? tr("New object", "新建对象")
+      : tr("New object type", "新建对象类型");
+    return (
+      <div className="od-manager-actions od-manager-tools">
+        <Text type="secondary">
+          {needsObjectType ? tr("Create an object type first.", "请先新建对象类型。") : description}
+        </Text>
+        <Button type="primary" disabled={needsObjectType} onClick={() => openAsset(category)}>
+          {isObjectTab ? objectAction : tr("New relationship", "新建关系")}
+        </Button>
+      </div>
+    );
+  };
   const tableProps = {
     size: "small",
     pagination: false,
@@ -324,6 +331,7 @@ function ReferenceSchemaPage() {
           <Table
             {...tableProps}
             dataSource={objects}
+            locale={isReference ? undefined : { emptyText: tr("No object types yet", "还没有对象类型") }}
             onRow={rowProps("objectTypes")}
             columns={[
               nameColumn("objectTypes"),
@@ -357,6 +365,7 @@ function ReferenceSchemaPage() {
           <Table
             {...tableProps}
             dataSource={links}
+            locale={isReference ? undefined : { emptyText: tr("No relationships yet", "还没有关系") }}
             onRow={rowProps("linkTypes")}
             columns={[
               nameColumn("linkTypes"),
@@ -387,7 +396,12 @@ function ReferenceSchemaPage() {
               "对象与关系的定义结构。选择对象或关系可查看详情。",
             )}
           </p>
-          <DesignTypeMap catalog={catalog} onSelect={openAsset} tr={tr} />
+          {objects.length || isReference ? <DesignTypeMap catalog={catalog} onSelect={openAsset} tr={tr} /> : (
+            <Empty image={Empty.PRESENTED_IMAGE_SIMPLE}
+              description={tr("Object types and relationships will appear here.", "对象类型与关系定义将在这里显示。")}>
+              <Button onClick={() => setActiveTab("objectTypes")}>{t("schema.objectTypes")}</Button>
+            </Empty>
+          )}
         </>
       ),
     },
@@ -473,10 +487,10 @@ function ReferenceSchemaPage() {
       <div className="page-heading">
         <div>
           <Title level={3} style={{ margin: 0 }}>
-            {t("schema.title")}
+            {catalog.ontology?.name || t("schema.title")}
           </Title>
           <Text type="secondary">
-            {tr(
+            {catalog.ontology?.description || tr(
               "Design object types, properties and relationships in one place.",
               "在此维护对象类型、属性和关系定义。",
             )}
@@ -504,7 +518,7 @@ function ReferenceSchemaPage() {
         <Tabs
           activeKey={tab}
           onChange={setActiveTab}
-          items={items}
+          items={items.filter((item) => tabKeys.includes(item.key))}
           style={{ marginTop: 8 }}
         />
       </Card>
@@ -512,6 +526,7 @@ function ReferenceSchemaPage() {
         <DesignDefinitionDrawer
           asset={activeAsset}
           catalog={catalog}
+          domain={domain}
           tr={tr}
           onClose={closeAsset}
           onReload={loadSchema}
@@ -525,7 +540,7 @@ function ReferenceSchemaPage() {
           }}
         />
       )}
-      {!["objectTypes", "linkTypes"].includes(activeAsset?.category) && (
+      {isReference && !["objectTypes", "linkTypes"].includes(activeAsset?.category) && (
         <SchemaDetailDrawer
           asset={activeAsset}
           schema={schema}

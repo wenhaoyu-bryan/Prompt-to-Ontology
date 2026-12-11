@@ -12,7 +12,7 @@ import { test, expect } from '@playwright/test';
 const ROUTES = [
   { path: '/models', titleKey: null, fallback: 'Model configuration' },
   { path: '/dashboard',          titleKey: 'title',         fallback: 'Dashboard' },
-  { path: '/demo-center',        titleKey: null,            fallback: 'Demo Center' },
+  { path: '/workspace',         titleKey: null,            fallback: 'Ontology workspace' },
   { path: '/pipeline',           titleKey: null,            fallback: 'Build with your data' },
   { path: '/schema',             titleKey: null,            fallback: 'Ontology Manager' },
   { path: '/review',             titleKey: null,            fallback: 'Review Queue' },
@@ -37,6 +37,12 @@ test.beforeEach(async ({ page }) => {
 });
 
 test.describe('Route Smoke Tests', () => {
+  test('legacy demo route opens the ontology workspace', async ({ page }) => {
+    await page.goto('/demo-center');
+    await expect(page).toHaveURL(/\/workspace$/);
+    await expect(page.getByRole('heading', { name: 'Ontology workspace' })).toBeVisible();
+  });
+
   for (const route of ROUTES) {
     test(`${route.path} loads without crash`, async ({ page }) => {
       const errors = [];

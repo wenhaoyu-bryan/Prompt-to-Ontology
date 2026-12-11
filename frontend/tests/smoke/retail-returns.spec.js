@@ -1,11 +1,13 @@
 import { expect, test } from "@playwright/test";
 
-test("the returns sample compares imported orders and opens decision evidence", async ({ page }) => {
+test("the returns ontology compares imported orders and opens decision evidence", async ({ page }) => {
   await page.goto("/login");
   await page.getByRole("button", { name: "Sign In", exact: true }).click();
   await expect(page).toHaveURL(/\/workspace$/);
   await expect(page.getByRole("menuitem", { name: /Retail returns/i })).toHaveCount(0);
-  await page.getByRole("link", { name: "View decision demo" }).click();
+  await page.getByRole("link", { name: "Return policies", exact: true }).click();
+  await page.getByRole("menuitem", { name: /Rules & validation/ }).click();
+  await page.getByRole("link", { name: "Compare decisions", exact: true }).click();
   await expect(page).toHaveURL(/\/returns$/);
   await expect(page.getByRole("menuitem", { name: /pet food/i })).toHaveCount(0);
   await expect(page.getByRole("menuitem", { name: /Ontology workspace/ })).toBeVisible();
@@ -107,9 +109,8 @@ test("a draft window changes LINE-B in the acceptance preview without changing i
   const original = await current.json();
   expect(original.policy.return_window_days).toBe(14);
 
-  await page.goto("/login");
+  await page.goto("/returns");
   await page.getByRole("button", { name: "Sign In", exact: true }).click();
-  await page.getByRole("link", { name: "View decision demo" }).click();
   const simulation = page.getByRole("button", { name: "Simulate policy change" });
   await expect(simulation).toBeInViewport();
   await expect(page.getByRole("article", { name: "ORD-B" })).toContainText("Expired");
@@ -146,9 +147,8 @@ test("returns evidence opens the same decision in the ontology workspace", async
     }
   });
 
-  await page.goto("/login");
+  await page.goto("/returns");
   await page.getByRole("button", { name: "Sign In", exact: true }).click();
-  await page.getByRole("link", { name: "View decision demo" }).click();
   await page.getByRole("button", { name: "View decision evidence for ORD-B" }).click();
 
   const drawer = page.getByRole("dialog");
@@ -171,9 +171,8 @@ test("returns evidence opens the same decision in the ontology workspace", async
 });
 
 test("system settings keeps the current decision and draft state in place", async ({ page }) => {
-  await page.goto("/login");
+  await page.goto("/returns");
   await page.getByRole("button", { name: "Sign In", exact: true }).click();
-  await page.getByRole("link", { name: "View decision demo" }).click();
   await page.getByRole("button", { name: "Simulate policy change" }).click();
   const draft = page.getByRole("spinbutton", { name: "Draft return window (days)" });
   await draft.fill("21");
@@ -186,8 +185,8 @@ test("system settings keeps the current decision and draft state in place", asyn
   await dialog.getByRole("tab", { name: "System", exact: true }).click();
   await expect(dialog.getByText("API Configuration", { exact: true })).toBeVisible();
   expect(await dialog.evaluate((element) => element.offsetHeight)).toBe(dialogHeight);
-  await dialog.getByRole("tab", { name: "Demo & maintenance", exact: true }).click();
-  await expect(dialog.getByRole("tabpanel", { name: "Demo & maintenance" })).toBeVisible();
+  await dialog.getByRole("tab", { name: "Maintenance", exact: true }).click();
+  await expect(dialog.getByRole("tabpanel", { name: "Maintenance" })).toBeVisible();
   expect(await dialog.evaluate((element) => element.offsetHeight)).toBe(dialogHeight);
   await expect(page).toHaveURL(url);
   await page.keyboard.press("Escape");
@@ -196,7 +195,7 @@ test("system settings keeps the current decision and draft state in place", asyn
   await expect(page).toHaveURL(url);
 
   await page.getByRole("button", { name: "Account menu" }).click();
-  await expect(page.getByText("Demo User", { exact: true })).toBeVisible();
+  await expect(page.getByText("Local account", { exact: true })).toBeVisible();
   await expect(page.getByRole("menuitem", { name: /Sign Out|Logout/i })).toBeVisible();
 });
 
@@ -209,14 +208,14 @@ test("returns graph keeps relationship filters when the language changes", async
 
   await page.getByRole("button", { name: "Relationships" }).click();
   await page.getByRole("checkbox", { name: "Delivery event" }).uncheck();
-  await expect(page.locator(".graph-heading")).toContainText("4 relationships");
+  await expect(page.locator(".graph-heading")).toContainText("14 relationships");
   await page.getByRole("menuitem", { name: /System settings/i }).click();
   const settings = page.getByRole("dialog", { name: "System Settings" });
   await settings.getByText("Chinese", { exact: true }).click();
   await page.keyboard.press("Escape");
   await expect(settings).toBeHidden();
 
-  await expect(page.locator(".graph-heading")).toContainText("4 条关系");
+  await expect(page.locator(".graph-heading")).toContainText("14 条关系");
   await page.getByRole("button", { name: "关系筛选" }).click();
   await expect(page.getByRole("checkbox", { name: "签收事件" })).not.toBeChecked();
   await expect(page.getByRole("checkbox", { name: "包含明细" })).toBeChecked();

@@ -177,6 +177,7 @@ function SourceBindings({ bindings, field, tr }) {
 export default function DesignDefinitionDrawer({
   asset,
   catalog,
+  domain,
   onClose,
   onSaved,
   onReload,
@@ -196,7 +197,9 @@ export default function DesignDefinitionDrawer({
   const isNew = !asset?.name;
   const title = isNew
     ? object
-      ? tr("New object", "新建对象")
+      ? catalog.ontology?.kind === "draft"
+        ? tr("New object type", "新建对象类型")
+        : tr("New object", "新建对象")
       : tr("New relationship", "新建关系")
     : definition.label || asset.name;
 
@@ -291,7 +294,7 @@ export default function DesignDefinitionDrawer({
     setSaving(true);
     setError("");
     try {
-      const { data } = await api.post("/ontology/pet_food/design/definitions", {
+      const { data } = await api.post(`/ontology/${encodeURIComponent(domain)}/design/definitions`, {
         expected_revision: catalog.revision,
         create_only: isNew,
         object_types: object ? [updated] : [],

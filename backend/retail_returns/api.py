@@ -1,4 +1,4 @@
-"""Read-only endpoints for the bundled returns demo."""
+"""Read-only returns snapshot and decision endpoints."""
 
 import csv
 import logging
@@ -13,6 +13,7 @@ from .service import (
     Eligibility,
     EvaluationVersionUnavailableError,
     OrderLineNotFoundError,
+    RetailOntology,
     RetailReturnsService,
     ReturnBeforeOrderError,
     SnapshotRequestError,
@@ -28,6 +29,15 @@ service = RetailReturnsService(
 )
 router = APIRouter(prefix="/api/retail-returns", tags=["Retail returns"])
 logger = logging.getLogger(__name__)
+
+
+@router.get("/ontology")
+def return_ontology() -> RetailOntology:
+    try:
+        return service.ontology()
+    except (OSError, ValueError, KeyError, csv.Error, OverflowError, sqlite3.Error):
+        logger.exception("Retail returns ontology could not be loaded")
+        raise HTTPException(503, "Retail returns dataset unavailable") from None
 
 
 @router.get("/comparison")
