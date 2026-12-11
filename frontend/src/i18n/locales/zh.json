@@ -7,7 +7,8 @@
   "nav": {
     "groupDemo": "演示",
     "retailReturns": "电商退货",
-    "petFoodWorkspace": "宠物食品工作区",
+    "workspace": "工作区",
+    "ontologyWorkspace": "本体工作区",
     "dashboard": "仪表盘",
     "objects": "对象浏览器",
     "graph": "图谱浏览器",

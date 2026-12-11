@@ -7,7 +7,8 @@
   "nav": {
     "groupDemo": "Demo",
     "retailReturns": "Retail returns",
-    "petFoodWorkspace": "Pet Food workspace",
+    "workspace": "Workspace",
+    "ontologyWorkspace": "Ontology workspace",
     "dashboard": "Dashboard",
     "objects": "Object Explorer",
     "graph": "Graph Explorer",

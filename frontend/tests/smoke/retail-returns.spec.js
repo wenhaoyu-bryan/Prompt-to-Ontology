@@ -4,6 +4,10 @@ test("the default demo compares imported orders and opens decision evidence", as
   await page.goto("/login");
   await page.getByRole("button", { name: "Sign In", exact: true }).click();
   await expect(page).toHaveURL(/\/returns$/);
+  await expect(page.getByRole("menuitem", { name: /pet food/i })).toHaveCount(0);
+  await page.getByRole("menuitem", { name: /Resources/ }).click();
+  await expect(page.getByRole("menuitem", { name: /Ontology workspace/ })).toBeVisible();
+  await page.getByRole("menuitem", { name: /Resources/ }).click();
 
   const cases = [
     { order: "ORD-A", outcome: "Eligible", policy: "RET-01", event: "EV-A-DEL", deadline: "2026-12-16T12:00:00Z" },

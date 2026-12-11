@@ -97,8 +97,7 @@ export default function AppLayout() {
     {
       key: "workspace",
       icon: <FolderOpenOutlined />,
-      label: isReturns ? "Pet Food" : t("nav.petFoodWorkspace"),
-      title: t("nav.petFoodWorkspace"),
+      label: t("nav.workspace"),
       children: [
         {
           key: "/dashboard",
@@ -151,6 +150,11 @@ export default function AppLayout() {
       icon: <FolderOutlined />,
       label: i18n.language.startsWith("zh") ? "资源" : "Resources",
       children: [
+        ...(isReturns ? [{
+          key: "/dashboard",
+          icon: <FolderOpenOutlined />,
+          label: t("nav.ontologyWorkspace"),
+        }] : []),
         {
           key: "/models",
           icon: <ControlOutlined />,
@@ -170,7 +174,7 @@ export default function AppLayout() {
         },
       ],
     },
-  ];
+  ].filter(({ key }) => !isReturns || key !== "workspace");
 
   const currentItem = menuItems
     .flatMap((item) => item.children || [])
