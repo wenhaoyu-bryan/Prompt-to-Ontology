@@ -4,7 +4,6 @@ import {
   Menu,
   Dropdown,
   Space,
-  Tag,
   Button,
   Drawer,
   Grid,
@@ -33,6 +32,8 @@ import {
   EyeOutlined,
   RocketOutlined,
   FileSearchOutlined,
+  FolderOpenOutlined,
+  FolderOutlined,
   MenuOutlined,
   ControlOutlined,
 } from "@ant-design/icons";
@@ -49,15 +50,25 @@ const TOOL_ROUTES = [
   "/rule-studio",
   "/agent-traces",
 ];
+const RESOURCE_ROUTES = ["/models", "/demo-center", "/settings"];
+
+function defaultOpenKeys(route) {
+  if (route === "/returns") return [];
+
+  const keys = ["workspace"];
+  if (TOOL_ROUTES.includes(route)) keys.push("tools");
+  if (RESOURCE_ROUTES.includes(route)) keys.push("resources");
+  return keys;
+}
 
 export default function AppLayout() {
   const [collapsed, setCollapsed] = useState(false);
   const [drawerOpen, setDrawerOpen] = useState(false);
   const navigate = useNavigate();
   const location = useLocation();
-  const [openKeys, setOpenKeys] = useState(
-    TOOL_ROUTES.includes(location.pathname) ? ["tools"] : [],
-  );
+  const currentKey = "/" + (location.pathname.split("/")[1] || "returns");
+  const isReturns = currentKey === "/returns";
+  const [openKeys, setOpenKeys] = useState(() => defaultOpenKeys(currentKey));
   const { t, i18n } = useTranslation();
   const { mode, setMode } = useThemeContext();
   const { token } = theme.useToken();
@@ -67,11 +78,11 @@ export default function AppLayout() {
   const isTablet = screens.md && !screens.lg;
   const sidebarCollapsed = !isMobile && (isTablet || collapsed);
 
-  // Close drawer on navigation
+  // Expose the destination's section on navigation, including direct links.
   useEffect(() => {
     setDrawerOpen(false);
-    setOpenKeys(TOOL_ROUTES.includes(location.pathname) ? ["tools"] : []);
-  }, [location.pathname]);
+    setOpenKeys(defaultOpenKeys(currentKey));
+  }, [currentKey]);
 
   const menuItems = [
     {
@@ -82,10 +93,12 @@ export default function AppLayout() {
         { key: "/returns", icon: <SwapOutlined />, label: t("nav.retailReturns") },
       ],
     },
+    { key: "workspace-divider", type: "divider" },
     {
-      key: "group-workspace",
-      type: "group",
-      label: sidebarCollapsed ? null : t("nav.petFoodWorkspace"),
+      key: "workspace",
+      icon: <FolderOpenOutlined />,
+      label: isReturns ? "Pet Food" : t("nav.petFoodWorkspace"),
+      title: t("nav.petFoodWorkspace"),
       children: [
         {
           key: "/dashboard",
@@ -134,13 +147,9 @@ export default function AppLayout() {
       ],
     },
     {
-      key: "group-resources",
-      type: "group",
-      label: !sidebarCollapsed
-        ? i18n.language.startsWith("zh")
-          ? "资源"
-          : "Resources"
-        : null,
+      key: "resources",
+      icon: <FolderOutlined />,
+      label: i18n.language.startsWith("zh") ? "资源" : "Resources",
       children: [
         {
           key: "/models",
@@ -163,7 +172,6 @@ export default function AppLayout() {
     },
   ];
 
-  const currentKey = "/" + (location.pathname.split("/")[1] || "returns");
   const currentItem = menuItems
     .flatMap((item) => item.children || [])
     .find((item) => item.key === currentKey);
@@ -246,9 +254,14 @@ export default function AppLayout() {
         mode="inline"
         selectedKeys={[currentKey]}
         openKeys={sidebarCollapsed ? undefined : openKeys}
-        onOpenChange={setOpenKeys}
+        onOpenChange={sidebarCollapsed ? undefined : setOpenKeys}
+        triggerSubMenuAction="click"
+        inlineIndent={16}
         items={menuItems}
-        onClick={({ key }) => navigate(key)}
+        onClick={({ key }) => {
+          setDrawerOpen(false);
+          navigate(key);
+        }}
         style={{ border: "none" }}
       />
 
@@ -369,8 +382,12 @@ export default function AppLayout() {
               />
             )}
             <span className="workspace-breadcrumb">
-              <span>{t("app.name")}</span>
-              <span aria-hidden="true">/</span>
+              {(!isReturns || isMobile || sidebarCollapsed) && (
+                <>
+                  <span>{t("app.name")}</span>
+                  <span aria-hidden="true">/</span>
+                </>
+              )}
               <strong>{currentItem?.label || t("app.name")}</strong>
             </span>
           </Space>

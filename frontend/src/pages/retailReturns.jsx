@@ -5,13 +5,14 @@ import {
   ArrowRightOutlined,
   CheckCircleOutlined,
   ClockCircleOutlined,
+  ExperimentOutlined,
   FileTextOutlined,
   QuestionCircleOutlined,
 } from "@ant-design/icons";
 import { useTranslation } from "react-i18next";
 import { Link, useSearchParams } from "react-router-dom";
 import { api } from "../providers/dataProvider";
-import RetailReturnsPolicy from "./retailReturnsPolicy";
+import { DraftPolicyImpact, RuleCoverage } from "./retailReturnsPolicy";
 import "./retailReturns.css";
 
 const DEMO_COMPARISON_URL = "/retail-returns/comparison";
@@ -54,15 +55,22 @@ function outcome(decision, zh) {
 
 function explanation(decision, zh) {
   const window = formatDays(decision.policy.return_window_days, zh);
+  const elapsed = Number.isFinite(decision.elapsed_days) ? formatDays(decision.elapsed_days, zh) : null;
   switch (decision.reason_code) {
     case "within_window":
       return zh ? `在 ${window}的退货窗口内提交了申请。` : `The request falls within the ${decision.policy.return_window_days}-day return window.`;
     case "outside_window":
-      return zh ? `提交申请时，${window}的退货窗口已经结束。` : `The ${decision.policy.return_window_days}-day return window had closed before the request.`;
+      return elapsed
+        ? zh
+          ? `买家签收后 ${elapsed}才申请退货，超过了 ${decision.policy.policy_id} 规定的 ${window}。`
+          : `The buyer requested a return ${elapsed} after delivery. ${decision.policy.policy_id} allowed ${window}.`
+        : zh ? `提交申请时，${window}的退货窗口已经结束。` : `The ${decision.policy.return_window_days}-day return window had closed before the request.`;
     case "final_sale":
       return zh ? "这条订单明细在购买时已标记为售出不退。" : "This order line was marked final sale at purchase.";
     case "before_delivery":
       return zh ? "申请时间早于签收时间。" : "The request was received before delivery.";
+    case "missing_delivery":
+      return zh ? "缺少签收记录，无法计算退货截止时间。" : "There is no delivery record to calculate a return deadline.";
     default:
       return zh ? "现有来源记录不足以得出退货结论。" : "The available source records are insufficient to decide eligibility.";
   }
@@ -106,6 +114,7 @@ function ReturnWindow({ decision, maxDays, zh }) {
           }}
         >
           <span className="rr-window-open" />
+          <span className="rr-window-limit" />
           <span className="rr-window-request" />
         </div>
       )}
@@ -181,39 +190,34 @@ function DecisionDrawer({ decision, onClose, zh, lookupLabel, showDetailsLink = 
     <Drawer
       open={!!decision}
       onClose={onClose}
-      size={480}
+      size="min(100vw, 480px)"
       title={decision ? `${zh ? "订单" : "Order"} ${decision.order_id}` : ""}
     >
       {decision && (
         <div className="rr-evidence">
-          <div className="rr-evidence-summary">
-            <strong>{decision.product_name}</strong>
-            <StatusTag decision={decision} zh={zh} />
+          <div className="rr-evidence-verdict">
+            <div className="rr-evidence-summary">
+              <strong>{decision.product_name}</strong>
+              <StatusTag decision={decision} zh={zh} />
+            </div>
+            <p className="rr-evidence-reason">{explanation(decision, zh)}</p>
+            {lookupLabel && <p className="rr-evidence-lookup">{lookupLabel}</p>}
+            {showDetailsLink && decision.web_path && (
+              <Link className="rr-decision-link" to={decision.web_path}>
+                {zh ? "打开此判定链接" : "Open this decision"} <ArrowRightOutlined aria-hidden="true" />
+              </Link>
+            )}
           </div>
-          <p className="rr-evidence-reason">{explanation(decision, zh)}</p>
-          {lookupLabel && <p className="rr-evidence-lookup">{lookupLabel}</p>}
-          {decision.snapshot_id && (
-            <dl className="rr-evidence-versions" aria-label={zh ? "判定版本" : "Decision versions"}>
-              <ComparedFact label={zh ? "数据快照" : "Data snapshot"}>
-                <code className="rr-code">{decision.snapshot_id}</code>
-              </ComparedFact>
-              <ComparedFact label={zh ? "映射版本" : "Mapping version"}>
-                <code className="rr-code">{decision.mapping_version}</code>
-              </ComparedFact>
-              <ComparedFact label={zh ? "判定逻辑版本" : "Decision logic version"}>
-                <code className="rr-code">{decision.evaluation_version}</code>
-              </ComparedFact>
-            </dl>
-          )}
           <ol className="rr-evidence-chain">
-            <EvidenceStep label={zh ? "下单时间" : "Purchase time"} source={decision.evidence.order}>
-              <DateValue value={decision.ordered_at} zh={zh} detailed />
-            </EvidenceStep>
-            <EvidenceStep label={zh ? "适用的政策版本" : "Applicable policy version"} source={decision.evidence.policy}>
+            <EvidenceStep label={zh ? "下单时适用的政策" : "Policy at purchase"} source={decision.evidence.policy}>
               <div>{decision.policy.policy_id} · {formatDays(decision.policy.return_window_days, zh)}</div>
               <p className="rr-evidence-meta">
-                {zh ? "生效时间 " : "Effective from "}<DateValue value={decision.policy.effective_from} zh={zh} detailed />
+                {zh ? "政策生效于 " : "Policy took effect "}<DateValue value={decision.policy.effective_from} zh={zh} detailed />
               </p>
+              <p className="rr-evidence-meta">
+                {zh ? "下单于 " : "Purchased "}<DateValue value={decision.ordered_at} zh={zh} detailed />
+              </p>
+              <SourceRef source={decision.evidence.order} />
             </EvidenceStep>
             <EvidenceStep label={zh ? "签收记录" : "Delivery record"} source={decision.evidence.delivery}>
               {decision.delivered_at ? <DateValue value={decision.delivered_at} zh={zh} detailed /> : (zh ? "缺少签收记录" : "Delivery record missing")}
@@ -233,10 +237,21 @@ function DecisionDrawer({ decision, onClose, zh, lookupLabel, showDetailsLink = 
             </span>
             <SourceRef source={decision.evidence.order_line} />
           </div>
-          {showDetailsLink && decision.web_path && (
-            <Link className="rr-decision-link" to={decision.web_path}>
-              {zh ? "打开此判定链接" : "Open this decision"} <ArrowRightOutlined aria-hidden="true" />
-            </Link>
+          {decision.snapshot_id && (
+            <details className="rr-evidence-provenance">
+              <summary>{zh ? "判定版本" : "Decision versions"}</summary>
+              <dl className="rr-evidence-versions">
+                <ComparedFact label={zh ? "数据快照" : "Data snapshot"}>
+                  <code className="rr-code">{decision.snapshot_id}</code>
+                </ComparedFact>
+                <ComparedFact label={zh ? "映射版本" : "Mapping version"}>
+                  <code className="rr-code">{decision.mapping_version}</code>
+                </ComparedFact>
+                <ComparedFact label={zh ? "判定逻辑版本" : "Decision logic version"}>
+                  <code className="rr-code">{decision.evaluation_version}</code>
+                </ComparedFact>
+              </dl>
+            </details>
           )}
         </div>
       )}
@@ -376,6 +391,15 @@ function ReturnComparison({ onCheck, zh }) {
   const [error, setError] = useState(false);
   const [attempt, setAttempt] = useState(0);
   const [selected, setSelected] = useState(null);
+  const [showDraft, setShowDraft] = useState(false);
+
+  useEffect(() => {
+    if (showDraft) {
+      const heading = document.getElementById("rr-draft-title");
+      heading?.focus({ preventScroll: true });
+      heading?.scrollIntoView({ block: "start" });
+    }
+  }, [showDraft]);
 
   useEffect(() => {
     const controller = new AbortController();
@@ -393,20 +417,26 @@ function ReturnComparison({ onCheck, zh }) {
   const sameDelivery = first?.delivered_at && cases.every((item) => item.delivered_at === first.delivered_at);
   const differingDecisions = new Set(cases.map((item) => item.status)).size > 1;
   const maxDays = Math.max(1, ...cases.map((item) => Math.max(item.policy.return_window_days, item.elapsed_days ?? 0)));
+  const canPreview = Boolean(comparison?.snapshot_id && first);
 
   return (
-    <section className="rr-page" aria-labelledby="retail-returns-title">
-      <header className="rr-header">
-        <div className="rr-dataset">
-          <span>{zh ? "电商退货" : "Retail returns"}</span>
-          {comparison?.store && <span>{comparison.store}</span>}
+    <section className="rr-page rr-page--comparison" aria-labelledby="retail-returns-title">
+      <header className="rr-header rr-comparison-header">
+        <div>
+          {comparison?.store && <div className="rr-dataset">{comparison.store}</div>}
+          <h1 id="retail-returns-title">
+            {sameProduct && differingDecisions
+              ? zh ? "同款台灯，为什么一单能退？" : "Same lamp. Different return decisions."
+              : zh ? "退货资格对比" : "Compare return decisions"}
+          </h1>
+          <p>{zh ? "按下单时间选政策，从签收时间起算退货窗口。" : "Purchase selects the policy version. Delivery starts the return window."}</p>
         </div>
-        <h1 id="retail-returns-title">
-          {sameProduct && differingDecisions
-            ? zh ? "同款台灯，为什么一单能退？" : "Same lamp. Different return decisions."
-            : zh ? "退货资格对比" : "Compare return decisions"}
-        </h1>
-        <p>{zh ? "下单时间决定适用哪个政策版本，签收时间决定退货窗口从哪天开始。" : "Purchase selects the policy version. Delivery starts the return window."}</p>
+        {canPreview && (
+          <Button className="rr-simulate" type="primary" size="large" icon={<ExperimentOutlined />}
+            aria-controls="rr-draft-panel" aria-expanded={showDraft} onClick={() => setShowDraft((open) => !open)}>
+            {showDraft ? (zh ? "收起试算" : "Hide simulation") : (zh ? "模拟政策变更" : "Simulate policy change")}
+          </Button>
+        )}
       </header>
 
       {error ? (
@@ -419,18 +449,35 @@ function ReturnComparison({ onCheck, zh }) {
       ) : comparison ? (
         first ? (
           <>
-            <dl className="rr-shared-facts" aria-label={zh ? "两单的共同事实" : "Facts shared by both orders"}>
-              {sameProduct && <ComparedFact label={zh ? "商品" : "Product"}>{first.product_name} <span className="rr-code rr-fact-sku">{first.sku}</span></ComparedFact>}
-              {sameDelivery && <ComparedFact label={zh ? "签收" : "Delivered"}><DateValue value={first.delivered_at} zh={zh} /></ComparedFact>}
-              <ComparedFact label={zh ? "退货申请" : "Return requested"}><DateValue value={comparison.requested_at} zh={zh} /></ComparedFact>
-            </dl>
-            <div className="rr-comparison">
-              {cases.map((decision) => <OrderCard key={decision.order_line_id} decision={decision} maxDays={maxDays} onDetails={setSelected} zh={zh} />)}
+            <section className="rr-live" aria-labelledby="rr-live-title">
+              <div className="rr-live-heading">
+                <h2 id="rr-live-title"><span aria-hidden="true" />{zh ? "生效政策下的判定" : "Decisions under active policies"}</h2>
+                {sameDelivery && <span className="rr-scale-note">{zh ? "同一时间刻度" : "Shared time scale"}</span>}
+              </div>
+              <dl className="rr-shared-facts" aria-label={zh ? "两单的共同事实" : "Facts shared by both orders"}>
+                {sameProduct && <ComparedFact label={zh ? "商品" : "Product"}>{first.product_name} <span className="rr-code rr-fact-sku">{first.sku}</span></ComparedFact>}
+                {sameDelivery && <ComparedFact label={zh ? "签收" : "Delivered"}><DateValue value={first.delivered_at} zh={zh} /></ComparedFact>}
+                <ComparedFact label={zh ? "退货申请" : "Return requested"}><DateValue value={comparison.requested_at} zh={zh} /></ComparedFact>
+              </dl>
+              <div className="rr-comparison">
+                {cases.map((decision) => <OrderCard key={decision.order_line_id} decision={decision} maxDays={maxDays} onDetails={setSelected} zh={zh} />)}
+              </div>
+            </section>
+            {canPreview && (
+              <div id="rr-draft-panel" className="rr-draft-panel" hidden={!showDraft}>
+                <DraftPolicyImpact key={comparison.snapshot_id} comparison={comparison} zh={zh} StatusTag={StatusTag} DateValue={DateValue} />
+              </div>
+            )}
+            <div className="rr-references">
+              <details className="rr-reference">
+                <summary>{zh ? "按订单明细查询" : "Check an order line"}</summary>
+                <CheckOrderForm requestedAt={comparison.requested_at} onCheck={onCheck} zh={zh} />
+              </details>
+              {canPreview && <details className="rr-reference">
+                <summary>{zh ? "规则与验收题" : "Rules and acceptance cases"}</summary>
+                <RuleCoverage zh={zh} />
+              </details>}
             </div>
-            {sameDelivery && <p className="rr-scale-note">{zh ? "两张时间轴采用相同的天数刻度。" : "Both timelines use the same day scale."}</p>}
-            <CheckOrderForm requestedAt={comparison.requested_at} onCheck={onCheck} zh={zh} />
-            {comparison.snapshot_id && <RetailReturnsPolicy key={comparison.snapshot_id} comparison={comparison}
-              zh={zh} StatusTag={StatusTag} DateValue={DateValue} />}
           </>
         ) : <Alert type="info" showIcon title={zh ? "当前没有退货判定记录" : "No return decisions are available"} />
       ) : (

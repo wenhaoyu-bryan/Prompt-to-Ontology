@@ -69,6 +69,7 @@ test("a pinned decision forwards both versions and keeps unavailable evidence se
   expect(sent.get("evaluation_version")).toBe(decision.evaluation_version);
   const drawer = page.getByRole("dialog");
   await expect(drawer.getByText("Recalculated from historical inputs", { exact: true })).toBeVisible();
+  await drawer.getByText("Decision versions", { exact: true }).click();
   await expect(drawer.getByText(decision.snapshot_id, { exact: true })).toBeVisible();
   await expect(drawer.getByText(decision.mapping_version, { exact: true })).toBeVisible();
   await expect(drawer.getByText(decision.evaluation_version, { exact: true })).toBeVisible();
@@ -103,11 +104,17 @@ test("a draft window changes LINE-B in the acceptance preview without changing i
 
   await page.goto("/login");
   await page.getByRole("button", { name: "Sign In", exact: true }).click();
-  await expect(page.getByRole("heading", { name: "Rules and acceptance cases" })).toBeVisible();
+  const simulation = page.getByRole("button", { name: "Simulate policy change" });
+  await expect(simulation).toBeInViewport();
+  await expect(page.getByRole("article", { name: "ORD-B" })).toContainText("Expired");
+  await simulation.click();
   await page.getByRole("spinbutton", { name: "Draft return window (days)" }).fill("21");
   await page.getByRole("button", { name: "Preview draft", exact: true }).click();
 
   const results = page.getByRole("table", { name: "Draft acceptance results" });
+  await expect(results.getByRole("columnheader", { name: "Active policy" })).toBeVisible();
+  await expect(results.getByRole("columnheader", { name: "Draft · preview only", exact: true })).toBeVisible();
+  await expect(page.getByRole("article", { name: "ORD-B" })).toContainText("Expired");
   const lineB = results.getByRole("row").filter({ hasText: "LINE-B" });
   await expect(lineB.getByRole("cell").nth(0)).toContainText("Expired");
   await expect(lineB.getByRole("cell").nth(1)).toContainText("Eligible");

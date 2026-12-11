@@ -3,7 +3,7 @@ import { Alert, Button, InputNumber, Select } from "antd";
 import { api } from "../providers/dataProvider";
 import "./retailReturnsPolicy.css";
 
-function RuleCoverage({ zh }) {
+export function RuleCoverage({ zh }) {
   const [coverage, setCoverage] = useState(null);
   const [failed, setFailed] = useState(false);
 
@@ -19,7 +19,6 @@ function RuleCoverage({ zh }) {
 
   return (
     <div className="rr-policy-section">
-      <h2 id="rr-rule-coverage">{zh ? "规则与验收题" : "Rules and acceptance cases"}</h2>
       {failed ? (
         <Alert type="error" title={zh ? "无法加载规则与验收题" : "Rules and acceptance cases could not be loaded"} />
       ) : coverage ? (
@@ -65,7 +64,12 @@ function ImpactDecision({ decision, zh, StatusTag, DateValue }) {
   );
 }
 
-function DraftImpact({ comparison, zh, StatusTag, DateValue }) {
+function impactPriority({ before, after }) {
+  if (before.status !== after.status) return 2;
+  return Number(before.deadline_at !== after.deadline_at);
+}
+
+export function DraftPolicyImpact({ comparison, zh, StatusTag, DateValue }) {
   const policies = [...new Map(comparison.cases.map(({ policy }) => [policy.policy_id, policy])).values()];
   const [policyId, setPolicyId] = useState(policies.at(-1).policy_id);
   const [draftDays, setDraftDays] = useState(policies.at(-1).return_window_days);
@@ -103,26 +107,36 @@ function DraftImpact({ comparison, zh, StatusTag, DateValue }) {
     }
   }
 
-  const changed = preview?.cases.filter(({ before, after }) => before.status !== after.status).length;
+  const currentPolicy = policies.find((policy) => policy.policy_id === policyId);
+  const cases = preview ? [...preview.cases].sort((a, b) => impactPriority(b) - impactPriority(a)) : [];
+  const changed = cases.filter(({ before, after }) => before.status !== after.status).length;
+
   return (
-    <div className="rr-policy-section">
-      <h2>{zh ? "草稿政策影响预览" : "Draft policy impact"}</h2>
-      <p>{zh ? "在同一数据快照上试算验收题。草稿结果只用于此预览。" : "Run the acceptance cases on one snapshot. Draft results are for this preview only."}</p>
+    <section id="rr-draft-policy" className="rr-policy-section rr-draft-policy" aria-labelledby="rr-draft-title">
+      <header className="rr-draft-header">
+        <h2 id="rr-draft-title" tabIndex={-1}>{zh ? "模拟政策变更" : "Simulate a policy change"}</h2>
+        <p>{zh ? "使用同一数据快照试算。生效政策保持原样。" : "Both results use the same data snapshot. The active policy stays in effect."}</p>
+      </header>
       <form className="rr-policy-form" onSubmit={runPreview}>
-        <label>
-          <span>{zh ? "政策版本" : "Policy version"}</span>
-          <Select aria-label={zh ? "政策版本" : "Policy version"} value={policyId} onChange={selectPolicy} disabled={loading}
-            options={policies.map((policy) => ({ value: policy.policy_id, label: policy.policy_id }))} />
-        </label>
-        <label>
-          <span>{zh ? "草稿退货天数" : "Draft return window (days)"}</span>
-          <InputNumber aria-label={zh ? "草稿退货天数" : "Draft return window (days)"}
-            min={0} precision={0} required value={draftDays} disabled={loading}
-            onChange={(value) => { setDraftDays(value); setPreview(null); setError(null); }} />
-        </label>
-        <Button htmlType="submit" loading={loading} disabled={!Number.isInteger(draftDays) || draftDays < 0}>
-          {zh ? "预览草稿" : "Preview draft"}
-        </Button>
+        <div className="rr-policy-control rr-policy-control--active">
+          <label>
+            <span>{zh ? "生效政策" : "Active policy"}</span>
+            <Select aria-label={zh ? "政策版本" : "Policy version"} value={policyId} onChange={selectPolicy} disabled={loading}
+              options={policies.map((policy) => ({ value: policy.policy_id, label: policy.policy_id }))} />
+          </label>
+          <strong>{currentPolicy.return_window_days}{zh ? " 天" : " days"}</strong>
+        </div>
+        <div className="rr-policy-control rr-policy-control--draft">
+          <label>
+            <span>{zh ? "草稿退货天数" : "Draft return window (days)"}</span>
+            <InputNumber aria-label={zh ? "草稿退货天数" : "Draft return window (days)"}
+              min={0} precision={0} required value={draftDays} disabled={loading}
+              onChange={(value) => { setDraftDays(value); setPreview(null); setError(null); }} />
+          </label>
+          <Button type="primary" htmlType="submit" loading={loading} disabled={!Number.isInteger(draftDays) || draftDays < 0}>
+            {zh ? "预览草稿" : "Preview draft"}
+          </Button>
+        </div>
       </form>
       {error !== null && <Alert type="error" title={error === 409 || error === 410
         ? (zh ? "基准快照或判定逻辑已不可用，请刷新页面。" : "The baseline snapshot or evaluation is unavailable. Reload the page.")
@@ -130,19 +144,37 @@ function DraftImpact({ comparison, zh, StatusTag, DateValue }) {
       {preview && (
         <>
           <p className="rr-impact-summary" role="status">
-            {preview.policy_id} · {preview.current_return_window_days} → {preview.draft_return_window_days}{zh ? " 天" : " days"}
-            {zh ? ` · ${changed} 条资格结论变化` : ` · ${changed} eligibility outcomes changed`}
+            <strong>{preview.policy_id} · {preview.current_return_window_days} → {preview.draft_return_window_days}{zh ? " 天" : " days"}</strong>
+            <span>{zh ? `${changed} 条资格结论变化` : `${changed} eligibility ${changed === 1 ? "outcome" : "outcomes"} changed`}</span>
           </p>
           <table className="rr-impact-table" aria-label={zh ? "草稿验收结果" : "Draft acceptance results"}>
-            <thead><tr><th scope="col">{zh ? "验收题" : "Acceptance case"}</th><th scope="col">{zh ? "当前" : "Current"}</th><th scope="col">{zh ? "草稿" : "Draft"}</th></tr></thead>
+            <thead>
+              <tr>
+                <th scope="col">{zh ? "验收题" : "Acceptance case"}</th>
+                <th scope="col" className="rr-impact-active">{zh ? "生效政策" : "Active policy"}</th>
+                <th scope="col" className="rr-impact-draft">{zh ? "草稿 · 仅试算" : "Draft · preview only"}</th>
+              </tr>
+            </thead>
             <tbody>
-              {preview.cases.map(({ question_id, order_line_id, before, after }) => (
-                <tr key={`${question_id}-${order_line_id}`}>
-                  <th scope="row"><code>{order_line_id}</code><span>{question_id}</span></th>
-                  <td><ImpactDecision decision={before} zh={zh} StatusTag={StatusTag} DateValue={DateValue} /></td>
-                  <td><ImpactDecision decision={after} zh={zh} StatusTag={StatusTag} DateValue={DateValue} /></td>
-                </tr>
-              ))}
+              {cases.map((impact) => {
+                const { question_id, order_line_id, before, after } = impact;
+                const priority = impactPriority(impact);
+                return (
+                  <tr key={`${question_id}-${order_line_id}`} className={priority === 2 ? "rr-impact-row--changed" : undefined}>
+                    <th scope="row">
+                      <code>{order_line_id}</code>
+                      <span>{question_id}</span>
+                      {priority > 0 && <span className="rr-impact-delta">
+                        {priority === 2
+                          ? (zh ? "资格变化" : "Eligibility changed")
+                          : (zh ? "期限变化" : "Deadline changed")}
+                      </span>}
+                    </th>
+                    <td className="rr-impact-active"><ImpactDecision decision={before} zh={zh} StatusTag={StatusTag} DateValue={DateValue} /></td>
+                    <td className="rr-impact-draft"><ImpactDecision decision={after} zh={zh} StatusTag={StatusTag} DateValue={DateValue} /></td>
+                  </tr>
+                );
+              })}
             </tbody>
           </table>
           {preview.unavailable.length > 0 && <Alert type="warning"
@@ -150,15 +182,6 @@ function DraftImpact({ comparison, zh, StatusTag, DateValue }) {
             description={preview.unavailable.map((item) => `${item.question_id} / ${item.order_line_id}`).join(", ")} />}
         </>
       )}
-    </div>
-  );
-}
-
-export default function RetailReturnsPolicy({ comparison, zh, StatusTag, DateValue }) {
-  return (
-    <section className="rr-policy" aria-labelledby="rr-rule-coverage">
-      <RuleCoverage zh={zh} />
-      <DraftImpact comparison={comparison} zh={zh} StatusTag={StatusTag} DateValue={DateValue} />
     </section>
   );
 }
