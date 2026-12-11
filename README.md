@@ -36,7 +36,7 @@ docker compose up --build
 1. Open **http://localhost:5173** and sign in with **`demo` / `demo`**.
 2. The home page opens **Retail returns**. On either order, select **View decision evidence** to see how the purchase time selects the policy version and the delivery time starts the return window.
 
-The first request imports the bundled order, line, fulfillment, and policy records into local runtime storage. The server calculates both decisions from those records **without an API key**.
+The first request imports the bundled order, line, fulfillment, and policy records into local runtime storage. The server calculates both decisions from those records **without an API key**. Run the same read-only check in Codex or Claude Code and open the decision’s evidence in the web app. [Connect through MCP](docs/retail-returns-mcp.md)
 
 Open **Pet Food workspace → Dashboard** for the original Neo4j workflow. The backend seeds Pet Food on startup by default. Its Analyst Agent also supports deterministic fallback without an external LLM API key.
 

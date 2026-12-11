@@ -19,7 +19,29 @@ test("the default demo compares imported orders and opens decision evidence", as
     await expect(drawer.getByText(policy, { exact: true })).toBeVisible();
     await expect(drawer.getByText(event, { exact: true })).toBeVisible();
     await expect(drawer.locator(`time[datetime="${deadline}"]`)).toBeVisible();
+    await expect(drawer.getByRole("link", { name: "Open this decision" })).toHaveAttribute("href", /\?order_line_id=LINE-[AB]&requested_at=/);
     await drawer.getByRole("button", { name: "Close", exact: true }).click();
     await expect(drawer).toBeHidden();
   }
+});
+
+test("a decision link preserves request time and opens the same source records", async ({ page }) => {
+  await page.goto("/returns?order_line_id=LINE-B&requested_at=2026-12-06T12%3A00%3A00Z");
+  await expect(page).toHaveURL(/\/login\?to=/);
+  await page.getByRole("button", { name: "Sign In", exact: true }).click();
+
+  const drawer = page.getByRole("dialog");
+  await expect(page).toHaveURL(/\/returns\?.*order_line_id=LINE-B/);
+  await expect(drawer.getByText("Order ORD-B", { exact: true })).toBeVisible();
+  await expect(drawer.getByText("Expired", { exact: true })).toBeVisible();
+  await expect(drawer.getByText("RET-02", { exact: true })).toBeVisible();
+  await expect(drawer.getByText("EV-B-DEL", { exact: true })).toBeVisible();
+  await expect(drawer.locator('time[datetime="2026-12-06T12:00:00Z"]')).toBeVisible();
+  await drawer.getByRole("button", { name: "Close", exact: true }).click();
+
+  await page.getByRole("textbox", { name: "Order line ID" }).fill("LINE-C");
+  await page.getByRole("button", { name: "Check eligibility" }).click();
+  await expect(drawer.getByText("Order ORD-C", { exact: true })).toBeVisible();
+  await expect(drawer.getByText("Undetermined", { exact: true })).toBeVisible();
+  await expect(drawer.getByText("Delivery record missing")).toBeVisible();
 });

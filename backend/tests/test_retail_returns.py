@@ -7,6 +7,7 @@ import shutil
 from tempfile import TemporaryDirectory
 import unittest
 from unittest.mock import patch
+from urllib.parse import parse_qs, urlsplit
 
 from fastapi import FastAPI
 from fastapi.testclient import TestClient
@@ -17,6 +18,8 @@ from retail_returns.service import RetailReturnsService, evaluate
 
 FIXTURE = Path(__file__).resolve().parents[2] / "sample-data" / "retail-returns"
 URL = "/api/retail-returns/comparison"
+ELIGIBILITY_URL = "/api/retail-returns/eligibility"
+REQUESTED_AT = "2026-12-06T12:00:00Z"
 
 
 class RetailReturnsTests(unittest.TestCase):
@@ -43,6 +46,12 @@ class RetailReturnsTests(unittest.TestCase):
         self.assertEqual(response.status_code, 200, response.text)
         return response.json()
 
+    def eligibility(self, order_line_id, requested_at=REQUESTED_AT):
+        return self.client.get(
+            ELIGIBILITY_URL,
+            params={"order_line_id": order_line_id, "requested_at": requested_at},
+        )
+
     def test_compares_actual_lines_and_preserves_source_evidence(self):
         self.assertFalse(self.snapshot.exists())
         comparison = self.comparison()
@@ -68,6 +77,51 @@ class RetailReturnsTests(unittest.TestCase):
         })
         shutil.rmtree(self.sources)
         self.assertEqual(self.comparison(), comparison)
+
+    def test_single_line_matches_comparison_and_links_to_same_request(self):
+        for case in self.comparison()["cases"]:
+            with self.subTest(line=case["order_line_id"]):
+                response = self.eligibility(case["order_line_id"], "2026-12-06T12:00:00+00:00")
+                self.assertEqual(response.status_code, 200, response.text)
+                self.assertEqual(response.json(), case)
+                self.assertEqual(case["missing_evidence"], [])
+                location = urlsplit(case["web_path"])
+                self.assertEqual(location.path, "/returns")
+                self.assertEqual(parse_qs(location.query), {
+                    "order_line_id": [case["order_line_id"]],
+                    "requested_at": [REQUESTED_AT],
+                })
+
+    def test_single_line_distinguishes_missing_evidence_and_invalid_requests(self):
+        response = self.eligibility("LINE-C")
+        self.assertEqual(response.status_code, 200, response.text)
+        result = response.json()
+        self.assertEqual((result["status"], result["reason_code"]), ("unknown", "missing_delivery"))
+        self.assertEqual(result["missing_evidence"], ["delivery_event"])
+        self.assertIsNone(result["deadline_at"])
+        self.assertIsNone(result["evidence"]["delivery"])
+        self.assertEqual(self.eligibility("LINE-ABSENT").status_code, 404)
+        self.assertEqual(self.eligibility("LINE-A", "2026-10-31T00:00:00Z").status_code, 422)
+        self.assertEqual(self.eligibility("LINE-A", "2026-12-06T12:00:00").status_code, 422)
+        self.assertEqual(self.eligibility("LINE-A", "2026-12-06T13:00:00+01:00").status_code, 422)
+
+    def test_single_line_evaluates_an_order_absent_from_demo_questions(self):
+        additions = {
+            "orders.csv": "ORD-E,2026-11-19T09:00:00Z",
+            "order_lines.csv": "LINE-E,ORD-E,LT-001,Arc Desk Lamp,false",
+            "fulfillment_events.csv": "EV-E-DEL,LINE-E,delivered,2026-11-22T12:00:00Z",
+        }
+        for file, row in additions.items():
+            with (self.sources / file).open("a", encoding="utf-8") as stream:
+                stream.write(row + "\n")
+
+        response = self.eligibility("LINE-E")
+        self.assertEqual(response.status_code, 200, response.text)
+        result = response.json()
+        self.assertEqual((result["status"], result["reason_code"]), ("eligible", "within_window"))
+        self.assertEqual(result["deadline_at"], REQUESTED_AT)
+        self.assertEqual(result["policy"]["policy_id"], "RET-02")
+        self.assertEqual(result["evidence"]["delivery"]["record_id"], "EV-E-DEL")
 
     def test_reimport_recalculates_from_changed_order_and_policy_records(self):
         original = self.comparison()

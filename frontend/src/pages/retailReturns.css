@@ -178,6 +178,30 @@
 .rr-scale-note { margin: 12px 0 0; color: var(--pto-text-secondary); font-size: 12px; }
 .rr-loading .ant-skeleton { padding: 20px; border: 1px solid var(--pto-border); border-radius: 6px; }
 
+.rr-back, .rr-decision-link {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  color: var(--pto-primary);
+}
+
+.rr-decision-link { margin-block-start: 18px; }
+.rr-single { max-width: 600px; }
+
+.rr-check {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: flex-end;
+  gap: 12px;
+  max-width: 600px;
+  margin: 24px 0;
+  padding-block-start: 16px;
+  border-top: 1px solid var(--pto-border);
+}
+
+.rr-check label { display: grid; flex: 1 1 145px; min-width: 0; gap: 6px; color: var(--pto-text-secondary); font-size: 12px; }
+.rr-check label:nth-child(2) { flex-basis: 205px; }
+
 .rr-evidence { color: var(--pto-text); font-variant-numeric: tabular-nums; }
 .rr-evidence-summary { display: flex; justify-content: space-between; flex-wrap: wrap; gap: 8px; align-items: baseline; }
 .rr-evidence-summary strong { font-size: 17px; font-weight: 650; }
