@@ -1,8 +1,10 @@
 # <img src="frontend/public/brand/ontology-reasoning.png" width="32" height="32" alt="" /> Prompt-to-Ontology
 
-Design ontology definitions, map source data, and review changes before they reach the graph.
+An open-source ontology workbench for turning business rules and source data into decisions that people and coding agents can verify.
 
-**Same lamp, same delivery, different return decisions.** Start with Retail Returns, the default demo. Compare two orders and trace each decision to its order record, delivery, policy version, and exact deadline. [Run the demo](#quick-start) · [Retail Returns dataset](sample-data/retail-returns)
+**Same lamp, same delivery time. Why does one order qualify for a return while the other is past the deadline?** In the default Retail Returns demo, the order date selects the policy version and the delivery time starts the return window. Open either decision to see the rule, deadline, and source records it used.
+
+[Run the demo](#quick-start) · [Read the design notes](https://github.com/wenhaoyu-bryan/Prompt-to-Ontology/wiki/Retail-Returns-Ontology-Design) · [Sample data](sample-data/retail-returns) · [中文](README.zh-CN.md)
 
 [![Latest release](https://img.shields.io/github/v/release/wenhaoyu-bryan/Prompt-to-Ontology?label=Latest%20release)](https://github.com/wenhaoyu-bryan/Prompt-to-Ontology/releases/latest)
 [![CI](https://github.com/wenhaoyu-bryan/Prompt-to-Ontology/actions/workflows/ci.yml/badge.svg?branch=main)](https://github.com/wenhaoyu-bryan/Prompt-to-Ontology/actions/workflows/ci.yml)
@@ -11,19 +13,22 @@ Design ontology definitions, map source data, and review changes before they rea
 > [!TIP]
 > **Use Prompt-to-Ontology from a coding agent.** Query retail return eligibility over local, read-only MCP and open the same evidence in the web app. **Codex CLI** is verified end to end. Setup instructions cover **Codex desktop** and **Claude Code**. [Connect a coding agent](#coding-agents-via-mcp)
 
-**103-second Pet Food workflow demo · light theme · DeepSeek** · [Download MP4](https://github.com/wenhaoyu-bryan/Prompt-to-Ontology/releases/download/v0.6.0/prompt-to-ontology-v0.6.0-demo.mp4) · [中文](README.zh-CN.md)
+## Product design
+
+- **Make the business meaning explicit.** Define the objects, relationships, and rules a decision depends on. In the returns demo, the decision belongs to an order line, and a missing delivery record can leave the result unknown.
+- **Make proposed changes reviewable.** Inspect source mappings and proposed definitions in the design workspace. The Pet Food example shows how to preview and review an import before applying it to the graph.
+- **Give people and agents the same decision and evidence.** The web app and read-only MCP tool use the same eligibility API. The backend applies the policy, and a coding agent can explain the result and link back to its evidence.
+
+<details>
+<summary>Original Pet Food walkthrough (v0.6.0)</summary>
+
+**103-second Pet Food workflow demo · light theme · DeepSeek** · [Download MP4](https://github.com/wenhaoyu-bryan/Prompt-to-Ontology/releases/download/v0.6.0/prompt-to-ontology-v0.6.0-demo.mp4)
 
 https://github.com/user-attachments/assets/0e0b9ad5-71e1-483a-8989-9ebf2512f713
 
 Recorded on 2026-11-02. See [recording provenance](media/README.md) for the captured version and workflow; the badge above tracks the latest software release.
 
-Prompt-to-Ontology is an open-source ontology workbench for connecting source data, typed objects, explicit rules, human review, and ontology-grounded Agents. Its workspace separates schema design from runtime data import and query. The bundled Pet Food domain provides data, rules, and evaluation cases for a runnable reference workflow; you can also design definitions for your own domain.
-
-- **Design definitions.** Start from CSV/JSON/NDJSON files or PostgreSQL/MySQL DDL. Review proposed objects, properties, relationships, and their sources, then export the design or save definitions to Ontology Manager.
-- **Build with assistance.** Describe an import goal and upload data files. Review mappings into the configured runtime schema, resolve pending decisions, and preview candidate objects and relationships.
-- **Review before applying.** Inspect proposed changes in an Import Plan and Review Queue, then approve and apply them to the graph.
-- **Inspect the evidence.** Follow sample answers through relationship paths, open cited source records, and check for matching runtime relationships.
-- **Evaluate Agent runs.** Edit evaluation questions, inspect actual answers and tool results, compare runs, and turn feedback into regression cases.
+</details>
 
 ## Coding agents via MCP
 

@@ -1,8 +1,10 @@
 # <img src="frontend/public/brand/ontology-reasoning.png" width="32" height="32" alt="" /> Prompt-to-Ontology
 
-设计本体定义，映射来源数据，在变更进入图谱前完成审核。
+一个开源本体设计工作台，用来把业务规则和来源数据变成人与 Coding Agent 都能核对的判定。
 
-**同款台灯，同一时间送达，为什么一单能退、另一单却超期？** 默认演示是电商退货。对比两笔订单，可查看各自的订单记录、签收时间、适用政策版本和准确的退货截止日。 [运行演示](#快速开始) · [电商退货数据集](sample-data/retail-returns)
+**同款台灯、同一时间签收，为什么一单能退，另一单却已超期？** 默认电商退货案例里，下单时间决定适用的政策版本，签收时间启动退货倒计时。点开任一判定，可以核对规则、截止时间和所用的来源记录。
+
+[运行演示](#快速开始) · [阅读设计笔记](https://github.com/wenhaoyu-bryan/Prompt-to-Ontology/wiki/%E4%BB%8E%E4%B8%80%E7%AC%94%E9%80%80%E8%B4%A7%E5%88%A4%E5%AE%9A%E7%90%86%E8%A7%A3%E6%9C%AC%E4%BD%93%E8%AE%BE%E8%AE%A1) · [样例数据](sample-data/retail-returns) · [English](README.md)
 
 [![最新版本](https://img.shields.io/github/v/release/wenhaoyu-bryan/Prompt-to-Ontology?label=Latest%20release)](https://github.com/wenhaoyu-bryan/Prompt-to-Ontology/releases/latest)
 [![CI](https://github.com/wenhaoyu-bryan/Prompt-to-Ontology/actions/workflows/ci.yml/badge.svg?branch=main)](https://github.com/wenhaoyu-bryan/Prompt-to-Ontology/actions/workflows/ci.yml)
@@ -11,19 +13,22 @@
 > [!TIP]
 > **让 Coding Agent 调用退货规则。** 通过本机只读 MCP 查询退货资格，并打开网页上的同一组证据。**Codex CLI** 已端到端实测，**Codex 桌面端**和 **Claude Code** 提供接入步骤。 [接入 Coding Agent](#coding-agent-接入)
 
-**103 秒 Pet Food 流程演示 · 浅色主题 · DeepSeek** · [下载 MP4](https://github.com/wenhaoyu-bryan/Prompt-to-Ontology/releases/download/v0.6.0/prompt-to-ontology-v0.6.0-demo.mp4) · [English](README.md)
+## 产品设计
+
+- **把业务口径说清楚。** 先定义判定依赖的对象、关系和规则。退货资格按订单明细判断，只有发货记录的样例会返回「无法判定」。
+- **让候选改动可以人工核对。** 在设计工作台查看来源映射和候选定义。Pet Food 案例展示如何预览和审核导入内容，再把变更应用到图谱。
+- **让人和 Agent 查到同一份结论与证据。** 网页和只读 MCP 共用退货判定 API。后端按政策计算，Coding Agent 可以解释结果并链接到网页证据。
+
+<details>
+<summary>原版 Pet Food 流程演示（v0.6.0）</summary>
+
+**103 秒 Pet Food 流程演示 · 浅色主题 · DeepSeek** · [下载 MP4](https://github.com/wenhaoyu-bryan/Prompt-to-Ontology/releases/download/v0.6.0/prompt-to-ontology-v0.6.0-demo.mp4)
 
 https://github.com/user-attachments/assets/0e0b9ad5-71e1-483a-8989-9ebf2512f713
 
 录制于 2026-11-02，录制版本与流程详见[录制来源](media/README.md)；上方徽章显示软件最新发布版本。
 
-Prompt-to-Ontology 是一个开源本体工作台，连接来源数据、类型化对象、显式规则、人工审核和基于本体工具的 Agent。工作台将 Schema 设计与运行时数据导入、查询分开。内置 Pet Food 领域提供数据、规则和评测用例，用于运行完整参考流程；你也可以为自己的业务领域设计定义。
-
-- **设计本体定义。** 从 CSV/JSON/NDJSON 文件或 PostgreSQL/MySQL DDL 开始，审核对象、属性、关系及其来源，再导出设计或保存定义到 Ontology Manager。
-- **辅助构建。** 描述导入目标并上传数据文件，审核到当前运行时 Schema 的映射，处理待确认项，预览候选对象与关系。
-- **审核后应用变更。** 通过 Import Plan 和 Review Queue 检查候选，再批准并应用到图谱。
-- **检查答案依据。** 沿样例答案的关系路径打开来源记录，核对运行时图谱中是否存在匹配关系。
-- **评测 Agent 执行。** 编辑评测问题，检查实际回答与工具结果，比较历史执行，并将反馈转为回归用例。
+</details>
 
 ## Coding Agent 接入
 
