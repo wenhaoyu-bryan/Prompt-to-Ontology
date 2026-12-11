@@ -361,3 +361,14 @@
 @media (prefers-reduced-motion: reduce) {
   .rr-page .ant-btn { transition: none; }
 }
+
+.rr-evidence-actions { display: flex; flex-wrap: wrap; align-items: center; gap: 6px 16px; }
+.rr-open-workspace {
+  display: inline-flex;
+  align-items: center;
+  gap: 7px;
+  margin-top: 12px;
+  color: var(--pto-primary);
+  font-size: 13px;
+  font-weight: 600;
+}

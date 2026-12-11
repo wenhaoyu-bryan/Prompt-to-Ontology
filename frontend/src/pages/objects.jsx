@@ -12,7 +12,9 @@ import {
 } from '@ant-design/icons';
 import { useTranslation } from 'react-i18next';
 import { api } from '../providers/dataProvider';
-import { useNavigate } from 'react-router-dom';
+import { useNavigate, useSearchParams } from 'react-router-dom';
+import { readWorkspaceContext, RETAIL_ONTOLOGY } from '../providers/workspaceContext';
+import { WorkspaceObjects } from './workspaceExplore';
 
 const { Title, Text } = Typography;
 
@@ -26,6 +28,16 @@ const TYPE_COLORS = {
 };
 
 export default function ObjectsPage() {
+  const [params] = useSearchParams();
+  const context = readWorkspaceContext(params);
+  if (context?.ontology === RETAIL_ONTOLOGY) {
+    return <WorkspaceObjects key={params.toString()} context={context}
+      nodeId={params.get('node')} nodeType={params.get('node_type')} />;
+  }
+  return <LegacyObjectsPage />;
+}
+
+function LegacyObjectsPage() {
   const { t } = useTranslation();
   const { token } = theme.useToken();
   const navigate = useNavigate();

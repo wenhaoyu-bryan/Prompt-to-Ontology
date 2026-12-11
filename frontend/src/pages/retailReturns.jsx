@@ -3,6 +3,7 @@ import { Alert, Button, Drawer, Input, Skeleton, Tag } from "antd";
 import {
   ArrowLeftOutlined,
   ArrowRightOutlined,
+  ApartmentOutlined,
   CheckCircleOutlined,
   ClockCircleOutlined,
   ExperimentOutlined,
@@ -12,6 +13,7 @@ import {
 import { useTranslation } from "react-i18next";
 import { Link, useSearchParams } from "react-router-dom";
 import { api } from "../providers/dataProvider";
+import { RETAIL_ONTOLOGY, workspacePath } from "../providers/workspaceContext";
 import { DraftPolicyImpact, RuleCoverage } from "./retailReturnsPolicy";
 import "./retailReturns.css";
 
@@ -27,7 +29,7 @@ function dateFormatter(zh, detailed = false) {
   });
 }
 
-function DateValue({ value, zh, detailed = false }) {
+export function DateValue({ value, zh, detailed = false }) {
   return value ? (
     <time dateTime={value} title={detailed ? value : undefined}>
       {dateFormatter(zh, detailed).format(new Date(value))}{detailed && " UTC"}
@@ -76,7 +78,7 @@ function explanation(decision, zh) {
   }
 }
 
-function StatusTag({ decision, zh }) {
+export function StatusTag({ decision, zh }) {
   const status = outcome(decision, zh);
   return <Tag icon={status.icon} className={`rr-status rr-status--${status.color}`}>{status.label}</Tag>;
 }
@@ -202,11 +204,16 @@ function DecisionDrawer({ decision, onClose, zh, lookupLabel, showDetailsLink = 
             </div>
             <p className="rr-evidence-reason">{explanation(decision, zh)}</p>
             {lookupLabel && <p className="rr-evidence-lookup">{lookupLabel}</p>}
-            {showDetailsLink && decision.web_path && (
-              <Link className="rr-decision-link" to={decision.web_path}>
-                {zh ? "打开此判定链接" : "Open this decision"} <ArrowRightOutlined aria-hidden="true" />
+            <div className="rr-evidence-actions">
+              {showDetailsLink && decision.web_path && (
+                <Link className="rr-decision-link" to={decision.web_path}>
+                  {zh ? "打开此判定链接" : "Open this decision"} <ArrowRightOutlined aria-hidden="true" />
+                </Link>
+              )}
+              <Link className="rr-decision-link" to={workspacePath("/graph", { ...decision, ontology: RETAIL_ONTOLOGY }, { node: decision.order_line_id })}>
+                <ApartmentOutlined aria-hidden="true" /> {zh ? "在图谱中查看" : "View in graph"}
               </Link>
-            )}
+            </div>
           </div>
           <ol className="rr-evidence-chain">
             <EvidenceStep label={zh ? "下单时适用的政策" : "Policy at purchase"} source={decision.evidence.policy}>
@@ -462,6 +469,9 @@ function ReturnComparison({ onCheck, zh }) {
               <div className="rr-comparison">
                 {cases.map((decision) => <OrderCard key={decision.order_line_id} decision={decision} maxDays={maxDays} onDetails={setSelected} zh={zh} />)}
               </div>
+              <Link className="rr-open-workspace" to={workspacePath("/objects", { ontology: RETAIL_ONTOLOGY })}>
+                <ApartmentOutlined aria-hidden="true" /> {zh ? "在工作区查看样例对象" : "Explore sample objects in the workspace"} <ArrowRightOutlined aria-hidden="true" />
+              </Link>
             </section>
             {canPreview && (
               <div id="rr-draft-panel" className="rr-draft-panel" hidden={!showDraft}>

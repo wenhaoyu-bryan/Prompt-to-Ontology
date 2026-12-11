@@ -20,9 +20,11 @@ import {
 import { useTranslation } from "react-i18next";
 import { useSearchParams } from "react-router-dom";
 import { api } from "../providers/dataProvider";
+import { readWorkspaceContext, RETAIL_ONTOLOGY } from "../providers/workspaceContext";
 import SchemaDetailDrawer from "../components/ontology/SchemaDetailDrawer";
 import DesignDefinitionDrawer from "../components/ontology/DesignDefinitionDrawer";
 import DesignTypeMap from "../components/ontology/DesignTypeMap";
+import { RetailModelCatalog } from "./retailWorkspaceCatalog";
 import "../components/ontology/ontologyDesign.css";
 
 const { Title, Text } = Typography;
@@ -77,6 +79,14 @@ function legacyDefinition(category, name, draft, catalog) {
 }
 
 export default function SchemaPage() {
+  const [params] = useSearchParams();
+  const context = readWorkspaceContext(params);
+  return context.ontology === RETAIL_ONTOLOGY
+    ? <RetailModelCatalog context={context} />
+    : <ReferenceSchemaPage />;
+}
+
+function ReferenceSchemaPage() {
   const { t, i18n } = useTranslation();
   const zh = i18n.language.startsWith("zh");
   const tr = (en, cn) => (zh ? cn : en);

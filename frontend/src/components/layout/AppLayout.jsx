@@ -6,12 +6,14 @@ import {
   Space,
   Button,
   Drawer,
+  Empty,
   Grid,
   Avatar,
   theme,
 } from "antd";
 import {
   DashboardOutlined,
+  DownOutlined,
   SwapOutlined,
   AppstoreOutlined,
   NodeIndexOutlined,
@@ -40,22 +42,35 @@ import {
 import { useNavigate, useLocation, Outlet } from "react-router-dom";
 import { useTranslation } from "react-i18next";
 import { useThemeContext } from "../../providers/ThemeProvider";
+import {
+  readWorkspaceContext,
+  RETAIL_ONTOLOGY,
+  workspacePath,
+} from "../../providers/workspaceContext";
 import AppLogo from "../common/AppLogo";
 
 const { Sider, Header, Content } = Layout;
 const { useBreakpoint } = Grid;
 const TOOL_ROUTES = [
+  "/dashboard",
+  "/agent",
+  "/verified-qa",
   "/review",
   "/graph-governance",
-  "/rule-studio",
   "/agent-traces",
 ];
 const RESOURCE_ROUTES = ["/models", "/demo-center", "/settings"];
+const WORKSPACE_ROUTES = [
+  "/schema",
+  "/workspace/sources",
+  "/objects",
+  "/graph",
+  "/rule-studio",
+];
+const REFERENCE_ONTOLOGY = "pet-food";
 
 function defaultOpenKeys(route) {
-  if (route === "/returns") return [];
-
-  const keys = ["workspace"];
+  const keys = [];
   if (TOOL_ROUTES.includes(route)) keys.push("tools");
   if (RESOURCE_ROUTES.includes(route)) keys.push("resources");
   return keys;
@@ -66,10 +81,25 @@ export default function AppLayout() {
   const [drawerOpen, setDrawerOpen] = useState(false);
   const navigate = useNavigate();
   const location = useLocation();
-  const currentKey = "/" + (location.pathname.split("/")[1] || "returns");
+  const currentKey = location.pathname.replace(/\/+$/, "") || "/returns";
   const isReturns = currentKey === "/returns";
+  const isWorkspaceHome = currentKey === "/workspace";
+  const isWorkspacePage = WORKSPACE_ROUTES.includes(currentKey) || currentKey === "/pipeline";
+  const search = new URLSearchParams(location.search);
+  const context = readWorkspaceContext(search);
+  const isRetail = context.ontology === RETAIL_ONTOLOGY;
+  const unknownOntology = context.ontology !== null && !isRetail && context.ontology !== REFERENCE_ONTOLOGY;
+  const hasDecisionScope = [
+    context.snapshot_id,
+    context.evaluation_version,
+    context.order_line_id,
+    context.requested_at,
+  ].some((value) => value !== null);
+  const unsupportedScope = (isRetail && !WORKSPACE_ROUTES.includes(currentKey) && !isReturns) ||
+    (isWorkspacePage && !isRetail && hasDecisionScope);
   const [openKeys, setOpenKeys] = useState(() => defaultOpenKeys(currentKey));
   const { t, i18n } = useTranslation();
+  const zh = i18n.language.startsWith("zh");
   const { mode, setMode } = useThemeContext();
   const { token } = theme.useToken();
 
@@ -82,9 +112,73 @@ export default function AppLayout() {
   useEffect(() => {
     setDrawerOpen(false);
     setOpenKeys(defaultOpenKeys(currentKey));
-  }, [currentKey]);
+  }, [currentKey, context.ontology]);
 
+  const ontologyLabel = isRetail
+    ? (zh ? "退货政策" : "Return policies")
+    : unknownOntology
+      ? (zh ? "未知本体" : "Unknown ontology")
+      : (zh ? "Pet Food 参考本体" : "Pet Food reference");
+  const ontologyOptions = {
+    selectedKeys: unknownOntology ? [] : [context.ontology ?? REFERENCE_ONTOLOGY],
+    items: [
+      { key: RETAIL_ONTOLOGY, label: zh ? "退货政策" : "Return policies" },
+      { key: REFERENCE_ONTOLOGY, label: zh ? "Pet Food 参考本体" : "Pet Food reference" },
+    ],
+    onClick: ({ key }) => {
+      if (key === (context.ontology ?? REFERENCE_ONTOLOGY) && !unsupportedScope) return;
+      const isSources = currentKey === "/workspace/sources" || currentKey === "/pipeline";
+      const path = isSources
+        ? key === REFERENCE_ONTOLOGY ? "/pipeline" : "/workspace/sources"
+        : currentKey;
+      navigate(workspacePath(path, key === RETAIL_ONTOLOGY ? { ontology: key } : {}));
+    },
+  };
+
+  function navigateMenu({ key }) {
+    setDrawerOpen(false);
+    if (key === currentKey) return;
+    const selection = { node: search.get("node"), node_type: search.get("node_type") };
+    navigate((WORKSPACE_ROUTES.includes(key) || key === "/pipeline") && (isRetail || unknownOntology || hasDecisionScope)
+      ? workspacePath(key, context, selection)
+      : key);
+  }
+
+  const workspaceItems = [
+    { key: "/schema", icon: <ApartmentOutlined />, label: zh ? "模型" : "Model" },
+    {
+      key: isRetail || currentKey === "/workspace/sources" ? "/workspace/sources" : "/pipeline",
+      icon: <ApiOutlined />,
+      label: zh ? "数据源与映射" : "Sources & mappings",
+    },
+    { key: "/objects", icon: <AppstoreOutlined />, label: t("nav.objects") },
+    { key: "/graph", icon: <NodeIndexOutlined />, label: t("nav.graph") },
+    { key: "/rule-studio", icon: <ExperimentOutlined />, label: zh ? "规则与验证" : "Rules & validation" },
+  ];
+  const toolItems = [
+    { key: "/dashboard", icon: <DashboardOutlined />, label: t("nav.dashboard") },
+    { key: "/agent", icon: <RobotOutlined />, label: t("nav.agent") },
+    { key: "/verified-qa", icon: <FileSearchOutlined />, label: t("nav.verifiedQA") },
+    { key: "/review", icon: <AuditOutlined />, label: t("nav.review") },
+    { key: "/graph-governance", icon: <SafetyOutlined />, label: t("nav.graphGovernance") },
+    { key: "/agent-traces", icon: <EyeOutlined />, label: t("nav.agentTrace") },
+  ];
   const menuItems = [
+    {
+      key: "/workspace",
+      icon: <FolderOpenOutlined />,
+      label: t("nav.ontologyWorkspace"),
+    },
+    ...(!isReturns && !isWorkspaceHome ? [
+      { key: "workspace-divider", type: "divider" },
+      ...workspaceItems,
+    ] : []),
+    ...(!isRetail && !isReturns && !isWorkspaceHome ? [{
+      key: "tools",
+      icon: <SafetyOutlined />,
+      label: zh ? "治理与调试" : "Governance & tools",
+      children: toolItems,
+    }] : []),
     {
       key: "group-demo",
       type: "group",
@@ -93,68 +187,11 @@ export default function AppLayout() {
         { key: "/returns", icon: <SwapOutlined />, label: t("nav.retailReturns") },
       ],
     },
-    { key: "workspace-divider", type: "divider" },
-    {
-      key: "workspace",
-      icon: <FolderOpenOutlined />,
-      label: t("nav.workspace"),
-      children: [
-        {
-          key: "/dashboard",
-          icon: <DashboardOutlined />,
-          label: t("nav.dashboard"),
-        },
-        { key: "/pipeline", icon: <ApiOutlined />, label: t("nav.pipeline") },
-        { key: "/schema", icon: <ApartmentOutlined />, label: t("nav.schema") },
-        {
-          key: "/objects",
-          icon: <AppstoreOutlined />,
-          label: t("nav.objects"),
-        },
-        { key: "/graph", icon: <NodeIndexOutlined />, label: t("nav.graph") },
-        { key: "/agent", icon: <RobotOutlined />, label: t("nav.agent") },
-        {
-          key: "/verified-qa",
-          icon: <FileSearchOutlined />,
-          label: t("nav.verifiedQA"),
-        },
-      ],
-    },
-    {
-      key: "tools",
-      icon: <SafetyOutlined />,
-      label: i18n.language.startsWith("zh")
-        ? "治理与调试"
-        : "Governance & tools",
-      children: [
-        { key: "/review", icon: <AuditOutlined />, label: t("nav.review") },
-        {
-          key: "/graph-governance",
-          icon: <SafetyOutlined />,
-          label: t("nav.graphGovernance"),
-        },
-        {
-          key: "/rule-studio",
-          icon: <ExperimentOutlined />,
-          label: t("nav.ruleStudio"),
-        },
-        {
-          key: "/agent-traces",
-          icon: <EyeOutlined />,
-          label: t("nav.agentTrace"),
-        },
-      ],
-    },
     {
       key: "resources",
       icon: <FolderOutlined />,
       label: i18n.language.startsWith("zh") ? "资源" : "Resources",
       children: [
-        ...(isReturns ? [{
-          key: "/dashboard",
-          icon: <FolderOpenOutlined />,
-          label: t("nav.ontologyWorkspace"),
-        }] : []),
         {
           key: "/models",
           icon: <ControlOutlined />,
@@ -174,10 +211,10 @@ export default function AppLayout() {
         },
       ],
     },
-  ].filter(({ key }) => !isReturns || key !== "workspace");
+  ];
 
   const currentItem = menuItems
-    .flatMap((item) => item.children || [])
+    .flatMap((item) => item.children || [item])
     .find((item) => item.key === currentKey);
 
   const userMenuItems = [
@@ -212,8 +249,11 @@ export default function AppLayout() {
 
   const sidebarContent = (
     <div className="sidebar-shell">
-      <div
+      <Button
+        type="text"
         className="sidebar-brand"
+        aria-label={t("nav.ontologyWorkspace")}
+        onClick={() => navigateMenu({ key: "/workspace" })}
         style={{
           height: 56,
           display: "flex",
@@ -222,6 +262,9 @@ export default function AppLayout() {
           padding: sidebarCollapsed ? "0" : "0 18px",
           gap: 10,
           borderBottom: `1px solid ${token.colorBorderSecondary}`,
+          borderRadius: 0,
+          width: "100%",
+          textAlign: "left",
         }}
       >
         <AppLogo size={30} decorative />
@@ -251,7 +294,7 @@ export default function AppLayout() {
             </div>
           </div>
         )}
-      </div>
+      </Button>
 
       <Menu
         className="sidebar-menu"
@@ -262,10 +305,7 @@ export default function AppLayout() {
         triggerSubMenuAction="click"
         inlineIndent={16}
         items={menuItems}
-        onClick={({ key }) => {
-          setDrawerOpen(false);
-          navigate(key);
-        }}
+        onClick={navigateMenu}
         style={{ border: "none" }}
       />
 
@@ -386,13 +426,31 @@ export default function AppLayout() {
               />
             )}
             <span className="workspace-breadcrumb">
-              {(!isReturns || isMobile || sidebarCollapsed) && (
+              {isWorkspacePage ? (
+                <>
+                  <Dropdown menu={ontologyOptions} trigger={["click"]}>
+                    <Button
+                      type="text"
+                      size="small"
+                      aria-label={zh ? `选择本体，当前为 ${ontologyLabel}` : `Select ontology, current ${ontologyLabel}`}
+                      style={{ paddingInline: 4, maxWidth: isMobile ? 150 : 220 }}
+                    >
+                      <span style={{ overflow: "hidden", textOverflow: "ellipsis", whiteSpace: "nowrap" }}>{ontologyLabel}</span>
+                      <DownOutlined style={{ fontSize: 10 }} />
+                    </Button>
+                  </Dropdown>
+                  <span aria-hidden="true">/</span>
+                </>
+              ) : ((!isReturns && !isWorkspaceHome) || sidebarCollapsed) ? (
                 <>
                   <span>{t("app.name")}</span>
                   <span aria-hidden="true">/</span>
                 </>
-              )}
+              ) : null}
               <strong>{currentItem?.label || t("app.name")}</strong>
+              {isRetail && isWorkspacePage && !isMobile && context.snapshot_id && (
+                <span title={context.snapshot_id} style={{ whiteSpace: "nowrap" }}>{zh ? "快照链接" : "Snapshot link"}</span>
+              )}
             </span>
           </Space>
 
@@ -428,7 +486,13 @@ export default function AppLayout() {
             background: token.colorBgLayout,
           }}
         >
-          <Outlet />
+          {unknownOntology || unsupportedScope ? (
+            <Empty description={unknownOntology
+              ? (zh ? "找不到此本体。" : "This ontology could not be found.")
+              : (zh ? "当前页面不支持此本体的快照或查询。" : "This view does not support this ontology or its snapshot.")}>
+              <Button onClick={() => navigate("/workspace")}>{t("nav.ontologyWorkspace")}</Button>
+            </Empty>
+          ) : <Outlet />}
         </Content>
       </Layout>
     </Layout>

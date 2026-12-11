@@ -4,10 +4,18 @@ import { ApartmentOutlined, ArrowLeftOutlined, FilterOutlined, ReloadOutlined, S
 import { useTranslation } from 'react-i18next';
 import { useNavigate, useSearchParams } from 'react-router-dom';
 import { api } from '../providers/dataProvider';
+import { readWorkspaceContext, RETAIL_ONTOLOGY, useRetailWorkspace } from '../providers/workspaceContext';
 import SigmaGraph, { typeColor } from '../components/graph/SigmaGraph';
+import { EVIDENCE_TYPE_COLORS, EvidenceProperties, evidenceError, evidencePath, evidenceScope, evidenceTypeLabel, projectEvidence } from './workspaceExplore';
 import './graphExplorer.css';
 
 const { Text, Title } = Typography;
+const EVIDENCE_LAYOUT = {
+  Order: { x: 0, y: 0.85, spacing: 0.68 },
+  OrderLine: { x: 1.7, y: 0.85, spacing: 0.68 },
+  FulfillmentEvent: { x: 3.4, y: 0.85, spacing: 0.68 },
+  PolicyVersion: { x: 0, y: -0.85, spacing: 0.68 },
+};
 
 function edgeMatches(step, edge) {
   return step.kind === 'instance_relation' && edge.source === step.source_id &&
@@ -15,26 +23,48 @@ function edgeMatches(step, edge) {
 }
 
 export default function GraphPage() {
+  const [params] = useSearchParams();
+  const context = readWorkspaceContext(params);
+  if (context?.ontology === RETAIL_ONTOLOGY) return <WorkspaceGraph key={params.toString()} context={context} />;
+  return <GraphView />;
+}
+
+function WorkspaceGraph({ context }) {
+  const { i18n } = useTranslation();
+  const zh = i18n.language.startsWith('zh');
+  const { capsule, loading, error, scope, reload } = useRetailWorkspace(context);
+  const graph = useMemo(() => projectEvidence(capsule?.cases || [], zh), [capsule, zh]);
+  return <GraphView evidence={{ context, graph, loading, error: error === null ? '' : evidenceError(error, zh), scope, reload }} />;
+}
+
+function GraphView({ evidence = null }) {
   const { i18n } = useTranslation();
   const zh = i18n.language.startsWith('zh');
   const { token } = theme.useToken();
   const [params] = useSearchParams();
   const navigate = useNavigate();
-  const questionId = params.get('question');
-  const initialNode = params.get('node');
+  const questionId = evidence ? null : params.get('question');
+  const initialLabel = params.get('node');
+  const initialType = params.get('node_type');
+  const initialNode = evidence ? evidence.graph.nodes.find(node => node.label === initialLabel &&
+    (!initialType || node.objectType === initialType))?.id ?? (!initialLabel
+    ? evidence.graph.nodes.find(node => node.objectType === 'OrderLine')?.id : null) : initialLabel;
   const targetNode = params.get('target');
   const relation = params.get('relation');
-  const conversationId = params.get('conversation');
+  const conversationId = evidence ? null : params.get('conversation');
   const turnId = params.get('turn');
-  const evaluationId = params.get('evaluation');
+  const evaluationId = evidence ? null : params.get('evaluation');
   const evaluationCase = params.get('case');
   const replayContext = params.get('from') === 'evaluation' ? {from:'evaluation',case:evaluationCase||'',evaluation_run:params.get('evaluation_run')||''} : {};
   const runtimePath = useMemo(() => initialNode && targetNode && relation && (conversationId || evaluationId)
     ? [{ kind: 'instance_relation', source_id: initialNode, target_id: targetNode, relation }] : [],
   [initialNode, targetNode, relation, conversationId, evaluationId]);
-  const [graph, setGraph] = useState({ nodes: [], links: [] });
-  const [loading, setLoading] = useState(true);
-  const [error, setError] = useState('');
+  const [runtimeGraph, setGraph] = useState({ nodes: [], links: [] });
+  const [runtimeLoading, setLoading] = useState(true);
+  const [runtimeError, setError] = useState('');
+  const graph = evidence ? evidence.graph : runtimeGraph;
+  const loading = evidence ? evidence.loading : runtimeLoading;
+  const error = evidence ? evidence.error : runtimeError;
   const [answer, setAnswer] = useState(null);
   const [answerError, setAnswerError] = useState('');
   const [selectedId, setSelectedId] = useState(null);
@@ -45,7 +75,7 @@ export default function GraphPage() {
   const [enabledTypes, setEnabledTypes] = useState(null);
   const [drawer, setDrawer] = useState(null);
 
-  const load = useCallback(async () => {
+  const loadRuntimeGraph = useCallback(async () => {
     setLoading(true); setError('');
     try {
       const { data } = await api.get('/graph');
@@ -53,7 +83,9 @@ export default function GraphPage() {
     } catch { setError(zh ? '图谱加载失败，请检查服务后重试。' : 'Could not load the graph. Check the service and retry.'); }
     finally { setLoading(false); }
   }, [zh]);
-  useEffect(() => { load(); }, [load]);
+  const load = evidence ? evidence.reload : loadRuntimeGraph;
+  const hasEvidence = !!evidence;
+  useEffect(() => { if (!hasEvidence) loadRuntimeGraph(); }, [hasEvidence, loadRuntimeGraph]);
   useEffect(() => {
     let active = true;
     setAnswer(null); setAnswerError('');
@@ -66,8 +98,11 @@ export default function GraphPage() {
 
   useEffect(() => {
     const id = answer?.path?.find(step => step.kind === 'instance_relation')?.source_id || initialNode;
-    if (id && graph.nodes.some(node => node.id === id)) { setSelectedId(id); setMode('local'); }
-  }, [answer, graph.nodes, initialNode]);
+    if (id && graph.nodes.some(node => node.id === id)) {
+      setSelectedId(id);
+      if (!hasEvidence) setMode('local');
+    }
+  }, [answer, graph.nodes, hasEvidence, initialNode]);
 
   const relationTypes = useMemo(() => [...new Set(graph.links.map(edge => edge.linkType).filter(Boolean))].sort(), [graph.links]);
   const types = useMemo(() => [...new Set(graph.nodes.map(node => node.objectType || node.type).filter(Boolean))].sort(), [graph.nodes]);
@@ -76,7 +111,7 @@ export default function GraphPage() {
     const edges = steps.flatMap(step => graph.links.filter(edge => edgeMatches(step, edge)));
     return { steps, edges, missing: steps.filter(step => !graph.links.some(edge => edgeMatches(step, edge))) };
   }, [answer, runtimePath, graph.links]);
-  const highlighted = useMemo(() => match.edges.map(edge => edge.id), [match.edges]);
+  const highlighted = useMemo(() => (hasEvidence ? graph.links : match.edges).map(edge => edge.id), [graph.links, hasEvidence, match.edges]);
   const filteredLinks = useMemo(() => graph.links.filter(edge => !enabledTypes || enabledTypes.includes(edge.linkType)), [graph.links, enabledTypes]);
   const overviewLinks = useMemo(() => {
     const seen = new Set();
@@ -87,7 +122,7 @@ export default function GraphPage() {
     });
   }, [filteredLinks]);
   const displayed = useMemo(() => {
-    if (mode === 'global' || !selectedId) return { nodes: graph.nodes, links: showAllRelations ? filteredLinks : overviewLinks };
+    if (mode === 'global' || !selectedId) return { nodes: graph.nodes, links: showAllRelations || hasEvidence ? filteredLinks : overviewLinks };
     const ids = new Set([selectedId]); let frontier = new Set([selectedId]);
     for (let i = 0; i < depth; i += 1) {
       const next = new Set();
@@ -98,7 +133,7 @@ export default function GraphPage() {
       next.forEach(id => ids.add(id)); frontier = next;
     }
     return { nodes: graph.nodes.filter(node => ids.has(node.id)), links: filteredLinks.filter(edge => ids.has(edge.source) && ids.has(edge.target)) };
-  }, [mode, selectedId, depth, graph.nodes, filteredLinks, overviewLinks, showAllRelations]);
+  }, [mode, selectedId, depth, graph.nodes, filteredLinks, overviewLinks, showAllRelations, hasEvidence]);
   const selectedNode = graph.nodes.find(node => node.id === selectedId);
   const selectedEdge = graph.links.find(edge => edge.id === selectedEdgeId);
   const visibleMatches = match.edges.filter(edge => displayed.links.some(item => item.id === edge.id));
@@ -110,53 +145,69 @@ export default function GraphPage() {
 
   const showInspector = !!(questionId || selectedNode || selectedEdge);
   const related = selectedNode ? graph.links.filter(edge => edge.source === selectedNode.id || edge.target === selectedNode.id) : [];
-  const summaryFields = selectedNode ? Object.entries(selectedNode).filter(([key]) =>
+  const focusedDecision = evidence?.scope === 'decision' ? graph.nodes[0]?.decision : null;
+  const palette = evidence ? EVIDENCE_TYPE_COLORS : undefined;
+  const nodeLabel = id => evidence ? graph.nodes.find(node => node.id === id)?.label || id : id;
+  const labelForType = type => evidence ? evidenceTypeLabel(type, zh) : type;
+  const summaryFields = selectedNode ? Object.entries(evidence ? selectedNode.properties : selectedNode).filter(([key]) =>
     !['id', 'label', 'type', 'objectType', 'color', 'size', 'alert', 'dataset', 'product_name', 'ingredient_name'].includes(key)).slice(0, questionId ? 2 : 4) : [];
 
   return <div className="graph-workspace" style={{ '--graph-surface': token.colorBgContainer, '--graph-bg': token.colorBgLayout, '--graph-border': token.colorBorderSecondary, '--graph-muted': token.colorTextSecondary, '--graph-text': token.colorText, '--graph-accent': token.colorPrimary }}>
     <header className="graph-heading">
       <div><Title level={4} style={{ margin: 0 }}><ApartmentOutlined /> {zh ? '图谱探索' : 'Graph Explorer'}</Title>
         <Text type="secondary">{displayed.nodes.length} {zh ? '个对象' : 'objects'} · {mode === 'global' && displayed.links.length !== filteredLinks.length ? `${displayed.links.length} / ${filteredLinks.length}` : displayed.links.length} {zh ? '条关系' : 'relationships'}{mode === 'local' && selectedNode ? ` · ${zh ? '聚焦' : 'Focus'}: ${selectedNode.label || selectedNode.id}` : ''}</Text></div>
-      <Space>{evaluationId && <Button icon={<ArrowLeftOutlined />} onClick={() => navigate(`/verified-qa?${new URLSearchParams({run:evaluationId,case:evaluationCase||''})}`)}>{zh?'返回评测':'Back to evaluation'}</Button>}{conversationId && <Button icon={<ArrowLeftOutlined />} onClick={() => navigate(`/agent?${new URLSearchParams({ ...replayContext, conversation: conversationId, ...(turnId ? { turn: turnId } : {}) })}`)}>{zh ? '返回本轮回答' : 'Back to answer'}</Button>}<Tag>{zh ? '运行时图谱' : 'Runtime graph'}</Tag></Space>
+      <Space wrap>{evaluationId && <Button icon={<ArrowLeftOutlined />} onClick={() => navigate(`/verified-qa?${new URLSearchParams({run:evaluationId,case:evaluationCase||''})}`)}>{zh?'返回评测':'Back to evaluation'}</Button>}{conversationId && <Button icon={<ArrowLeftOutlined />} onClick={() => navigate(`/agent?${new URLSearchParams({ ...replayContext, conversation: conversationId, ...(turnId ? { turn: turnId } : {}) })}`)}>{zh ? '返回本轮回答' : 'Back to answer'}</Button>}<Tag>{evidence ? evidenceScope(evidence.scope, zh) : zh ? '运行时图谱' : 'Runtime graph'}</Tag></Space>
     </header>
     <div className="graph-toolbar">
       <Select className="graph-search" showSearch allowClear suffixIcon={<SearchOutlined />} aria-label={zh ? '查找对象' : 'Find an object'} placeholder={zh ? '搜索对象名称或 ID' : 'Search objects by name or ID'} value={selectedId || undefined}
         optionFilterProp="label" onChange={value => value ? selectNode(value, true) : (setSelectedId(null), setMode('global'))}
-        options={graph.nodes.map(node => ({ value: node.id, label: `${node.label || node.id} · ${node.id}` }))} />
+        options={graph.nodes.map(node => ({ value: node.id, label: evidence ? `${node.label} · ${labelForType(node.objectType)}` : `${node.label || node.id} · ${node.id}` }))} />
       <Space.Compact className="graph-view-switch"><Button type={mode === 'global' ? 'primary' : 'default'} onClick={() => setMode('global')}>{zh ? '全图' : 'Overview'}</Button>
         <Button type={mode === 'local' ? 'primary' : 'default'} disabled={!selectedId} onClick={() => setMode('local')}>{zh ? '聚焦分析' : 'Focus'}</Button></Space.Compact>
       {mode === 'local' && <Select aria-label={zh ? '邻域范围' : 'Neighborhood'} className="graph-depth" value={depth} onChange={setDepth} options={[{ value: 1, label: zh ? '一跳' : '1 hop' }, { value: 2, label: zh ? '两跳' : '2 hops' }]} />}
-      {mode === 'global' && overviewLinks.length < filteredLinks.length && <Button onClick={() => setShowAllRelations(!showAllRelations)}>{showAllRelations ? (zh ? '精简关系' : 'Simplify links') : (zh ? '显示全部关系' : 'Show all links')}</Button>}
+      {!evidence && mode === 'global' && overviewLinks.length < filteredLinks.length && <Button onClick={() => setShowAllRelations(!showAllRelations)}>{showAllRelations ? (zh ? '精简关系' : 'Simplify links') : (zh ? '显示全部关系' : 'Show all links')}</Button>}
       <Popover trigger="click" placement="bottomRight" title={zh ? '关系类型' : 'Relationships'} content={<Checkbox.Group value={enabledTypes || relationTypes} onChange={setEnabledTypes} className="graph-checkboxes" options={relationTypes.map(value => ({ value, label: value }))} />}>
         <Button icon={<FilterOutlined />}>{zh ? '关系筛选' : 'Relationships'}</Button>
       </Popover>
       <Button icon={<ReloadOutlined />} onClick={load}>{zh ? '刷新' : 'Refresh'}</Button>
     </div>
+    {evidence && !loading && !error && initialLabel && !initialNode && <Alert showIcon type="warning"
+      title={zh ? '当前判定证据中没有此对象。' : 'This object is absent from the current decision evidence.'} />}
     <div className="graph-legend-row"><span className="graph-legend-label">{zh ? '对象类型' : 'Object types'}</span>
-      {types.map(type => <span className="graph-legend" key={type}><i style={{ background: typeColor(type) }} />{type}</span>)}
+      {types.map(type => <span className="graph-legend" key={type}><i style={{ background: typeColor(type, palette) }} />{labelForType(type)}</span>)}
     </div>
     <div className={`graph-stage${showInspector ? ' graph-stage-with-inspector' : ''}`}>
       <section className="graph-canvas" aria-label={zh ? '图谱画布' : 'Graph canvas'}>
         {loading ? <div className="graph-centered"><Spin /></div> : error ? <div className="graph-centered"><Alert type="error" showIcon title={error} action={<Button onClick={load}>{zh ? '重试' : 'Retry'}</Button>} /></div> : !displayed.nodes.length ? <div className="graph-centered"><Empty description={zh ? '暂无图谱数据' : 'No graph data'} /></div> :
-          <SigmaGraph data={displayed} mode={mode} selectedId={selectedId} highlightedEdges={highlighted} onNodeSelect={selectNode} onEdgeSelect={selectEdge} zh={zh} />}
-        <div className="graph-canvas-caption">{mode === 'local' && selectedNode ? (zh ? '选择节点探索邻域' : 'Select a node to explore its neighborhood') : !showAllRelations && overviewLinks.length < filteredLinks.length ? (zh ? '精简概览 · 每个对象按关系类型展示一条真实关系' : 'Simplified overview · One real relationship per object and type') : (zh ? '选择对象以查看关系' : 'Select an object to inspect its relationships')}</div>
+          <SigmaGraph data={displayed} mode={mode} selectedId={selectedId} highlightedEdges={highlighted} onNodeSelect={selectNode} onEdgeSelect={selectEdge} zh={zh}
+            palette={palette} layout={evidence ? EVIDENCE_LAYOUT : undefined} labelHighlightedEdges={!evidence} />}
+        <div className="graph-canvas-caption">{mode === 'local' && selectedNode ? (zh ? '选择节点探索邻域' : 'Select a node to explore its neighborhood') : !evidence && !showAllRelations && overviewLinks.length < filteredLinks.length ? (zh ? '精简概览 · 每个对象按关系类型展示一条真实关系' : 'Simplified overview · One real relationship per object and type') : (zh ? '选择对象以查看关系' : 'Select an object to inspect its relationships')}</div>
       </section>
       {showInspector && <aside className="graph-inspector" data-testid="graph-evidence-panel">
         {selectedEdge ? <>
           <div className="graph-inspector-kicker">{zh ? '关系' : 'RELATIONSHIP'}</div>
           <Title level={5}>{selectedEdge.linkType}</Title>
-          <Text type="secondary">{selectedEdge.source} → {selectedEdge.target}</Text>
+          <Text type="secondary">{nodeLabel(selectedEdge.source)} → {nodeLabel(selectedEdge.target)}</Text>
           <Button className="graph-detail-button" onClick={() => setDrawer({ kind: 'edge', id: selectedEdge.id })}>{zh ? '查看关系详情' : 'View relationship details'}</Button>
         </> : selectedNode && <>
-          <div className="graph-inspector-kicker"><i style={{ background: typeColor(selectedNode.objectType || selectedNode.type) }} />{selectedNode.objectType || selectedNode.type}</div>
+          <div className="graph-inspector-kicker"><i style={{ background: typeColor(selectedNode.objectType || selectedNode.type, palette) }} />{labelForType(selectedNode.objectType || selectedNode.type)}</div>
           <Title level={5} className="graph-inspector-title">{selectedNode.label || selectedNode.id}</Title>
-          <Text code className="graph-node-id">{selectedNode.id}</Text>
+          <Text code className="graph-node-id">{evidence ? selectedNode.source.file : selectedNode.id}</Text>
           {summaryFields.length > 0 && <div className="graph-inspector-section"><div className="graph-section-title">{zh ? '对象属性' : 'Object details'}</div>
             {summaryFields.map(([key, value]) => <div className="graph-property" key={key}><span>{key}</span><span>{typeof value === 'object' ? JSON.stringify(value) : String(value ?? '—')}</span></div>)}
             <Button type="link" size="small" className="graph-inline-link" onClick={() => setDrawer({ kind: 'node', id: selectedNode.id })}>{zh ? '查看全部属性' : 'View all properties'}</Button>
           </div>}
           {!questionId && related.length > 0 && <div className="graph-inspector-section"><div className="graph-section-title">{zh ? '相关关系' : 'Related relationships'} <span>{related.length}</span></div>
             {related.slice(0, 8).map(edge => { const id = edge.source === selectedNode.id ? edge.target : edge.source; const node = graph.nodes.find(item => item.id === id); return <button className="graph-related" type="button" key={edge.id} onClick={() => selectNode(id)}><span>{edge.linkType}</span><strong>{node?.label || id}</strong></button>; })}
+          </div>}
+          {evidence && selectedNode.objectType === 'OrderLine' && selectedNode.decision.missing_evidence?.includes('delivery_event') &&
+            <div className="graph-inspector-section"><Alert type="warning" showIcon
+              title={zh ? '此判定没有签收记录' : 'This decision has no delivery record'} /></div>}
+          {evidence && <div className="graph-inspector-section">
+            <Space wrap>
+              <Button onClick={() => navigate(evidencePath('/objects', evidence.context, selectedNode, focusedDecision || selectedNode.decision))}>{zh ? '打开对象' : 'Open object'}</Button>
+              <Button onClick={() => navigate(evidencePath('/rule-studio', evidence.context, selectedNode, focusedDecision || selectedNode.decision))}>{zh ? '查看规则' : 'View rules'}</Button>
+            </Space>
           </div>}
         </>}
         {answerError && <Alert type="warning" showIcon title={answerError} />}
@@ -185,13 +236,13 @@ export default function GraphPage() {
       </aside>}
     </div>
     <Drawer title={drawerEvidence ? (zh ? '来源记录' : 'Source record') : drawerEdge ? (zh ? '关系详情' : 'Relationship details') : (zh ? '对象详情' : 'Object details')} open={!!drawer} onClose={() => setDrawer(null)} size={480}>
-      {drawerNode && <><Title level={4}>{drawerNode.label || drawerNode.id}</Title><Space wrap><Tag color="blue">{drawerNode.objectType || drawerNode.type}</Tag><Text code>{drawerNode.id}</Text></Space>
-        <Descriptions style={{ marginTop: 20 }} column={1} bordered size="small" items={Object.entries(drawerNode).filter(([key]) => !['id', 'label', 'type', 'objectType', 'color', 'size', 'alert'].includes(key)).map(([key, value]) => ({ key, label: key, children: typeof value === 'object' ? JSON.stringify(value) : String(value ?? '—') }))} /></>}
+      {drawerNode && <><Title level={4}>{drawerNode.label || drawerNode.id}</Title><Space wrap><Tag color="blue">{labelForType(drawerNode.objectType || drawerNode.type)}</Tag>{!evidence && <Text code>{drawerNode.id}</Text>}</Space>
+        {evidence ? <EvidenceProperties node={drawerNode} zh={zh} /> : <Descriptions style={{ marginTop: 20 }} column={1} bordered size="small" items={Object.entries(drawerNode).filter(([key]) => !['id', 'label', 'type', 'objectType', 'color', 'size', 'alert'].includes(key)).map(([key, value]) => ({ key, label: key, children: typeof value === 'object' ? JSON.stringify(value) : String(value ?? '—') }))} />}</>}
       {drawerEdge && <Descriptions column={1} bordered size="small" items={[
         { key: 'type', label: zh ? '关系' : 'Relationship', children: drawerEdge.linkType },
-        { key: 'source', label: zh ? '起点' : 'Source', children: drawerEdge.source },
-        { key: 'target', label: zh ? '终点' : 'Target', children: drawerEdge.target },
-        { key: 'id', label: 'ID', children: <Text copyable>{drawerEdge.id}</Text> },
+        { key: 'source', label: zh ? '起点' : 'Source', children: nodeLabel(drawerEdge.source) },
+        { key: 'target', label: zh ? '终点' : 'Target', children: nodeLabel(drawerEdge.target) },
+        ...(!evidence ? [{ key: 'id', label: 'ID', children: <Text copyable>{drawerEdge.id}</Text> }] : []),
       ]} />}
       {drawerEvidence && <Descriptions column={1} bordered size="small" items={[
         { key: 'path', label: zh ? '来源文件' : 'Source file', children: drawerEvidence.source_path },
@@ -200,7 +251,7 @@ export default function GraphPage() {
         { key: 'field', label: zh ? '字段' : 'Field', children: drawerEvidence.field },
         { key: 'value', label: zh ? '原始值' : 'Source value', children: String(drawerEvidence.value ?? '—') },
       ]} />}
-      {selectedEdge && drawerEdge && <Text type="secondary" style={{ display: 'block', marginTop: 16 }}>{zh ? '此 ID 用于图谱展示；同类型平行关系发生变化时可能重新生成。' : 'This is a display ID; it can change when parallel relationships of the same type change.'}</Text>}
+      {!evidence && selectedEdge && drawerEdge && <Text type="secondary" style={{ display: 'block', marginTop: 16 }}>{zh ? '此 ID 用于图谱展示；同类型平行关系发生变化时可能重新生成。' : 'This is a display ID; it can change when parallel relationships of the same type change.'}</Text>}
     </Drawer>
   </div>;
 }

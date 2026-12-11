@@ -37,7 +37,10 @@ import {
   InfoCircleOutlined,
 } from '@ant-design/icons';
 import { useTranslation } from 'react-i18next';
+import { useSearchParams } from 'react-router-dom';
 import { api } from '../providers/dataProvider';
+import { readWorkspaceContext, RETAIL_ONTOLOGY } from '../providers/workspaceContext';
+import { RetailRulesWorkspace } from './retailWorkspaceCatalog';
 
 const { Title, Text, Paragraph } = Typography;
 
@@ -64,6 +67,14 @@ const STATUS_ICONS = {
 };
 
 export default function RuleStudioPage() {
+  const [params] = useSearchParams();
+  const context = readWorkspaceContext(params);
+  return context.ontology === RETAIL_ONTOLOGY
+    ? <RetailRulesWorkspace context={context} />
+    : <ReferenceRuleStudioPage />;
+}
+
+function ReferenceRuleStudioPage() {
   const { t } = useTranslation();
   const { token } = theme.useToken();
   const [rules, setRules] = useState([]);

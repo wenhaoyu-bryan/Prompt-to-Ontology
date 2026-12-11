@@ -14,7 +14,7 @@ const COLORS = {
   RiskRule: '#cb617e', Species: '#3a9fc3', LifeStage: '#bc9853',
 };
 
-export function typeColor(type) { return COLORS[type] || '#8492a8'; }
+export function typeColor(type, palette) { return palette?.[type] || COLORS[type] || '#8492a8'; }
 
 function isDarkColor(color) {
   const hex = color?.replace('#', '');
@@ -23,7 +23,7 @@ function isDarkColor(color) {
 }
 
 /** Render only actual runtime nodes and edges; the parent owns filters and selection. */
-export default function SigmaGraph({ data, mode, selectedId, highlightedEdges, onNodeSelect, onEdgeSelect, zh }) {
+export default function SigmaGraph({ data, mode, selectedId, highlightedEdges, onNodeSelect, onEdgeSelect, zh, palette, layout, labelHighlightedEdges = true }) {
   const hostRef = useRef(null);
   const sigmaRef = useRef(null);
   const selectedRef = useRef(selectedId);
@@ -39,18 +39,25 @@ export default function SigmaGraph({ data, mode, selectedId, highlightedEdges, o
     if (!host || !data.nodes.length) return undefined;
     const graph = new Graph({ type: 'directed', multi: true, allowSelfLoops: true });
     const sorted = [...data.nodes].sort((a, b) => String(a.id).localeCompare(String(b.id)));
-    const columns = [[], [], [], [], []];
+    const customTypes = palette && Object.keys(palette);
+    const columns = Array.from({ length: customTypes ? customTypes.length + 1 : 5 }, () => []);
     sorted.forEach(node => {
       const type = node.objectType || node.type;
-      const column = ['Brand', 'Species', 'LifeStage'].includes(type) ? 0 : type === 'PetFoodProduct' ? 1 : type === 'Ingredient' ? 2 : type === 'RiskRule' ? 3 : 4;
+      const customColumn = customTypes?.indexOf(type);
+      const column = customTypes
+        ? (customColumn >= 0 ? customColumn : customTypes.length)
+        : ['Brand', 'Species', 'LifeStage'].includes(type) ? 0 : type === 'PetFoodProduct' ? 1 : type === 'Ingredient' ? 2 : type === 'RiskRule' ? 3 : 4;
       columns[column].push(node);
     });
     const populated = columns.filter(column => column.length);
     const positions = new Map();
-    populated.forEach((column, columnIndex) => column.forEach((node, index) => positions.set(node.id, {
-      x: (columnIndex - (populated.length - 1) / 2) * 1.7,
-      y: ((column.length - 1) / 2 - index) * 0.18,
-    })));
+    populated.forEach((column, columnIndex) => column.forEach((node, index) => {
+      const anchor = layout?.[node.objectType || node.type];
+      positions.set(node.id, {
+        x: anchor?.x ?? (columnIndex - (populated.length - 1) / 2) * 1.7,
+        y: (anchor?.y ?? 0) + ((column.length - 1) / 2 - index) * (anchor?.spacing ?? 0.18),
+      });
+    }));
     sorted.forEach((node, index) => {
       const angle = 2 * Math.PI * index / sorted.length;
       const type = node.objectType || node.type;
@@ -58,7 +65,7 @@ export default function SigmaGraph({ data, mode, selectedId, highlightedEdges, o
       graph.addNode(String(node.id), {
         x: position.x, y: position.y,
         label: String(node.label || node.id), size: type === 'PetFoodProduct' ? 8 : 6,
-        color: typeColor(type), borderColor: dark ? '#152536' : '#e5edf5', type: 'border', typeName: type,
+        color: typeColor(type, palette), borderColor: dark ? '#152536' : '#e5edf5', type: 'border', typeName: type,
       });
     });
     const pairs = new Map();
@@ -117,7 +124,7 @@ export default function SigmaGraph({ data, mode, selectedId, highlightedEdges, o
       setError(true);
     }
     return () => { renderer?.kill(); sigmaRef.current = null; };
-  }, [data, mode, token.colorText, dark]);
+  }, [data, mode, token.colorText, dark, palette, layout]);
 
   useEffect(() => {
     const renderer = sigmaRef.current;
@@ -139,11 +146,11 @@ export default function SigmaGraph({ data, mode, selectedId, highlightedEdges, o
     renderer.setSetting('edgeReducer', (edge, attrs) => ({ ...attrs,
       color: emphasis.has(edge) ? (dark ? '#89dce7' : '#247a9e') : attrs.color,
       size: emphasis.has(edge) ? 2 : attrs.size,
-      label: emphasis.has(edge) ? attrs.label : '',
-      forceLabel: emphasis.has(edge), zIndex: emphasis.has(edge) ? 1 : 0,
+      label: labelHighlightedEdges && emphasis.has(edge) ? attrs.label : '',
+      forceLabel: labelHighlightedEdges && emphasis.has(edge), zIndex: emphasis.has(edge) ? 1 : 0,
     }));
     renderer.refresh();
-  }, [data, selectedId, highlightedEdges, dark]);
+  }, [data, selectedId, highlightedEdges, dark, labelHighlightedEdges]);
 
   return <div style={{ position: 'relative', height: '100%', minHeight: 430 }}>
     <div ref={hostRef} data-testid="sigma-graph" aria-label={zh ? '实例关系图' : 'Instance relationship graph'} style={{ position: 'absolute', inset: 0 }} />

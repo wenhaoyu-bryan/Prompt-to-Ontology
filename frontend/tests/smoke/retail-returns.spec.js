@@ -5,9 +5,7 @@ test("the default demo compares imported orders and opens decision evidence", as
   await page.getByRole("button", { name: "Sign In", exact: true }).click();
   await expect(page).toHaveURL(/\/returns$/);
   await expect(page.getByRole("menuitem", { name: /pet food/i })).toHaveCount(0);
-  await page.getByRole("menuitem", { name: /Resources/ }).click();
   await expect(page.getByRole("menuitem", { name: /Ontology workspace/ })).toBeVisible();
-  await page.getByRole("menuitem", { name: /Resources/ }).click();
 
   const cases = [
     { order: "ORD-A", outcome: "Eligible", policy: "RET-01", event: "EV-A-DEL", deadline: "2026-12-16T12:00:00Z" },
@@ -132,4 +130,37 @@ test("a draft window changes LINE-B in the acceptance preview without changing i
   await expect(drawer.getByText("EV-B-DEL", { exact: true })).toBeVisible();
   expect((await (await request.get("/api/retail-returns/eligibility", { params: lookup })).json()).snapshot_id)
     .toBe(original.snapshot_id);
+});
+
+
+test("returns evidence opens the same decision in the ontology workspace", async ({ page }) => {
+  const legacyCalls = [];
+  page.on("request", (request) => {
+    const pathname = new URL(request.url()).pathname;
+    if (["/api/graph", "/api/rule-studio/rules", "/api/ontology/pet_food/schema"].includes(pathname)) {
+      legacyCalls.push(pathname);
+    }
+  });
+
+  await page.goto("/login");
+  await page.getByRole("button", { name: "Sign In", exact: true }).click();
+  await page.getByRole("button", { name: "View decision evidence for ORD-B" }).click();
+
+  const drawer = page.getByRole("dialog");
+  const evidenceUrl = new URL(await drawer.getByRole("link", { name: "Open this decision" }).getAttribute("href"), page.url());
+  await drawer.getByRole("link", { name: "View in graph" }).click();
+  await expect(page).toHaveURL(/\/graph\?/);
+
+  const graphUrl = new URL(page.url());
+  expect(graphUrl.searchParams.get("ontology")).toBe("retail-returns");
+  for (const field of ["order_line_id", "requested_at", "snapshot_id", "evaluation_version"]) {
+    expect(graphUrl.searchParams.get(field)).toBe(evidenceUrl.searchParams.get(field));
+  }
+  await expect(page.getByTestId("sigma-graph")).toBeVisible();
+
+  await page.getByRole("menuitem", { name: /Rules and validation|Rules & validation/ }).click();
+  await expect(page).toHaveURL(/\/rule-studio\?/);
+  await expect(page.getByRole("row", { name: /LINE-B.*RET-02.*Expired/ })).toBeVisible();
+  expect(new URL(page.url()).searchParams.get("snapshot_id")).toBe(evidenceUrl.searchParams.get("snapshot_id"));
+  expect(legacyCalls).toEqual([]);
 });
