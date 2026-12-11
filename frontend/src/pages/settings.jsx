@@ -1,12 +1,11 @@
 import { useState, useEffect, useCallback } from 'react';
-import { Card, Row, Col, Typography, Space, Radio, Divider, Tag, Descriptions, List, Button, Modal, message, Statistic, Spin, theme } from 'antd';
+import { Card, Row, Col, Typography, Space, Radio, Divider, Tag, Descriptions, Button, Modal, message } from 'antd';
 import {
   BulbOutlined,
   GlobalOutlined,
   BgColorsOutlined,
   InfoCircleOutlined,
   SafetyOutlined,
-  KeyOutlined,
   ApiOutlined,
   DeleteOutlined,
   ExclamationCircleOutlined,
@@ -37,16 +36,21 @@ const API_BASE = import.meta.env.VITE_API_BASE_URL || '/api';
 
 export default function SettingsPage() {
   const { t, i18n } = useTranslation();
-  const { token } = theme.useToken();
   const { mode, setMode, color, setColor } = useThemeContext();
   const [demoState, setDemoState] = useState(null);
+  const [demoStateStatus, setDemoStateStatus] = useState("loading");
   const [demoLoading, setDemoLoading] = useState(false);
 
   const loadDemoState = useCallback(async () => {
+    setDemoStateStatus("loading");
     try {
       const { data } = await api.get('/demo/state');
       setDemoState(data);
-    } catch (err) { console.warn('[Settings] failed to load demo state', err); }
+      setDemoStateStatus("ready");
+    } catch {
+      setDemoState(null);
+      setDemoStateStatus("unavailable");
+    }
   }, []);
 
   useEffect(() => { loadDemoState(); }, [loadDemoState]);
@@ -172,35 +176,21 @@ export default function SettingsPage() {
           <Descriptions.Item label={t('settings.apiBaseUrl')}>
             <Text code>{API_BASE}</Text>
           </Descriptions.Item>
-          <Descriptions.Item label={t('settings.proxyTarget')}>
-            <Text code>http://localhost:8765</Text>
-          </Descriptions.Item>
-          <Descriptions.Item label={t('settings.status')}>
-            <Tag color="green">{t('settings.connected')}</Tag>
-          </Descriptions.Item>
         </Descriptions>
       </Card>
 
       {/* Auth info */}
-      <Card title={<><SafetyOutlined /> {t('settings.authPermissions')}</>}>
+      <Card title={<><SafetyOutlined /> {t('settings.signIn')}</>}>
         <Descriptions column={1} size="small">
           <Descriptions.Item label={t('settings.authProvider')}>{t('settings.mockAuth')}</Descriptions.Item>
-          <Descriptions.Item label={t('settings.currentRole')}>admin</Descriptions.Item>
-          <Descriptions.Item label={t('settings.permissions')}>{t('settings.fullAccess')}</Descriptions.Item>
         </Descriptions>
-        <Divider />
-        <Text type="secondary" style={{ fontSize: 12 }}>
-          {t('settings.rolesHint')}
-        </Text>
       </Card>
 
       {/* About */}
       <Card title={<><InfoCircleOutlined /> {t('settings.about')}</>}>
         <Descriptions column={1} size="small">
           <Descriptions.Item label={t('settings.productLabel')}>Prompt-to-Ontology</Descriptions.Item>
-          <Descriptions.Item label={t('settings.demoLabel')}>{t('app.demo')}</Descriptions.Item>
           <Descriptions.Item label={t('settings.version')}>{frontendPackage.version}</Descriptions.Item>
-          <Descriptions.Item label={t('settings.stack')}>React + Refine + Ant Design + FastAPI + Neo4j</Descriptions.Item>
           <Descriptions.Item label={t('settings.repository')}>
             <Link href="https://github.com/wenhaoyu-bryan/Prompt-to-Ontology" target="_blank">
               GitHub
@@ -252,7 +242,7 @@ export default function SettingsPage() {
             </Row>
           </Space>
         ) : (
-          <Text type="secondary">{t('common.loading')}</Text>
+          <Text type="secondary">{t(demoStateStatus === 'loading' ? 'common.loading' : 'settings.demoUnavailable')}</Text>
         )}
       </Card>
 

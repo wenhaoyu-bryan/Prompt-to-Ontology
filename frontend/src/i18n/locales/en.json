@@ -5,6 +5,8 @@
     "demoTag": "Pet Food Ontology Demo"
   },
   "nav": {
+    "agentModels": "Agents & models",
+    "groupPlatform": "Platform",
     "groupDemo": "Demo",
     "retailReturns": "Retail returns",
     "workspace": "Workspace",
@@ -17,7 +19,7 @@
     "verifiedQA": "Evaluation & feedback",
     "review": "Review Queue",
     "pipeline": "Data Pipeline",
-    "settings": "Settings",
+    "settings": "System settings",
     "groupHome": "Home",
     "groupBuild": "Build Ontology",
     "groupExplore": "Explore Ontology",
@@ -338,8 +340,9 @@
     "runId": "Run ID"
   },
   "settings": {
-    "title": "Settings",
-    "subtitle": "Configure theme, language, API, LLM settings, and demo environment",
+    "demoUnavailable": "Demo status unavailable.",
+    "title": "System Settings",
+    "subtitle": "Manage appearance, language, API information, and the local demo.",
     "theme": "Theme",
     "language": "Language",
     "lightMode": "Light",
@@ -357,6 +360,7 @@
     "colorPurple": "Purple",
     "colorOrange": "Orange",
     "authPermissions": "Auth & Permissions",
+    "signIn": "Sign-in",
     "authProvider": "Auth Provider",
     "mockAuth": "Mock (demo/demo)",
     "currentRole": "Current Role",

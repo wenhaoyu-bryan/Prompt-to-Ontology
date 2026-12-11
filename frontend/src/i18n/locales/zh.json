@@ -5,6 +5,8 @@
     "demoTag": "宠物食品本体演示"
   },
   "nav": {
+    "agentModels": "Agent 与模型",
+    "groupPlatform": "平台",
     "groupDemo": "演示",
     "retailReturns": "电商退货",
     "workspace": "工作区",
@@ -17,7 +19,7 @@
     "verifiedQA": "评测与反馈",
     "review": "审核队列",
     "pipeline": "数据管道",
-    "settings": "设置",
+    "settings": "系统设置",
     "groupHome": "首页",
     "groupBuild": "构建本体",
     "groupExplore": "探索本体",
@@ -338,8 +340,9 @@
     "runId": "运行 ID"
   },
   "settings": {
-    "title": "设置",
-    "subtitle": "配置主题、语言、API、LLM 和演示环境",
+    "demoUnavailable": "无法加载演示状态。",
+    "title": "系统设置",
+    "subtitle": "管理主题、语言、API 信息和本地演示。",
     "theme": "主题",
     "language": "语言",
     "lightMode": "浅色",
@@ -357,6 +360,7 @@
     "colorPurple": "紫色",
     "colorOrange": "橙色",
     "authPermissions": "认证与权限",
+    "signIn": "登录",
     "authProvider": "认证方式",
     "mockAuth": "模拟认证 (demo/demo)",
     "currentRole": "当前角色",

@@ -35,9 +35,7 @@ import {
   RocketOutlined,
   FileSearchOutlined,
   FolderOpenOutlined,
-  FolderOutlined,
   MenuOutlined,
-  ControlOutlined,
 } from "@ant-design/icons";
 import { useNavigate, useLocation, Outlet } from "react-router-dom";
 import { useTranslation } from "react-i18next";
@@ -59,7 +57,6 @@ const TOOL_ROUTES = [
   "/graph-governance",
   "/agent-traces",
 ];
-const RESOURCE_ROUTES = ["/models", "/demo-center", "/settings"];
 const WORKSPACE_ROUTES = [
   "/schema",
   "/workspace/sources",
@@ -72,7 +69,6 @@ const REFERENCE_ONTOLOGY = "pet-food";
 function defaultOpenKeys(route) {
   const keys = [];
   if (TOOL_ROUTES.includes(route)) keys.push("tools");
-  if (RESOURCE_ROUTES.includes(route)) keys.push("resources");
   return keys;
 }
 
@@ -185,30 +181,16 @@ export default function AppLayout() {
       label: sidebarCollapsed ? null : t("nav.groupDemo"),
       children: [
         { key: "/returns", icon: <SwapOutlined />, label: t("nav.retailReturns") },
+        { key: "/demo-center", icon: <RocketOutlined />, label: t("nav.demoCenter") },
       ],
     },
     {
-      key: "resources",
-      icon: <FolderOutlined />,
-      label: i18n.language.startsWith("zh") ? "资源" : "Resources",
+      key: "group-platform",
+      type: "group",
+      label: sidebarCollapsed ? null : t("nav.groupPlatform"),
       children: [
-        {
-          key: "/models",
-          icon: <ControlOutlined />,
-          label: i18n.language.startsWith("zh")
-            ? "模型配置"
-            : "Model configuration",
-        },
-        {
-          key: "/demo-center",
-          icon: <RocketOutlined />,
-          label: t("nav.demoCenter"),
-        },
-        {
-          key: "/settings",
-          icon: <SettingOutlined />,
-          label: t("nav.settings"),
-        },
+        { key: "/models", icon: <RobotOutlined />, label: t("nav.agentModels") },
+        { key: "/settings", icon: <SettingOutlined />, label: t("nav.settings") },
       ],
     },
   ];
