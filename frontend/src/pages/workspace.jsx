@@ -1,9 +1,9 @@
 import { Alert, Button, Empty, Space, Spin, Table, Tag, Typography } from "antd";
-import { ApartmentOutlined, ArrowRightOutlined, DatabaseOutlined, RocketOutlined } from "@ant-design/icons";
+import { ApartmentOutlined, ArrowLeftOutlined, ArrowRightOutlined, DatabaseOutlined, RocketOutlined } from "@ant-design/icons";
 import { useTranslation } from "react-i18next";
-import { Link, useSearchParams } from "react-router-dom";
+import { Link, useLocation, useSearchParams } from "react-router-dom";
 import {
-  readWorkspaceContext, RETAIL_ONTOLOGY, useRetailWorkspace, workspacePath,
+  readWorkspaceContext, RETAIL_ONTOLOGY, useRetailWorkspace, workspacePath, workspaceReturnLocation,
 } from "../providers/workspaceContext";
 
 const { Text, Title } = Typography;
@@ -11,6 +11,7 @@ const { Text, Title } = Typography;
 export default function WorkspaceHome() {
   const { i18n } = useTranslation();
   const zh = i18n.language.startsWith("zh");
+  const returnLocation = workspaceReturnLocation(useLocation());
   const items = [
     {
       key: "returns", name: zh ? "退货政策" : "Return policies",
@@ -32,6 +33,9 @@ export default function WorkspaceHome() {
           <Title level={1}>{zh ? "本体工作区" : "Ontology workspace"}</Title>
           <Text type="secondary">{zh ? "选择一个本体，查看定义、实例和规则依据。" : "Open an ontology to inspect its definitions, instances, and rule evidence."}</Text>
         </div>
+        {returnLocation && <Link to={returnLocation}>
+          <Space size={6}><ArrowLeftOutlined aria-hidden="true" />{zh ? "返回上次工作页" : "Return to previous view"}</Space>
+        </Link>}
       </div>
       <section className="page-section" aria-labelledby="workspace-samples">
         <Title level={4} id="workspace-samples">{zh ? "可探索的样例" : "Reference ontologies"}</Title>

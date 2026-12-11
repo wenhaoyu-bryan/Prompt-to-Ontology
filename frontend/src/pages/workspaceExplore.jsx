@@ -45,7 +45,7 @@ export function projectEvidence(cases, zh) {
     const addLink = (relation, source, target) => {
       if (!source || !target) return;
       const id = JSON.stringify([relation, source, target]);
-      links.set(id, { id, source, target, linkType: relationLabels[relation][zh ? 0 : 1] });
+      links.set(id, { id, source, target, relation, linkType: relationLabels[relation][zh ? 0 : 1] });
     };
 
     const order = addNode('Order', decision.evidence.order, {

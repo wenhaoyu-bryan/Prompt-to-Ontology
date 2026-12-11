@@ -42,6 +42,7 @@ import {
   readWorkspaceContext,
   RETAIL_ONTOLOGY,
   workspacePath,
+  workspaceReturnLocation,
 } from "../../providers/workspaceContext";
 import AppLogo from "../common/AppLogo";
 import SettingsPage from "../../pages/settings";
@@ -79,23 +80,29 @@ export default function AppLayout() {
   const mobileMenuTrigger = useRef(null);
   const navigate = useNavigate();
   const location = useLocation();
-  const currentKey = location.pathname.replace(/\/+$/, "") || "/returns";
+  const currentKey = location.pathname.replace(/\/+$/, "") || "/workspace";
   const isReturns = currentKey === "/returns";
   const isWorkspaceHome = currentKey === "/workspace";
   const isWorkspacePage = WORKSPACE_ROUTES.includes(currentKey) || currentKey === "/pipeline";
-  const search = new URLSearchParams(location.search);
-  const context = readWorkspaceContext(search);
-  const isRetail = context.ontology === RETAIL_ONTOLOGY;
-  const unknownOntology = context.ontology !== null && !isRetail && context.ontology !== REFERENCE_ONTOLOGY;
+  const currentSearch = new URLSearchParams(location.search);
+  const currentContext = readWorkspaceContext(currentSearch);
+  const returnLocation = workspaceReturnLocation(location);
+  const navSearch = returnLocation ? new URLSearchParams(returnLocation.search) : currentSearch;
+  const navContext = readWorkspaceContext(navSearch);
+  const isRetail = navContext.ontology === RETAIL_ONTOLOGY || returnLocation?.pathname === "/returns";
+  const unknownOntology = currentContext.ontology !== null &&
+    currentContext.ontology !== RETAIL_ONTOLOGY && currentContext.ontology !== REFERENCE_ONTOLOGY;
   const hasDecisionScope = [
-    context.snapshot_id,
-    context.evaluation_version,
-    context.order_line_id,
-    context.requested_at,
+    currentContext.snapshot_id,
+    currentContext.evaluation_version,
+    currentContext.order_line_id,
+    currentContext.requested_at,
   ].some((value) => value !== null);
-  const unsupportedScope = (isRetail && !WORKSPACE_ROUTES.includes(currentKey) && !isReturns) ||
-    (isWorkspacePage && !isRetail && hasDecisionScope);
-  const [openKeys, setOpenKeys] = useState(() => defaultOpenKeys(currentKey));
+  const unsupportedScope =
+    (currentContext.ontology === RETAIL_ONTOLOGY && !WORKSPACE_ROUTES.includes(currentKey) && !isReturns) ||
+    (isWorkspacePage && currentContext.ontology !== RETAIL_ONTOLOGY && hasDecisionScope);
+  const navPage = returnLocation?.pathname || currentKey;
+  const [openKeys, setOpenKeys] = useState(() => defaultOpenKeys(navPage));
   const { t, i18n } = useTranslation();
   const zh = i18n.language.startsWith("zh");
   const { mode, setMode } = useThemeContext();
@@ -112,8 +119,11 @@ export default function AppLayout() {
   // Expose the destination's section on navigation, including direct links.
   useEffect(() => {
     setDrawerOpen(false);
-    setOpenKeys(defaultOpenKeys(currentKey));
-  }, [currentKey, context.ontology]);
+  }, [currentKey, currentContext.ontology]);
+
+  useEffect(() => {
+    setOpenKeys(defaultOpenKeys(navPage));
+  }, [navPage, navContext.ontology]);
 
   const ontologyLabel = isRetail
     ? (zh ? "退货政策" : "Return policies")
@@ -121,13 +131,13 @@ export default function AppLayout() {
       ? (zh ? "未知本体" : "Unknown ontology")
       : (zh ? "Pet Food 参考本体" : "Pet Food reference");
   const ontologyOptions = {
-    selectedKeys: unknownOntology ? [] : [context.ontology ?? REFERENCE_ONTOLOGY],
+    selectedKeys: unknownOntology ? [] : [currentContext.ontology ?? REFERENCE_ONTOLOGY],
     items: [
       { key: RETAIL_ONTOLOGY, label: zh ? "退货政策" : "Return policies" },
       { key: REFERENCE_ONTOLOGY, label: zh ? "Pet Food 参考本体" : "Pet Food reference" },
     ],
     onClick: ({ key }) => {
-      if (key === (context.ontology ?? REFERENCE_ONTOLOGY) && !unsupportedScope) return;
+      if (key === (currentContext.ontology ?? REFERENCE_ONTOLOGY) && !unsupportedScope) return;
       const isSources = currentKey === "/workspace/sources" || currentKey === "/pipeline";
       const path = isSources
         ? key === REFERENCE_ONTOLOGY ? "/pipeline" : "/workspace/sources"
@@ -145,10 +155,20 @@ export default function AppLayout() {
       return;
     }
     if (key === currentKey) return;
-    const selection = { node: search.get("node"), node_type: search.get("node_type") };
-    navigate((WORKSPACE_ROUTES.includes(key) || key === "/pipeline") && (isRetail || unknownOntology || hasDecisionScope)
-      ? workspacePath(key, context, selection)
-      : key);
+    if (key === "/workspace" || key === "/models") {
+      navigate(key, { state: { workspaceReturn: returnLocation } });
+      return;
+    }
+    if (WORKSPACE_ROUTES.includes(key) || key === "/pipeline") {
+      const selection = { node: navSearch.get("node"), node_type: navSearch.get("node_type") };
+      navigate(workspacePath(
+        key,
+        isRetail ? { ...navContext, ontology: RETAIL_ONTOLOGY } : navContext,
+        selection,
+      ));
+      return;
+    }
+    navigate(key);
   }
 
   const workspaceItems = [
@@ -176,16 +196,15 @@ export default function AppLayout() {
       icon: <FolderOpenOutlined />,
       label: t("nav.ontologyWorkspace"),
     },
-    ...(!isReturns && !isWorkspaceHome ? [
-      { key: "workspace-divider", type: "divider" },
-      ...workspaceItems,
-    ] : []),
-    ...(!isRetail && !isReturns && !isWorkspaceHome ? [{
+    { key: "workspace-divider", type: "divider" },
+    ...workspaceItems,
+    {
       key: "tools",
       icon: <SafetyOutlined />,
       label: zh ? "治理与调试" : "Governance & tools",
-      children: toolItems,
-    }] : []),
+      disabled: isRetail,
+      children: isRetail ? undefined : toolItems,
+    },
     {
       key: "group-platform",
       type: "group",
@@ -430,8 +449,8 @@ export default function AppLayout() {
                 </>
               ) : null}
               <strong>{currentLabel}</strong>
-              {isRetail && isWorkspacePage && !isMobile && context.snapshot_id && (
-                <span title={context.snapshot_id} style={{ whiteSpace: "nowrap" }}>{zh ? "快照链接" : "Snapshot link"}</span>
+              {isRetail && isWorkspacePage && !isMobile && currentContext.snapshot_id && (
+                <span title={currentContext.snapshot_id} style={{ whiteSpace: "nowrap" }}>{zh ? "快照链接" : "Snapshot link"}</span>
               )}
             </span>
           </Space>

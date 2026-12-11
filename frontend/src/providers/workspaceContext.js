@@ -3,6 +3,17 @@ import { api } from "./dataProvider";
 
 export const RETAIL_ONTOLOGY = "retail-returns";
 const DATA_FIELDS = ["snapshot_id", "evaluation_version", "order_line_id", "requested_at"];
+const WORK_PAGES = new Set([
+  "/schema", "/workspace/sources", "/pipeline", "/objects", "/graph", "/rule-studio",
+  "/dashboard", "/agent", "/verified-qa", "/review", "/graph-governance", "/agent-traces", "/returns",
+]);
+
+export function workspaceReturnLocation(location) {
+  const previous = WORK_PAGES.has(location.pathname) ? location : location.state?.workspaceReturn;
+  if (!WORK_PAGES.has(previous?.pathname)) return null;
+  return { pathname: previous.pathname, search: previous.search || "" };
+}
+
 
 export function readWorkspaceContext(params) {
   return {

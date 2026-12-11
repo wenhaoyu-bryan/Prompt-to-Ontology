@@ -17,6 +17,10 @@ const EVIDENCE_LAYOUT = {
   PolicyVersion: { x: 0, y: -0.85, spacing: 0.68 },
 };
 
+function relationshipKey(edge) {
+  return edge.relation ?? edge.linkType;
+}
+
 function edgeMatches(step, edge) {
   return step.kind === 'instance_relation' && edge.source === step.source_id &&
     edge.target === step.target_id && edge.linkType === step.relation;
@@ -104,7 +108,14 @@ function GraphView({ evidence = null }) {
     }
   }, [answer, graph.nodes, hasEvidence, initialNode]);
 
-  const relationTypes = useMemo(() => [...new Set(graph.links.map(edge => edge.linkType).filter(Boolean))].sort(), [graph.links]);
+  const relationOptions = useMemo(() => {
+    const labels = new Map();
+    for (const edge of graph.links) {
+      if (edge.linkType) labels.set(relationshipKey(edge), edge.linkType);
+    }
+    return [...labels].map(([value, label]) => ({ value, label }))
+      .sort((first, second) => first.label.localeCompare(second.label));
+  }, [graph.links]);
   const types = useMemo(() => [...new Set(graph.nodes.map(node => node.objectType || node.type).filter(Boolean))].sort(), [graph.nodes]);
   const match = useMemo(() => {
     const steps = (answer?.path || runtimePath).filter(step => step.kind === 'instance_relation');
@@ -112,7 +123,7 @@ function GraphView({ evidence = null }) {
     return { steps, edges, missing: steps.filter(step => !graph.links.some(edge => edgeMatches(step, edge))) };
   }, [answer, runtimePath, graph.links]);
   const highlighted = useMemo(() => (hasEvidence ? graph.links : match.edges).map(edge => edge.id), [graph.links, hasEvidence, match.edges]);
-  const filteredLinks = useMemo(() => graph.links.filter(edge => !enabledTypes || enabledTypes.includes(edge.linkType)), [graph.links, enabledTypes]);
+  const filteredLinks = useMemo(() => graph.links.filter(edge => !enabledTypes || enabledTypes.includes(relationshipKey(edge))), [graph.links, enabledTypes]);
   const overviewLinks = useMemo(() => {
     const seen = new Set();
     return [...filteredLinks].sort((a, b) => `${a.source}:${a.linkType}:${a.target}:${a.id}`.localeCompare(`${b.source}:${b.linkType}:${b.target}:${b.id}`)).filter(edge => {
@@ -166,7 +177,7 @@ function GraphView({ evidence = null }) {
         <Button type={mode === 'local' ? 'primary' : 'default'} disabled={!selectedId} onClick={() => setMode('local')}>{zh ? '聚焦分析' : 'Focus'}</Button></Space.Compact>
       {mode === 'local' && <Select aria-label={zh ? '邻域范围' : 'Neighborhood'} className="graph-depth" value={depth} onChange={setDepth} options={[{ value: 1, label: zh ? '一跳' : '1 hop' }, { value: 2, label: zh ? '两跳' : '2 hops' }]} />}
       {!evidence && mode === 'global' && overviewLinks.length < filteredLinks.length && <Button onClick={() => setShowAllRelations(!showAllRelations)}>{showAllRelations ? (zh ? '精简关系' : 'Simplify links') : (zh ? '显示全部关系' : 'Show all links')}</Button>}
-      <Popover trigger="click" placement="bottomRight" title={zh ? '关系类型' : 'Relationships'} content={<Checkbox.Group value={enabledTypes || relationTypes} onChange={setEnabledTypes} className="graph-checkboxes" options={relationTypes.map(value => ({ value, label: value }))} />}>
+      <Popover trigger="click" placement="bottomRight" title={zh ? '关系类型' : 'Relationships'} content={<Checkbox.Group value={enabledTypes ?? relationOptions.map(({ value }) => value)} onChange={setEnabledTypes} className="graph-checkboxes" options={relationOptions} />}>
         <Button icon={<FilterOutlined />}>{zh ? '关系筛选' : 'Relationships'}</Button>
       </Popover>
       <Button icon={<ReloadOutlined />} onClick={load}>{zh ? '刷新' : 'Refresh'}</Button>

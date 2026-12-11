@@ -199,3 +199,58 @@ test("system settings keeps the current decision and draft state in place", asyn
   await expect(page.getByText("Demo User", { exact: true })).toBeVisible();
   await expect(page.getByRole("menuitem", { name: /Sign Out|Logout/i })).toBeVisible();
 });
+
+test("returns graph keeps relationship filters when the language changes", async ({ page }) => {
+  await page.goto("/login");
+  await page.getByRole("button", { name: "Sign In", exact: true }).click();
+  await page.getByRole("link", { name: "Return policies", exact: true }).click();
+  await page.getByRole("menuitem", { name: /Graph Explorer/ }).click();
+  await expect(page.getByTestId("sigma-graph")).toBeVisible();
+
+  await page.getByRole("button", { name: "Relationships" }).click();
+  await page.getByRole("checkbox", { name: "Delivery event" }).uncheck();
+  await expect(page.locator(".graph-heading")).toContainText("4 relationships");
+  await page.getByRole("menuitem", { name: /System settings/i }).click();
+  const settings = page.getByRole("dialog", { name: "System Settings" });
+  await settings.getByText("Chinese", { exact: true }).click();
+  await page.keyboard.press("Escape");
+  await expect(settings).toBeHidden();
+
+  await expect(page.locator(".graph-heading")).toContainText("4 条关系");
+  await page.getByRole("button", { name: "关系筛选" }).click();
+  await expect(page.getByRole("checkbox", { name: "签收事件" })).not.toBeChecked();
+  await expect(page.getByRole("checkbox", { name: "包含明细" })).toBeChecked();
+});
+
+test("the ontology list keeps the same navigation and can reopen the pinned work page", async ({ page, request }) => {
+  const lookup = await request.get("/api/retail-returns/eligibility", {
+    params: { order_line_id: "LINE-B", requested_at: "2026-12-06T12:00:00Z" },
+  });
+  await expect(lookup).toBeOK();
+  const decision = await lookup.json();
+  const workUrl = new URL(decision.web_path, "http://localhost");
+  workUrl.pathname = "/graph";
+  workUrl.searchParams.set("ontology", "retail-returns");
+  workUrl.searchParams.set("node", "LINE-B");
+
+  await page.goto(workUrl.pathname + workUrl.search);
+  await page.getByRole("button", { name: "Sign In", exact: true }).click();
+  await expect(page.getByTestId("sigma-graph")).toBeVisible();
+
+  const workNav = page.locator(".app-sider .sidebar-menu");
+  const visibleItems = () => workNav.getByRole("menuitem").allTextContents();
+  const before = await visibleItems();
+
+  await workNav.getByRole("menuitem", { name: /Ontology workspace/ }).click();
+  await expect(page).toHaveURL(/\/workspace$/);
+  await expect.poll(visibleItems).toEqual(before);
+  await page.reload();
+  await expect.poll(visibleItems).toEqual(before);
+
+  await page.getByRole("link", { name: "Return to previous view" }).click();
+  const back = new URL(page.url());
+  expect(back.pathname).toBe(workUrl.pathname);
+  expect(Object.fromEntries(back.searchParams)).toEqual(Object.fromEntries(workUrl.searchParams));
+  await expect(page.getByTestId("sigma-graph")).toBeVisible();
+  await expect(page.getByRole("button", { name: /Delivery event EV-B-DEL/ })).toBeVisible();
+});

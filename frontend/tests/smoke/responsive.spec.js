@@ -98,6 +98,7 @@ test("desktop reload never mounts the mobile navigation trigger", async ({ page 
 });
 
 test("the tablet rail and mobile drawer stay usable across reload", async ({ page }) => {
+  await page.emulateMedia({ reducedMotion: "reduce" });
   await page.setViewportSize({ width: 900, height: 800 });
   await page.goto("/workspace");
   await page.reload();
