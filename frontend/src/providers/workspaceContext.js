@@ -3,13 +3,18 @@ import { api } from "./dataProvider";
 
 export const RETAIL_ONTOLOGY = "retail-returns";
 const DATA_FIELDS = ["snapshot_id", "evaluation_version", "order_line_id", "requested_at"];
+export const TOOL_ROUTES = [
+  "/dashboard", "/agent", "/verified-qa", "/review", "/graph-governance", "/agent-traces",
+];
 const WORK_PAGES = new Set([
-  "/schema", "/workspace/sources", "/pipeline", "/objects", "/graph", "/rule-studio",
-  "/dashboard", "/agent", "/verified-qa", "/review", "/graph-governance", "/agent-traces", "/returns",
+  "/schema", "/workspace/sources", "/pipeline", "/objects", "/graph", "/rule-studio", "/returns",
+  ...TOOL_ROUTES,
 ]);
 
 export function workspaceReturnLocation(location) {
-  const previous = WORK_PAGES.has(location.pathname) ? location : location.state?.workspaceReturn;
+  const remembered = location.state?.workspaceReturn;
+  const isToolWithOrigin = TOOL_ROUTES.includes(location.pathname) && WORK_PAGES.has(remembered?.pathname);
+  const previous = WORK_PAGES.has(location.pathname) && !isToolWithOrigin ? location : remembered;
   if (!WORK_PAGES.has(previous?.pathname)) return null;
   return { pathname: previous.pathname, search: previous.search || "" };
 }

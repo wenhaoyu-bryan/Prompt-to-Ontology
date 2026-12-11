@@ -178,7 +178,7 @@ test("system settings keeps the current decision and draft state in place", asyn
   await draft.fill("21");
   const url = page.url();
 
-  await page.getByRole("menuitem", { name: /System settings/i }).click();
+  await page.locator(".sidebar-footer").getByRole("button", { name: "System settings" }).click();
   const dialog = page.getByRole("dialog", { name: "System Settings" });
   await expect(dialog.getByRole("tab", { name: "Preferences" })).toHaveAttribute("aria-selected", "true");
   const dialogHeight = await dialog.evaluate((element) => element.offsetHeight);
@@ -209,7 +209,7 @@ test("returns graph keeps relationship filters when the language changes", async
   await page.getByRole("button", { name: "Relationships" }).click();
   await page.getByRole("checkbox", { name: "Delivery event" }).uncheck();
   await expect(page.locator(".graph-heading")).toContainText("14 relationships");
-  await page.getByRole("menuitem", { name: /System settings/i }).click();
+  await page.locator(".sidebar-footer").getByRole("button", { name: "System settings" }).click();
   const settings = page.getByRole("dialog", { name: "System Settings" });
   await settings.getByText("Chinese", { exact: true }).click();
   await page.keyboard.press("Escape");
@@ -251,5 +251,36 @@ test("the ontology list keeps the same navigation and can reopen the pinned work
   expect(back.pathname).toBe(workUrl.pathname);
   expect(Object.fromEntries(back.searchParams)).toEqual(Object.fromEntries(workUrl.searchParams));
   await expect(page.getByTestId("sigma-graph")).toBeVisible();
+  await expect(page.getByRole("button", { name: /Delivery event EV-B-DEL/ })).toBeVisible();
+});
+
+
+test("governance opens from Agents & models without losing pinned workspace navigation", async ({ page, request }) => {
+  const response = await request.get("/api/retail-returns/eligibility", {
+    params: { order_line_id: "LINE-B", requested_at: "2026-12-06T12:00:00Z" },
+  });
+  await expect(response).toBeOK();
+  const { web_path } = await response.json();
+  const workUrl = new URL(web_path, "http://localhost");
+  workUrl.pathname = "/graph";
+  workUrl.searchParams.set("ontology", "retail-returns");
+
+  await page.goto(workUrl.pathname + workUrl.search);
+  await page.getByRole("button", { name: "Sign In", exact: true }).click();
+  await expect(page.getByTestId("sigma-graph")).toBeVisible();
+
+  await page.getByRole("menuitem", { name: /Agents & models/ }).click();
+  await expect(page).toHaveURL(/\/models$/);
+  const governance = page.getByRole("menuitem", { name: /Governance & tools/ });
+  await governance.click();
+  await expect(governance).toHaveAttribute("aria-expanded", "true");
+  await page.getByRole("menuitem", { name: /Review Queue/ }).click();
+  await expect(page).toHaveURL(/\/review$/);
+
+  await page.getByRole("menuitem", { name: /Graph Explorer/ }).click();
+  await expect(page).toHaveURL(/\/graph\?/);
+  const back = new URL(page.url());
+  expect(back.pathname).toBe(workUrl.pathname);
+  expect(Object.fromEntries(back.searchParams)).toEqual(Object.fromEntries(workUrl.searchParams));
   await expect(page.getByRole("button", { name: /Delivery event EV-B-DEL/ })).toBeVisible();
 });

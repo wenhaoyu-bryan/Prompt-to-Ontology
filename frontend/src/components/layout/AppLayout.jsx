@@ -4,7 +4,6 @@ import {
   Menu,
   Modal,
   Dropdown,
-  Space,
   Button,
   Drawer,
   Empty,
@@ -43,6 +42,7 @@ import { useThemeContext } from "../../providers/ThemeProvider";
 import {
   readWorkspaceContext,
   RETAIL_ONTOLOGY,
+  TOOL_ROUTES,
   workspacePath,
   workspaceReturnLocation,
 } from "../../providers/workspaceContext";
@@ -52,14 +52,6 @@ import SettingsPage from "../../pages/settings";
 
 const { Sider, Header, Content } = Layout;
 const { useBreakpoint } = Grid;
-const TOOL_ROUTES = [
-  "/dashboard",
-  "/agent",
-  "/verified-qa",
-  "/review",
-  "/graph-governance",
-  "/agent-traces",
-];
 const WORKSPACE_ROUTES = [
   "/schema",
   "/workspace/sources",
@@ -115,11 +107,12 @@ function WorkspaceLayout() {
     (currentContext.ontology === RETAIL_ONTOLOGY && !WORKSPACE_ROUTES.includes(currentKey) && !isReturns) ||
     (isWorkspacePage && currentContext.ontology !== RETAIL_ONTOLOGY && hasDecisionScope) ||
     (selectedDraft && currentKey !== "/schema");
-  const navPage = returnLocation?.pathname || currentKey;
+  const navPage = TOOL_ROUTES.includes(currentKey) ? currentKey : returnLocation?.pathname || currentKey;
   const [openKeys, setOpenKeys] = useState(() => defaultOpenKeys(navPage));
   const { t, i18n } = useTranslation();
   const zh = i18n.language.startsWith("zh");
   const { mode, setMode } = useThemeContext();
+  const themeAction = t(mode === "dark" ? "settings.switchToLight" : "settings.switchToDark");
   const { token } = theme.useToken();
 
   const screens = useBreakpoint();
@@ -165,16 +158,20 @@ function WorkspaceLayout() {
     },
   };
 
+  function openSettings() {
+    if (currentKey === "/settings") return;
+    if (isMobile && drawerOpen) {
+      openSettingsAfterDrawer.current = true;
+      setDrawerOpen(false);
+    } else {
+      setSettingsOpen(true);
+    }
+  }
+
   function navigateMenu({ key }) {
     setDrawerOpen(false);
-    if (key === "/settings") {
-      if (currentKey === "/settings") return;
-      if (isMobile && drawerOpen) openSettingsAfterDrawer.current = true;
-      else setSettingsOpen(true);
-      return;
-    }
     if (key === currentKey) return;
-    if (key === "/workspace" || key === "/models") {
+    if (key === "/workspace" || key === "/models" || TOOL_ROUTES.includes(key)) {
       navigate(key, { state: { workspaceReturn: returnLocation } });
       return;
     }
@@ -202,14 +199,19 @@ function WorkspaceLayout() {
     { key: "/graph", disabled: draftNavigation, icon: <NodeIndexOutlined />, label: t("nav.graph") },
     { key: "/rule-studio", disabled: draftNavigation, icon: <ExperimentOutlined />, label: zh ? "规则与验证" : "Rules & validation" },
   ];
-  const toolItems = [
+  const platformTools = [
+    { key: "/review", icon: <AuditOutlined />, label: t("nav.review") },
+    { key: "/agent-traces", icon: <EyeOutlined />, label: t("nav.agentTrace") },
+  ];
+  const graphTools = [
+    { key: "/graph-governance", icon: <SafetyOutlined />, label: t("nav.graphGovernance") },
+  ];
+  const referenceTools = [
     { key: "/dashboard", icon: <DashboardOutlined />, label: t("nav.dashboard") },
     { key: "/agent", icon: <RobotOutlined />, label: t("nav.agent") },
     { key: "/verified-qa", icon: <FileSearchOutlined />, label: t("nav.verifiedQA") },
-    { key: "/review", icon: <AuditOutlined />, label: t("nav.review") },
-    { key: "/graph-governance", icon: <SafetyOutlined />, label: t("nav.graphGovernance") },
-    { key: "/agent-traces", icon: <EyeOutlined />, label: t("nav.agentTrace") },
   ];
+  const modelsItem = { key: "/models", icon: <RobotOutlined />, label: t("nav.agentModels") };
   const menuItems = [
     {
       key: "/workspace",
@@ -222,24 +224,33 @@ function WorkspaceLayout() {
       key: "tools",
       icon: <SafetyOutlined />,
       label: zh ? "治理与调试" : "Governance & tools",
-      disabled: isRetail || draftNavigation,
-      children: isRetail || draftNavigation ? undefined : toolItems,
+      children: [
+        { type: "group", key: "platform-tools", label: t("nav.groupPlatform"), children: platformTools },
+        { type: "group", key: "graph-tools", label: zh ? "Neo4j 图谱" : "Neo4j graph", children: graphTools },
+        { type: "group", key: "reference-tools", label: labelFor(REFERENCE_ONTOLOGY), children: referenceTools },
+      ],
     },
     {
       key: "group-platform",
       type: "group",
       label: sidebarCollapsed ? null : t("nav.groupPlatform"),
-      children: [
-        { key: "/models", icon: <RobotOutlined />, label: t("nav.agentModels") },
-        { key: "/settings", icon: <SettingOutlined />, label: t("nav.settings") },
-      ],
+      children: [modelsItem],
     },
   ];
 
-  const currentLabel = isReturns
-    ? t("nav.retailReturns")
-    : menuItems.flatMap((item) => item.children || [item])
-      .find((item) => item.key === currentKey)?.label || t("app.name");
+  const currentTool = [...platformTools, ...graphTools, ...referenceTools]
+    .find((item) => item.key === currentKey);
+  const currentLabel = currentTool?.label || {
+    "/workspace": t("nav.ontologyWorkspace"),
+    "/returns": t("nav.retailReturns"),
+    "/settings": t("nav.settings"),
+    "/models": modelsItem.label,
+  }[currentKey] || workspaceItems.find((item) => item.key === currentKey)?.label || t("app.name");
+  const toolScope = graphTools.includes(currentTool) ? (zh ? "Neo4j 图谱" : "Neo4j graph")
+    : referenceTools.includes(currentTool) ? labelFor(REFERENCE_ONTOLOGY) : null;
+
+  const breadcrumbScope = toolScope ||
+    (!isMobile && ((!isReturns && !isWorkspaceHome) || sidebarCollapsed) ? t("app.name") : null);
 
   const userMenuItems = [
     {
@@ -327,24 +338,14 @@ function WorkspaceLayout() {
       >
         <Button
           type="text"
-          className="sidebar-theme-button"
-          icon={mode === "dark" ? <SunOutlined /> : <MoonOutlined />}
-          aria-label={
-            mode === "dark"
-              ? t("settings.switchToLight")
-              : t("settings.switchToDark")
-          }
-          title={
-            mode === "dark"
-              ? t("settings.switchToLight")
-              : t("settings.switchToDark")
-          }
-          onClick={() => setMode(mode === "dark" ? "light" : "dark")}
+          className="sidebar-settings-button"
+          icon={<SettingOutlined aria-hidden="true" />}
+          aria-label={t("nav.settings")}
+          title={t("nav.settings")}
+          aria-haspopup="dialog"
+          onClick={openSettings}
         >
-          {!sidebarCollapsed &&
-            (mode === "dark"
-              ? t("settings.lightMode")
-              : t("settings.darkMode"))}
+          {!sidebarCollapsed && t("nav.settings")}
         </Button>
         {!isMobile && !isTablet && (
           <Button
@@ -416,7 +417,7 @@ function WorkspaceLayout() {
       >
         <Header
           style={{
-            padding: "0 24px",
+            padding: isMobile ? "0 12px" : "0 24px",
             display: "flex",
             alignItems: "center",
             justifyContent: "space-between",
@@ -429,7 +430,7 @@ function WorkspaceLayout() {
             zIndex: 10,
           }}
         >
-          <Space size={12}>
+          <div className="workspace-header-start">
             {isMobile && (
               <Button
                 type="text"
@@ -460,9 +461,9 @@ function WorkspaceLayout() {
                   </Dropdown>
                   <span aria-hidden="true">/</span>
                 </>
-              ) : ((!isReturns && !isWorkspaceHome) || sidebarCollapsed) ? (
+              ) : breadcrumbScope ? (
                 <>
-                  <span>{t("app.name")}</span>
+                  <span className="workspace-heading-scope">{breadcrumbScope}</span>
                   <span aria-hidden="true">/</span>
                 </>
               ) : null}
@@ -471,19 +472,29 @@ function WorkspaceLayout() {
                 <span title={currentContext.snapshot_id} style={{ whiteSpace: "nowrap" }}>{zh ? "快照链接" : "Snapshot link"}</span>
               )}
             </span>
-          </Space>
+          </div>
 
-          <Dropdown menu={{ items: userMenuItems }} trigger={["click"]} placement="bottomRight">
-            <Button type="text" aria-label={t("auth.accountMenu")} title={t("auth.accountMenu")}
-              style={{ width: 36, height: 36, padding: 0, borderRadius: "50%" }}
-              icon={
-                <Avatar size={26} icon={<UserOutlined />} style={{
-                  backgroundColor: token.colorFillAlter,
-                  color: token.colorTextSecondary,
-                }} />
-              }
+          <div className="workspace-header-actions">
+            <Button
+              type="text"
+              className="workspace-theme-button"
+              icon={mode === "dark" ? <SunOutlined aria-hidden="true" /> : <MoonOutlined aria-hidden="true" />}
+              aria-label={themeAction}
+              title={themeAction}
+              onClick={() => setMode(mode === "dark" ? "light" : "dark")}
             />
-          </Dropdown>
+            <Dropdown menu={{ items: userMenuItems }} trigger={["click"]} placement="bottomRight">
+              <Button type="text" aria-label={t("auth.accountMenu")} title={t("auth.accountMenu")}
+                style={{ width: 36, height: 36, padding: 0, borderRadius: "50%" }}
+                icon={
+                  <Avatar size={26} icon={<UserOutlined />} style={{
+                    backgroundColor: token.colorFillAlter,
+                    color: token.colorTextSecondary,
+                  }} />
+                }
+              />
+            </Dropdown>
+          </div>
         </Header>
 
         <Content

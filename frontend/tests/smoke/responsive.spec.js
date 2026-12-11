@@ -104,14 +104,18 @@ test("the tablet rail and mobile drawer stay usable across reload", async ({ pag
   await page.reload();
   await expect(page.locator(".app-sider")).toHaveCSS("width", "64px");
   await expect(page.getByRole("menuitem", { name: /Ontology workspace/ })).toBeVisible();
+  await expect(page.locator(".sidebar-footer").getByRole("button", { name: "System settings" })).toBeVisible();
 
   await page.setViewportSize(MOBILE_VIEWPORT);
   await page.reload();
   await expect(page.locator(".app-sider")).toHaveCount(0);
+  const header = page.getByRole("banner");
+  await expect(header.getByRole("button", { name: "Switch to dark mode" })).toBeInViewport();
+  await expect(header.getByRole("button", { name: "Account menu" })).toBeInViewport();
   const trigger = page.getByRole("button", { name: "Open navigation" });
   await trigger.click();
   await expect(page.getByRole("menuitem", { name: /Ontology workspace/ })).toBeVisible();
-  await page.getByRole("menuitem", { name: /System settings/i }).click();
+  await page.locator(".sidebar-footer").getByRole("button", { name: "System settings" }).click();
   const dialog = page.getByRole("dialog", { name: "System Settings" });
   await expect(dialog).toBeVisible();
   const dialogHeight = await dialog.evaluate((element) => element.offsetHeight);
