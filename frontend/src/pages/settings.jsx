@@ -260,7 +260,7 @@ export default function SettingsPage({ inDialog = false }) {
   );
 
   return (
-    <div style={{ maxWidth: inDialog ? undefined : 720 }}>
+    <div className={inDialog ? "settings-dialog" : undefined} style={{ maxWidth: inDialog ? undefined : 720 }}>
       {!inDialog && (
         <header>
           <Title level={3} style={{ margin: 0 }}>{t('settings.title')}</Title>

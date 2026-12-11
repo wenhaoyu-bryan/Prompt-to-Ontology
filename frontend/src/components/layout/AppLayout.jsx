@@ -102,8 +102,11 @@ export default function AppLayout() {
   const { token } = theme.useToken();
 
   const screens = useBreakpoint();
-  const isMobile = !screens.md;
-  const isTablet = screens.md && !screens.lg;
+  // The observer publishes after the first render. Read the viewport until it has a value.
+  const atLeastMedium = screens.md ?? window.matchMedia(`(min-width: ${token.screenMD}px)`).matches;
+  const atLeastLarge = screens.lg ?? window.matchMedia(`(min-width: ${token.screenLG}px)`).matches;
+  const isMobile = !atLeastMedium;
+  const isTablet = atLeastMedium && !atLeastLarge;
   const sidebarCollapsed = !isMobile && (isTablet || collapsed);
 
   // Expose the destination's section on navigation, including direct links.
@@ -270,6 +273,7 @@ export default function AppLayout() {
       <Menu
         className="sidebar-menu"
         mode="inline"
+        inlineCollapsed={sidebarCollapsed}
         selectedKeys={[currentKey]}
         openKeys={sidebarCollapsed ? undefined : openKeys}
         onOpenChange={sidebarCollapsed ? undefined : setOpenKeys}
@@ -470,7 +474,7 @@ export default function AppLayout() {
         footer={null}
         mask={{ closable: false }}
         destroyOnHidden
-        styles={{ body: { maxHeight: "min(66dvh, 650px)", overflowY: "auto" } }}
+        styles={{ body: { height: "min(66dvh, 560px)", overflow: "hidden" } }}
       >
         <SettingsPage inDialog />
       </Modal>

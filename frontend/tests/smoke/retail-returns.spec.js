@@ -182,8 +182,13 @@ test("system settings keeps the current decision and draft state in place", asyn
   await page.getByRole("menuitem", { name: /System settings/i }).click();
   const dialog = page.getByRole("dialog", { name: "System Settings" });
   await expect(dialog.getByRole("tab", { name: "Preferences" })).toHaveAttribute("aria-selected", "true");
+  const dialogHeight = await dialog.evaluate((element) => element.offsetHeight);
   await dialog.getByRole("tab", { name: "System", exact: true }).click();
   await expect(dialog.getByText("API Configuration", { exact: true })).toBeVisible();
+  expect(await dialog.evaluate((element) => element.offsetHeight)).toBe(dialogHeight);
+  await dialog.getByRole("tab", { name: "Demo & maintenance", exact: true }).click();
+  await expect(dialog.getByRole("tabpanel", { name: "Demo & maintenance" })).toBeVisible();
+  expect(await dialog.evaluate((element) => element.offsetHeight)).toBe(dialogHeight);
   await expect(page).toHaveURL(url);
   await page.keyboard.press("Escape");
   await expect(dialog).toBeHidden();

@@ -123,6 +123,18 @@
   justify-content: center;
 }
 
+.settings-dialog,
+.settings-dialog > .ant-tabs {
+  height: 100%;
+  min-height: 0;
+}
+
+.settings-dialog .ant-tabs-content-holder {
+  min-height: 0;
+  overflow-y: auto;
+  scrollbar-gutter: stable;
+}
+
 .theme-mode-options {
   display: grid;
   grid-template-columns: repeat(2, minmax(0, 1fr));
