@@ -2,11 +2,14 @@
 
 Design ontology definitions, map source data, and review changes before they reach the graph.
 
-**Same lamp, same delivery, different return decisions.** Start with Retail Returns, the default demo. Compare two orders and trace each decision to its order record, delivery, policy version, and exact deadline. [Run the demo](#quick-start) · [Connect a coding agent](#coding-agents-via-mcp) · [Retail Returns dataset](sample-data/retail-returns)
+**Same lamp, same delivery, different return decisions.** Start with Retail Returns, the default demo. Compare two orders and trace each decision to its order record, delivery, policy version, and exact deadline. [Run the demo](#quick-start) · [Retail Returns dataset](sample-data/retail-returns)
 
 [![Latest release](https://img.shields.io/github/v/release/wenhaoyu-bryan/Prompt-to-Ontology?label=Latest%20release)](https://github.com/wenhaoyu-bryan/Prompt-to-Ontology/releases/latest)
 [![CI](https://github.com/wenhaoyu-bryan/Prompt-to-Ontology/actions/workflows/ci.yml/badge.svg?branch=main)](https://github.com/wenhaoyu-bryan/Prompt-to-Ontology/actions/workflows/ci.yml)
 [![License: MIT](https://img.shields.io/badge/license-MIT-blue)](LICENSE)
+
+> [!TIP]
+> **Use Prompt-to-Ontology from a coding agent.** Query retail return eligibility over local, read-only MCP and open the same evidence in the web app. **Codex CLI** is verified end to end. Setup instructions cover **Codex desktop** and **Claude Code**. [Connect a coding agent](#coding-agents-via-mcp)
 
 **103-second Pet Food workflow demo · light theme · DeepSeek** · [Download MP4](https://github.com/wenhaoyu-bryan/Prompt-to-Ontology/releases/download/v0.6.0/prompt-to-ontology-v0.6.0-demo.mp4) · [中文](README.zh-CN.md)
 

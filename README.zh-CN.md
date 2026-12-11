@@ -2,11 +2,14 @@
 
 设计本体定义，映射来源数据，在变更进入图谱前完成审核。
 
-**同款台灯，同一时间送达，为什么一单能退、另一单却超期？** 默认演示是电商退货。对比两笔订单，可查看各自的订单记录、签收时间、适用政策版本和准确的退货截止日。 [运行演示](#快速开始) · [接入 Coding Agent](#coding-agent-接入) · [电商退货数据集](sample-data/retail-returns)
+**同款台灯，同一时间送达，为什么一单能退、另一单却超期？** 默认演示是电商退货。对比两笔订单，可查看各自的订单记录、签收时间、适用政策版本和准确的退货截止日。 [运行演示](#快速开始) · [电商退货数据集](sample-data/retail-returns)
 
 [![最新版本](https://img.shields.io/github/v/release/wenhaoyu-bryan/Prompt-to-Ontology?label=Latest%20release)](https://github.com/wenhaoyu-bryan/Prompt-to-Ontology/releases/latest)
 [![CI](https://github.com/wenhaoyu-bryan/Prompt-to-Ontology/actions/workflows/ci.yml/badge.svg?branch=main)](https://github.com/wenhaoyu-bryan/Prompt-to-Ontology/actions/workflows/ci.yml)
 [![License: MIT](https://img.shields.io/badge/license-MIT-blue)](LICENSE)
+
+> [!TIP]
+> **让 Coding Agent 调用退货规则。** 通过本机只读 MCP 查询退货资格，并打开网页上的同一组证据。**Codex CLI** 已端到端实测，**Codex 桌面端**和 **Claude Code** 提供接入步骤。 [接入 Coding Agent](#coding-agent-接入)
 
 **103 秒 Pet Food 流程演示 · 浅色主题 · DeepSeek** · [下载 MP4](https://github.com/wenhaoyu-bryan/Prompt-to-Ontology/releases/download/v0.6.0/prompt-to-ontology-v0.6.0-demo.mp4) · [English](README.md)
 
