@@ -11,6 +11,7 @@ import {
 import { useTranslation } from "react-i18next";
 import { Link, useSearchParams } from "react-router-dom";
 import { api } from "../providers/dataProvider";
+import RetailReturnsPolicy from "./retailReturnsPolicy";
 import "./retailReturns.css";
 
 const DEMO_COMPARISON_URL = "/retail-returns/comparison";
@@ -175,7 +176,7 @@ function EvidenceStep({ label, source, children }) {
   );
 }
 
-function DecisionDrawer({ decision, onClose, zh, showDetailsLink = false }) {
+function DecisionDrawer({ decision, onClose, zh, lookupLabel, showDetailsLink = false }) {
   return (
     <Drawer
       open={!!decision}
@@ -190,6 +191,20 @@ function DecisionDrawer({ decision, onClose, zh, showDetailsLink = false }) {
             <StatusTag decision={decision} zh={zh} />
           </div>
           <p className="rr-evidence-reason">{explanation(decision, zh)}</p>
+          {lookupLabel && <p className="rr-evidence-lookup">{lookupLabel}</p>}
+          {decision.snapshot_id && (
+            <dl className="rr-evidence-versions" aria-label={zh ? "判定版本" : "Decision versions"}>
+              <ComparedFact label={zh ? "数据快照" : "Data snapshot"}>
+                <code className="rr-code">{decision.snapshot_id}</code>
+              </ComparedFact>
+              <ComparedFact label={zh ? "映射版本" : "Mapping version"}>
+                <code className="rr-code">{decision.mapping_version}</code>
+              </ComparedFact>
+              <ComparedFact label={zh ? "判定逻辑版本" : "Decision logic version"}>
+                <code className="rr-code">{decision.evaluation_version}</code>
+              </ComparedFact>
+            </dl>
+          )}
           <ol className="rr-evidence-chain">
             <EvidenceStep label={zh ? "下单时间" : "Purchase time"} source={decision.evidence.order}>
               <DateValue value={decision.ordered_at} zh={zh} detailed />
@@ -229,7 +244,7 @@ function DecisionDrawer({ decision, onClose, zh, showDetailsLink = false }) {
   );
 }
 
-function CheckOrderForm({ orderLineId, requestedAt, onCheck, zh }) {
+function CheckOrderForm({ orderLineId, requestedAt, onCheck, zh, usesCurrentData = false }) {
   function submit(event) {
     event.preventDefault();
     const fields = new FormData(event.currentTarget);
@@ -249,13 +264,19 @@ function CheckOrderForm({ orderLineId, requestedAt, onCheck, zh }) {
         <span>{zh ? "申请时间（UTC）" : "Requested at (UTC)"}</span>
         <Input name="requested_at" defaultValue={requestedAt} placeholder="2026-12-06T12:00:00Z" required spellCheck={false} />
       </label>
-      <Button htmlType="submit">{zh ? "查询退货资格" : "Check eligibility"}</Button>
+      <Button htmlType="submit">
+        {usesCurrentData
+          ? (zh ? "按当前数据查询" : "Check current data")
+          : (zh ? "查询退货资格" : "Check eligibility")}
+      </Button>
     </form>
   );
 }
 
 function checkError(status, zh) {
   if (status === 404) return zh ? "未找到该订单明细" : "Order line not found";
+  if (status === 409) return zh ? "此链接的判定逻辑版本已无法重放。" : "This decision logic version is no longer available for replay.";
+  if (status === 410) return zh ? "此链接的数据快照已不可用。" : "This decision’s data snapshot is no longer available.";
   if (status === 422) {
     return zh
       ? "请填写订单明细 ID，并使用不早于下单时间的 UTC 申请时间，例如 2026-12-06T12:00:00Z。"
@@ -264,18 +285,28 @@ function checkError(status, zh) {
   return zh ? "无法加载退货判定" : "Return decision could not be loaded";
 }
 
-function SingleReturnDecision({ orderLineId, requestedAt, onCheck, zh }) {
+function SingleReturnDecision({ orderLineId, requestedAt, snapshotId, evaluationVersion, onCheck, zh }) {
   const [decision, setDecision] = useState(null);
   const [error, setError] = useState(null);
   const [attempt, setAttempt] = useState(0);
   const [showEvidence, setShowEvidence] = useState(true);
-  const hasQuery = Boolean(orderLineId && requestedAt);
+  const replayRequested = snapshotId !== null || evaluationVersion !== null;
+  const incompleteReplay = replayRequested && (!snapshotId || !evaluationVersion);
+  const hasQuery = Boolean(orderLineId && requestedAt) && !incompleteReplay;
+  const lookupLabel = replayRequested
+    ? (zh ? "按固定的历史输入重算" : "Recalculated from historical inputs")
+    : (zh ? "按当前数据查询的结果" : "Result from current data");
 
   useEffect(() => {
     if (!hasQuery) return;
     const controller = new AbortController();
     api.get(ELIGIBILITY_URL, {
-      params: { order_line_id: orderLineId, requested_at: requestedAt },
+      params: {
+        order_line_id: orderLineId,
+        requested_at: requestedAt,
+        snapshot_id: snapshotId,
+        evaluation_version: evaluationVersion,
+      },
       signal: controller.signal,
     }).then(({ data }) => {
       if (!controller.signal.aborted) setDecision(data);
@@ -283,7 +314,7 @@ function SingleReturnDecision({ orderLineId, requestedAt, onCheck, zh }) {
       if (!controller.signal.aborted) setError(err.response?.status ?? 0);
     });
     return () => controller.abort();
-  }, [attempt, hasQuery, orderLineId, requestedAt]);
+  }, [attempt, hasQuery, orderLineId, requestedAt, snapshotId, evaluationVersion]);
 
   function retry() {
     setError(null);
@@ -297,14 +328,22 @@ function SingleReturnDecision({ orderLineId, requestedAt, onCheck, zh }) {
           <ArrowLeftOutlined aria-hidden="true" /> {zh ? "返回退货对比" : "Back to return comparison"}
         </Link>
         <h1 id="retail-returns-title">{zh ? "退货资格" : "Return eligibility"}</h1>
-        <CheckOrderForm orderLineId={orderLineId ?? ""} requestedAt={requestedAt ?? ""} onCheck={onCheck} zh={zh} />
+        <CheckOrderForm
+          orderLineId={orderLineId ?? ""}
+          requestedAt={requestedAt ?? ""}
+          onCheck={onCheck}
+          zh={zh}
+          usesCurrentData={replayRequested}
+        />
       </header>
 
       {!hasQuery || error !== null ? (
         <Alert
           type="error"
           showIcon
-          title={checkError(hasQuery ? error : 422, zh)}
+          title={incompleteReplay
+            ? (zh ? "重放链接需要数据快照和判定逻辑版本。" : "A replay link needs both a data snapshot and a decision logic version.")
+            : checkError(hasQuery ? error : 422, zh)}
           action={hasQuery && (error === 0 || error >= 500) ? <Button onClick={retry}>{zh ? "重试" : "Try again"}</Button> : undefined}
         />
       ) : decision ? (
@@ -321,7 +360,13 @@ function SingleReturnDecision({ orderLineId, requestedAt, onCheck, zh }) {
           <Skeleton active paragraph={{ rows: 4 }} />
         </div>
       )}
-      <DecisionDrawer decision={showEvidence ? decision : null} onClose={() => setShowEvidence(false)} zh={zh} />
+      <DecisionDrawer
+        decision={showEvidence ? decision : null}
+        onClose={() => setShowEvidence(false)}
+        zh={zh}
+        lookupLabel={lookupLabel}
+        showDetailsLink={!replayRequested}
+      />
     </section>
   );
 }
@@ -384,6 +429,8 @@ function ReturnComparison({ onCheck, zh }) {
             </div>
             {sameDelivery && <p className="rr-scale-note">{zh ? "两张时间轴采用相同的天数刻度。" : "Both timelines use the same day scale."}</p>}
             <CheckOrderForm requestedAt={comparison.requested_at} onCheck={onCheck} zh={zh} />
+            {comparison.snapshot_id && <RetailReturnsPolicy key={comparison.snapshot_id} comparison={comparison}
+              zh={zh} StatusTag={StatusTag} DateValue={DateValue} />}
           </>
         ) : <Alert type="info" showIcon title={zh ? "当前没有退货判定记录" : "No return decisions are available"} />
       ) : (
@@ -403,13 +450,17 @@ export default function RetailReturnsPage() {
   const [params, setParams] = useSearchParams();
   const orderLineId = params.get("order_line_id");
   const requestedAt = params.get("requested_at");
+  const snapshotId = params.get("snapshot_id");
+  const evaluationVersion = params.get("evaluation_version");
 
-  if (orderLineId !== null || requestedAt !== null) {
+  if ([orderLineId, requestedAt, snapshotId, evaluationVersion].some((value) => value !== null)) {
     return (
       <SingleReturnDecision
-        key={JSON.stringify([orderLineId, requestedAt])}
+        key={JSON.stringify([orderLineId, requestedAt, snapshotId, evaluationVersion])}
         orderLineId={orderLineId}
         requestedAt={requestedAt}
+        snapshotId={snapshotId}
+        evaluationVersion={evaluationVersion}
         onCheck={setParams}
         zh={zh}
       />

@@ -1,16 +1,16 @@
 """Import and evaluate the bundled return records independently of Pet Food."""
 
 import csv
+from dataclasses import dataclass
 import json
 from datetime import datetime, timedelta
 from pathlib import Path
-from threading import RLock
 from typing import Annotated, Literal
 from urllib.parse import urlencode
 
 from pydantic import AfterValidator, AwareDatetime, BaseModel, Field, model_validator
 
-from data_pipeline.persistence import atomic_write
+from .snapshots import SnapshotRecord, SnapshotStore
 
 
 ORDERS = "orders.csv"
@@ -18,6 +18,9 @@ ORDER_LINES = "order_lines.csv"
 EVENTS = "fulfillment_events.csv"
 POLICIES = "policies.json"
 COMPARISON_IDS = ("RET-Q01", "RET-Q02")
+# Bump these separately when changing source bindings or evaluation behavior.
+MAPPING_VERSION = "retail-returns-csv-v1"
+EVALUATION_VERSION = "retail-returns-v1"
 
 
 def require_utc(value: datetime) -> datetime:
@@ -84,7 +87,13 @@ class Evidence(BaseModel):
     policy: SourceRecord
 
 
-class Eligibility(BaseModel):
+class SnapshotProvenance(BaseModel):
+    snapshot_id: str
+    mapping_version: str
+    evaluation_version: str
+
+
+class Eligibility(SnapshotProvenance):
     order_id: str
     order_line_id: str
     sku: str
@@ -105,7 +114,7 @@ class Eligibility(BaseModel):
     web_path: str
 
 
-class Comparison(BaseModel):
+class Comparison(SnapshotProvenance):
     store: str
     requested_at: UtcTimestamp
     cases: list[Eligibility]
@@ -119,9 +128,28 @@ class ReturnBeforeOrderError(ValueError):
     pass
 
 
+class SnapshotUnavailableError(LookupError):
+    pass
+
+
+class EvaluationVersionUnavailableError(LookupError):
+    pass
+
+
+class SnapshotRequestError(ValueError):
+    pass
+
+
 def require_unique(values, label):
     if len(set(values)) != len(values):
         raise ValueError(f"Duplicate {label} in return dataset")
+
+
+def policy_at_purchase(versions: list[PolicyVersion], ordered_at: datetime) -> PolicyVersion:
+    return max(
+        (policy for policy in versions if policy.effective_from <= ordered_at),
+        key=lambda policy: policy.effective_from,
+    )
 
 
 class Dataset(BaseModel):
@@ -172,6 +200,20 @@ class Dataset(BaseModel):
         require_unique(line_ids, "order line in the comparison")
         return self
 
+    def validate_deadlines(self) -> None:
+        for event in self.events.values():
+            if event.event_type != "delivered":
+                continue
+            line = self.order_lines[event.order_line_id]
+            policy = policy_at_purchase(self.policies.versions, self.orders[line.order_id].ordered_at)
+            try:
+                event.event_at + timedelta(days=policy.return_window_days)
+            except OverflowError:
+                raise ValueError(
+                    f"Return deadline for {line.order_line_id} under policy {policy.policy_id} "
+                    "exceeds the supported date range"
+                ) from None
+
 
 def read_csv(path, id_field, record_type):
     with path.open(encoding="utf-8-sig", newline="") as stream:
@@ -196,16 +238,50 @@ def read_dataset(source_dir: Path) -> Dataset:
     comparison = [row for row in questions if row["id"] in COMPARISON_IDS]
     if sorted(row["id"] for row in comparison) != sorted(COMPARISON_IDS):
         raise ValueError("Expected one record for each demo comparison question")
-    return Dataset(
+    dataset = Dataset(
         orders=read_csv(source_dir / ORDERS, "order_id", Order),
         order_lines=read_csv(source_dir / ORDER_LINES, "order_line_id", OrderLine),
         events=read_csv(source_dir / EVENTS, "event_id", FulfillmentEvent),
         policies=PolicyBook.model_validate_json((source_dir / POLICIES).read_bytes()),
         comparison=tuple(sorted(comparison, key=lambda row: row["id"])),
     )
+    dataset.validate_deadlines()
+    return dataset
 
 
-def evaluate(dataset: Dataset, line_id: str, requested_at: datetime) -> Eligibility:
+@dataclass(frozen=True)
+class StoredSnapshot:
+    record: SnapshotRecord
+    dataset: Dataset
+
+    @property
+    def snapshot_id(self) -> str:
+        return self.record.snapshot_id
+
+    @property
+    def mapping_version(self) -> str:
+        return self.record.mapping_version
+
+    def provenance(self) -> SnapshotProvenance:
+        return SnapshotProvenance(
+            snapshot_id=self.snapshot_id,
+            mapping_version=self.mapping_version,
+            evaluation_version=EVALUATION_VERSION,
+        )
+
+
+def build_snapshot(dataset: Dataset, mapping_version: str = MAPPING_VERSION) -> StoredSnapshot:
+    payload = json.dumps(dataset.model_dump(mode="json"), ensure_ascii=False, separators=(",", ":"), sort_keys=True)
+    return StoredSnapshot(SnapshotRecord.build(mapping_version, payload), dataset)
+
+
+def evaluate(
+    dataset: Dataset,
+    line_id: str,
+    requested_at: datetime,
+    *,
+    provenance: SnapshotProvenance | None = None,
+) -> Eligibility:
     requested_at = require_utc(requested_at)
     line = dataset.order_lines.get(line_id)
     if line is None:
@@ -213,10 +289,7 @@ def evaluate(dataset: Dataset, line_id: str, requested_at: datetime) -> Eligibil
     order = dataset.orders[line.order_id]
     if requested_at < order.ordered_at:
         raise ReturnBeforeOrderError("Return request precedes its order")
-    policy = max(
-        (item for item in dataset.policies.versions if item.effective_from <= order.ordered_at),
-        key=lambda item: item.effective_from,
-    )
+    policy = policy_at_purchase(dataset.policies.versions, order.ordered_at)
     delivery = next(
         (
             event for event in dataset.events.values()
@@ -237,12 +310,17 @@ def evaluate(dataset: Dataset, line_id: str, requested_at: datetime) -> Eligibil
         status, reason = "eligible", "within_window"
     else:
         status, reason = "ineligible", "outside_window"
+    if provenance is None:
+        provenance = build_snapshot(dataset).provenance()
     query = urlencode({
         "order_line_id": line.order_line_id,
         "requested_at": requested_at.isoformat().replace("+00:00", "Z"),
+        "snapshot_id": provenance.snapshot_id,
+        "evaluation_version": provenance.evaluation_version,
     })
     return Eligibility(
         **line.model_dump(),
+        **provenance.model_dump(),
         ordered_at=order.ordered_at,
         delivered_at=delivered_at,
         requested_at=requested_at,
@@ -265,34 +343,71 @@ def evaluate(dataset: Dataset, line_id: str, requested_at: datetime) -> Eligibil
 class RetailReturnsService:
     def __init__(self, sample_dir: Path, snapshot_path: Path):
         self.sample_dir = sample_dir
-        self.snapshot_path = snapshot_path
-        self._lock = RLock()
+        self.legacy_snapshot_path = snapshot_path.with_suffix(".json")
+        database_path = snapshot_path.with_suffix(".sqlite3") if snapshot_path.suffix == ".json" else snapshot_path
+        self.store = SnapshotStore(database_path)
+
+    def _read_legacy(self) -> SnapshotRecord | None:
+        try:
+            payload = self.legacy_snapshot_path.read_bytes()
+        except FileNotFoundError:
+            return None
+        dataset = Dataset.model_validate_json(payload)
+        dataset.validate_deadlines()
+        return build_snapshot(dataset).record
+
+    def _initial_snapshot(self) -> SnapshotRecord:
+        legacy = self._read_legacy()
+        if legacy is not None:
+            return legacy
+        return build_snapshot(read_dataset(self.sample_dir)).record
 
     def import_dataset(self, source_dir: Path) -> Dataset:
         dataset = read_dataset(source_dir)
-        content = dataset.model_dump_json(indent=2).encode("utf-8")
-        with self._lock:
-            current = self.snapshot_path.read_bytes() if self.snapshot_path.exists() else None
-            if current != content:
-                atomic_write(self.snapshot_path, content)
+        self.store.activate(build_snapshot(dataset).record, self._read_legacy)
         return dataset
 
-    def load(self) -> Dataset:
-        with self._lock:
-            if not self.snapshot_path.exists():
-                self.import_dataset(self.sample_dir)
-            return Dataset.model_validate_json(self.snapshot_path.read_bytes())
+    def load_snapshot(
+        self,
+        snapshot_id: str | None = None,
+        evaluation_version: str | None = None,
+    ) -> StoredSnapshot:
+        if (snapshot_id is None) != (evaluation_version is None):
+            raise SnapshotRequestError("Provide both snapshot_id and evaluation_version to replay a decision")
+        if snapshot_id is None:
+            record = self.store.load_active(self._initial_snapshot)
+        else:
+            if evaluation_version != EVALUATION_VERSION:
+                raise EvaluationVersionUnavailableError("This evaluation version is no longer available")
+            record = self.store.read(snapshot_id)
+            if record is None:
+                raise SnapshotUnavailableError("This Retail Returns snapshot is unavailable")
+        return StoredSnapshot(record, Dataset.model_validate_json(record.payload))
 
-    def check_return_eligibility(self, order_line_id: str, requested_at: datetime) -> Eligibility:
-        return evaluate(self.load(), order_line_id, requested_at)
+    def load(self) -> Dataset:
+        return self.load_snapshot().dataset
+
+    def check_return_eligibility(
+        self,
+        order_line_id: str,
+        requested_at: datetime,
+        *,
+        snapshot_id: str | None = None,
+        evaluation_version: str | None = None,
+    ) -> Eligibility:
+        snapshot = self.load_snapshot(snapshot_id, evaluation_version)
+        return evaluate(snapshot.dataset, order_line_id, requested_at, provenance=snapshot.provenance())
 
     def comparison(self) -> Comparison:
-        dataset = self.load()
+        snapshot = self.load_snapshot()
+        dataset = snapshot.dataset
+        provenance = snapshot.provenance()
         return Comparison(
+            **provenance.model_dump(),
             store=dataset.policies.shop,
             requested_at=dataset.comparison[0].requested_at,
             cases=[
-                evaluate(dataset, case.order_line_ids[0], case.requested_at)
+                evaluate(dataset, case.order_line_ids[0], case.requested_at, provenance=provenance)
                 for case in dataset.comparison
             ],
         )

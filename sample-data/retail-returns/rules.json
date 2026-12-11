@@ -1,0 +1,52 @@
+{
+  "requirements_version": "retail-returns-requirements-v1",
+  "rules": [
+    {
+      "id": "RET-R01",
+      "title_en": "Select the policy at purchase",
+      "title_zh": "按下单时间选用政策",
+      "rationale_en": "Apply the latest policy that was effective at the order time. Orders delivered together can have different return windows.",
+      "rationale_zh": "使用下单时最近生效的政策。同日签收的订单可以适用不同的退货期限。",
+      "sources": [
+        {"file": "orders.csv", "fields": ["ordered_at"]},
+        {"file": "policies.json", "fields": ["policy_selected_by", "versions[].effective_from"]}
+      ],
+      "question_ids": ["RET-Q01", "RET-Q02"]
+    },
+    {
+      "id": "RET-R02",
+      "title_en": "Count the return window from delivery",
+      "title_zh": "从签收起算退货期限",
+      "rationale_en": "The deadline is delivery time plus the applicable return window. The request may arrive at the deadline exactly.",
+      "rationale_zh": "退货截止时间为签收时间加适用政策天数，申请时间恰好等于截止时间时仍在期限内。",
+      "sources": [
+        {"file": "fulfillment_events.csv", "fields": ["event_type", "event_at"]},
+        {"file": "policies.json", "fields": ["window_start_event", "deadline_inclusive", "versions[].return_window_days"]}
+      ],
+      "question_ids": ["RET-Q01", "RET-Q02", "RET-Q04"]
+    },
+    {
+      "id": "RET-R03",
+      "title_en": "Require delivery evidence for the deadline",
+      "title_zh": "签收记录决定能否计算截止时间",
+      "rationale_en": "A shipment does not establish delivery. When the decision requires a delivery time and none is recorded, return unknown and name the missing evidence.",
+      "rationale_zh": "发货记录不能证明签收。需要用签收时间判断时，若缺少签收记录，则返回无法判定并指出缺少的证据。",
+      "sources": [
+        {"file": "fulfillment_events.csv", "fields": ["order_line_id", "event_type", "event_at"]}
+      ],
+      "question_ids": ["RET-Q03"]
+    },
+    {
+      "id": "RET-R04",
+      "title_en": "Check final sale for each order line",
+      "title_zh": "逐条订单明细核对最终销售",
+      "rationale_en": "When the policy excludes final-sale items, a line marked final sale at purchase is ineligible even inside the return window.",
+      "rationale_zh": "政策排除最终销售商品时，下单时已标为最终销售的明细即使在退货期限内也不可退。",
+      "sources": [
+        {"file": "order_lines.csv", "fields": ["order_line_id", "final_sale_at_purchase"]},
+        {"file": "policies.json", "fields": ["versions[].final_sale_excluded"]}
+      ],
+      "question_ids": ["RET-Q04"]
+    }
+  ]
+}

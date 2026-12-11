@@ -47,10 +47,24 @@ Try the following prompt in the connected client.
 | `LINE-B` | `ineligible` | `RET-02` (14 days) | `2026-11-30T12:00:00Z` | `EV-B-DEL` |
 | `LINE-C` | `unknown` | `RET-02` (14 days) | — | Missing |
 
-Open the returned `web_url` to see the policy and source records the rule used. If the app asks you to sign in, it opens the same decision afterward. Set `RETAIL_RETURNS_WEB_URL` in `.env` if the web app uses a different origin. [Open the evidence for `LINE-A`](http://127.0.0.1:5173/returns?order_line_id=LINE-A&requested_at=2026-12-06T12%3A00%3A00Z)
+Open the returned `web_url` to see the policy and source records the rule used. If the app asks you to sign in, it opens the same decision afterward. Set `RETAIL_RETURNS_WEB_URL` in `.env` if the web app uses a different origin. [Check `LINE-A` against current data](http://127.0.0.1:5173/returns?order_line_id=LINE-A&requested_at=2026-12-06T12%3A00%3A00Z)
 
 ## Tool contract
 
-`check_return_eligibility(order_line_id, requested_at)` takes an order **line** ID and a UTC timestamp such as `2026-12-06T12:00:00Z`. It returns the status and reason, the policy version and window, the deadline when a delivery time is known, source files and record IDs, any missing evidence, an absolute `web_url`, and its relative `web_path`. An unrecognized line ID is a request error. A known line can return `unknown` if the available records do not establish eligibility.
+`check_return_eligibility(order_line_id, requested_at)` takes an order **line** ID and a UTC timestamp such as `2026-12-06T12:00:00Z`. It returns the status and reason, policy and deadline, source record IDs, missing evidence, and a versioned `web_url`. Supply the returned `snapshot_id` and `evaluation_version` together to recalculate a historical decision via MCP. A known line can return `unknown` when evidence is missing. An unrecognized line ID is a request error.
 
 The rule selects the policy in effect when the order was placed and counts the return window from the recorded delivery time. The deadline is inclusive. The [bundled dataset](../sample-data/retail-returns/) contains the input records. `gold.json` is used only by the dataset verifier. The MCP tool delegates to `GET /api/retail-returns/eligibility`, the same endpoint the web app uses for an individual check.
+
+## Recalculate from historical inputs
+
+The backend keeps immutable data snapshots and a current-snapshot pointer in SQLite under `.runtime/retail-returns/` in the `backend_runtime` volume. On first use it migrates an existing `dataset.json`, or loads the bundled sample if none exists. The original file is retained. Keep the volume when replacing containers to keep access to historical links.
+
+An evidence link recorded before snapshot support runs against current data. New links pin the snapshot and evaluation version. Evidence shows the policy ID, source mapping and evaluation version used. Recalculation requires a readable snapshot and its supported evaluation code version. When a snapshot or evaluation version is unavailable, the page displays the reason and offers a separate current lookup.
+
+Use **Rules and acceptance cases** to see how the bundled requirements and source fields link to `RET-Q01` through `RET-Q04`. In **Draft policy impact**, change `RET-02` from 14 to 21 days and preview. `LINE-B` becomes eligible in the preview, while `LINE-C` still has no delivery record. The comparison uses the selected snapshot and evaluates the draft in memory.
+
+To activate a revised dataset in an isolated backend, place its CSV and JSON inputs in a directory the backend can read and run `python -m retail_returns <source_dir>` from `backend/`. In Compose, run the command in the backend container, using its path to the revised sample. For example, this command imports the bundled sample into a disposable Compose environment.
+
+```bash
+docker compose exec -T backend python -m retail_returns /sample-data/retail-returns
+```

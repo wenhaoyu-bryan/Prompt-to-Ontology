@@ -29,23 +29,39 @@ server = MCPServer(
     title="Check return eligibility",
     annotations=ToolAnnotations(readOnlyHint=True, destructiveHint=False, openWorldHint=False),
 )
-async def check_return_eligibility(order_line_id: Key, requested_at: UtcTimestamp) -> EligibilityToolResult:
+async def check_return_eligibility(
+    order_line_id: Key,
+    requested_at: UtcTimestamp,
+    snapshot_id: Key | None = None,
+    evaluation_version: Key | None = None,
+) -> EligibilityToolResult:
     """Evaluate a sample order line at the specified UTC date and time.
 
     Use the exact order line ID (for example, LINE-A) and an ISO 8601 UTC
     timestamp. Returns the decision, policy version, deadline, source record IDs,
-    missing evidence, and a link to the same record in the web app.
+    missing evidence, and a link to the same record in the web app. Omit both
+    version arguments to use current data. Pass the snapshot ID and evaluation
+    version together to recalculate from historical inputs.
     """
     api_base_url = os.environ.get("RETAIL_RETURNS_API_URL", "http://127.0.0.1:8765").rstrip("/")
     web_base_url = os.environ.get("RETAIL_RETURNS_WEB_URL", "http://127.0.0.1:5173").rstrip("/")
+    params = {"order_line_id": order_line_id, "requested_at": requested_at.isoformat()}
+    if (snapshot_id is None) != (evaluation_version is None):
+        raise ToolError("Supply snapshot_id and evaluation_version together.")
+    if snapshot_id is not None and evaluation_version is not None:
+        params.update(snapshot_id=snapshot_id, evaluation_version=evaluation_version)
     try:
         async with httpx.AsyncClient(timeout=5.0, trust_env=False) as client:
             response = await client.get(
                 f"{api_base_url}/api/retail-returns/eligibility",
-                params={"order_line_id": order_line_id, "requested_at": requested_at.isoformat()},
+                params=params,
             )
         if response.status_code == 404:
             raise ToolError("Order line not found in the retail returns dataset.")
+        if response.status_code == 409:
+            raise ToolError("The selected evaluation version is unavailable. Use a request without versions to check current data.")
+        if response.status_code == 410:
+            raise ToolError("The selected data snapshot is unavailable. Use a request without versions to check current data.")
         if response.status_code == 422:
             raise ToolError("Use a UTC request timestamp on or after the order was placed.")
         response.raise_for_status()

@@ -1,10 +1,14 @@
 """Exercise the read-only demo against imported data, without Neo4j."""
 
+from concurrent.futures import ThreadPoolExecutor
+from contextlib import closing
 from datetime import timedelta
 import json
 from pathlib import Path
 import shutil
+import sqlite3
 from tempfile import TemporaryDirectory
+from threading import Barrier
 import unittest
 from unittest.mock import patch
 from urllib.parse import parse_qs, urlsplit
@@ -13,7 +17,14 @@ from fastapi import FastAPI
 from fastapi.testclient import TestClient
 
 from retail_returns import api
-from retail_returns.service import RetailReturnsService, evaluate
+from retail_returns.service import (
+    EVALUATION_VERSION,
+    MAPPING_VERSION,
+    RetailReturnsService,
+    build_snapshot,
+    evaluate,
+    read_dataset,
+)
 
 
 FIXTURE = Path(__file__).resolve().parents[2] / "sample-data" / "retail-returns"
@@ -31,7 +42,8 @@ class RetailReturnsTests(unittest.TestCase):
         self.sources.mkdir()
         for name in ("orders.csv", "order_lines.csv", "fulfillment_events.csv", "policies.json", "questions.json"):
             shutil.copyfile(FIXTURE / name, self.sources / name)
-        self.snapshot = root / "runtime" / "dataset.json"
+        self.snapshot = root / "runtime" / "dataset.sqlite3"
+        self.legacy = self.snapshot.with_suffix(".json")
         self.service = RetailReturnsService(self.sources, self.snapshot)
         patcher = patch.object(api, "service", self.service)
         patcher.start()
@@ -46,17 +58,21 @@ class RetailReturnsTests(unittest.TestCase):
         self.assertEqual(response.status_code, 200, response.text)
         return response.json()
 
-    def eligibility(self, order_line_id, requested_at=REQUESTED_AT):
+    def eligibility(self, order_line_id, requested_at=REQUESTED_AT, **replay):
         return self.client.get(
             ELIGIBILITY_URL,
-            params={"order_line_id": order_line_id, "requested_at": requested_at},
+            params={"order_line_id": order_line_id, "requested_at": requested_at, **replay},
         )
 
     def test_compares_actual_lines_and_preserves_source_evidence(self):
         self.assertFalse(self.snapshot.exists())
         comparison = self.comparison()
         self.assertTrue(self.snapshot.exists())
+        self.assertEqual(comparison["mapping_version"], MAPPING_VERSION)
+        self.assertEqual(comparison["evaluation_version"], EVALUATION_VERSION)
         first, second = comparison["cases"]
+        self.assertEqual(first["snapshot_id"], comparison["snapshot_id"])
+        self.assertEqual(second["snapshot_id"], comparison["snapshot_id"])
         self.assertEqual(comparison["store"], "Northline Home")
         self.assertEqual(comparison["requested_at"], "2026-12-06T12:00:00Z")
         self.assertEqual(first["sku"], second["sku"])
@@ -90,6 +106,8 @@ class RetailReturnsTests(unittest.TestCase):
                 self.assertEqual(parse_qs(location.query), {
                     "order_line_id": [case["order_line_id"]],
                     "requested_at": [REQUESTED_AT],
+                    "snapshot_id": [case["snapshot_id"]],
+                    "evaluation_version": [case["evaluation_version"]],
                 })
 
     def test_single_line_distinguishes_missing_evidence_and_invalid_requests(self):
@@ -123,8 +141,9 @@ class RetailReturnsTests(unittest.TestCase):
         self.assertEqual(result["policy"]["policy_id"], "RET-02")
         self.assertEqual(result["evidence"]["delivery"]["record_id"], "EV-E-DEL")
 
-    def test_reimport_recalculates_from_changed_order_and_policy_records(self):
+    def test_reimport_preserves_the_old_link_and_updates_the_active_snapshot(self):
         original = self.comparison()
+        original_second = original["cases"][1]
         policy_file = self.sources / "policies.json"
         policies = json.loads(policy_file.read_text())
         policies["versions"][1]["return_window_days"] = 21
@@ -140,6 +159,87 @@ class RetailReturnsTests(unittest.TestCase):
         self.assertEqual(first["policy"]["effective_from"], first["ordered_at"])
         self.assertEqual(second["status"], "eligible")
         self.assertEqual(second["deadline_at"], "2026-12-07T12:00:00Z")
+        self.assertNotEqual(second["snapshot_id"], original_second["snapshot_id"])
+
+        restarted = RetailReturnsService(self.sources, self.snapshot)
+        with patch.object(api, "service", restarted):
+            original_query = urlsplit(original_second["web_path"]).query
+            replay = self.client.get(f"{ELIGIBILITY_URL}?{original_query}")
+            self.assertEqual(replay.status_code, 200, replay.text)
+            self.assertEqual(replay.json(), original_second)
+            self.assertEqual(self.eligibility("LINE-B").json(), second)
+
+    def test_invalid_or_unavailable_replay_never_uses_the_current_snapshot(self):
+        self.assertEqual(
+            self.eligibility("LINE-B", snapshot_id="missing", evaluation_version=EVALUATION_VERSION).status_code,
+            410,
+        )
+        self.assertFalse(self.snapshot.exists())
+        current = self.eligibility("LINE-B").json()
+        self.assertEqual(self.eligibility("LINE-B", snapshot_id=current["snapshot_id"]).status_code, 422)
+        self.assertEqual(self.eligibility("LINE-B", evaluation_version=EVALUATION_VERSION).status_code, 422)
+        unavailable = self.eligibility(
+            "LINE-B", snapshot_id=current["snapshot_id"], evaluation_version="retail-returns-v0",
+        )
+        self.assertEqual(unavailable.status_code, 409)
+        self.assertNotIn("status", unavailable.json())
+
+    def test_legacy_snapshot_is_migrated_once_and_preserved_on_disk(self):
+        legacy = read_dataset(self.sources)
+        legacy.policies.versions[1].return_window_days = 21
+        legacy_bytes = legacy.model_dump_json().encode("utf-8")
+        self.legacy.parent.mkdir(parents=True)
+        self.legacy.write_bytes(legacy_bytes)
+
+        migrated = self.eligibility("LINE-B").json()
+        self.assertEqual(migrated["status"], "eligible")
+        self.assertEqual(migrated["snapshot_id"], build_snapshot(legacy).snapshot_id)
+        self.assertEqual(self.legacy.read_bytes(), legacy_bytes)
+
+        self.legacy.write_bytes(b"obsolete legacy file")
+        with patch.object(api, "service", RetailReturnsService(self.sources, self.snapshot)):
+            self.assertEqual(self.eligibility("LINE-B").json(), migrated)
+
+    def test_first_explicit_import_retains_the_legacy_history_before_activation(self):
+        legacy = read_dataset(self.sources)
+        legacy.policies.versions[1].return_window_days = 21
+        self.legacy.parent.mkdir(parents=True)
+        self.legacy.write_text(legacy.model_dump_json(), encoding="utf-8")
+        self.service.import_dataset(self.sources)
+        self.assertEqual(self.eligibility("LINE-B").json()["status"], "ineligible")
+        migrated = self.eligibility(
+            "LINE-B", snapshot_id=build_snapshot(legacy).snapshot_id, evaluation_version=EVALUATION_VERSION,
+        )
+        self.assertEqual(migrated.status_code, 200, migrated.text)
+        self.assertEqual(migrated.json()["status"], "eligible")
+
+    def test_concurrent_boot_and_repeated_import_share_one_immutable_record(self):
+        workers = 4
+        ready = Barrier(workers)
+
+        def start_service(_index):
+            service = RetailReturnsService(self.sources, self.snapshot)
+            ready.wait(timeout=5)
+            current = service.load_snapshot()
+            service.import_dataset(self.sources)
+            return current.snapshot_id
+
+        with ThreadPoolExecutor(max_workers=workers) as executor:
+            ids = set(executor.map(start_service, range(workers)))
+        with closing(sqlite3.connect(self.snapshot)) as connection:
+            stored = connection.execute("SELECT snapshot_id FROM snapshots").fetchall()
+        self.assertEqual(len(ids), 1)
+        self.assertEqual(stored, [(next(iter(ids)),)])
+
+    def test_invalid_legacy_or_sqlite_data_returns_503(self):
+        self.legacy.parent.mkdir(parents=True)
+        self.legacy.write_text("invalid legacy snapshot", encoding="utf-8")
+        with self.assertLogs(api.logger, level="ERROR"):
+            self.assertEqual(self.eligibility("LINE-B").status_code, 503)
+        self.legacy.unlink()
+        self.snapshot.write_bytes(b"invalid SQLite database")
+        with self.assertLogs(api.logger, level="ERROR"):
+            self.assertEqual(self.eligibility("LINE-B").status_code, 503)
 
     def test_evaluation_honors_exact_deadline_and_missing_or_final_sale_evidence(self):
         dataset = self.service.load()
@@ -162,6 +262,32 @@ class RetailReturnsTests(unittest.TestCase):
         with self.assertRaisesRegex(ValueError, "Unknown order ORD-ABSENT"):
             self.service.import_dataset(self.sources)
         self.assertEqual(self.comparison(), original)
+
+    def test_deadline_overflow_cannot_replace_the_active_snapshot(self):
+        original = self.eligibility("LINE-B").json()
+        policy_file = self.sources / "policies.json"
+        policies = json.loads(policy_file.read_text())
+        events_file = self.sources / "fulfillment_events.csv"
+        events = events_file.read_text()
+        late_delivery = events.replace(
+            "EV-D2-DEL,LINE-D2,delivered,2026-11-28T12:00:00Z",
+            "EV-D2-DEL,LINE-D2,delivered,9999-12-31T12:00:00Z",
+        )
+
+        for days, records, affected_line in ((10**9, events, "LINE-B"), (14, late_delivery, "LINE-D2")):
+            with self.subTest(days=days, affected_line=affected_line):
+                policies["versions"][1]["return_window_days"] = days
+                policy_file.write_text(json.dumps(policies))
+                events_file.write_text(records)
+                with self.assertRaisesRegex(ValueError, f"Return deadline for {affected_line}.*date range"):
+                    self.service.import_dataset(self.sources)
+
+                current = self.eligibility("LINE-B")
+                self.assertEqual(current.status_code, 200, current.text)
+                self.assertEqual(current.json(), original)
+                replay = self.client.get(f"{ELIGIBILITY_URL}?{urlsplit(original['web_path']).query}")
+                self.assertEqual(replay.status_code, 200, replay.text)
+                self.assertEqual(replay.json(), original)
 
     def test_import_rejects_a_comparison_without_an_order_line(self):
         questions_file = self.sources / "questions.json"

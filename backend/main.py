@@ -2401,5 +2401,7 @@ from ontology_design.api import router as ontology_design_router
 app.include_router(ontology_design_router)
 
 from retail_returns.api import router as retail_returns_router
+from retail_returns.policy_review import router as retail_policy_review_router
 
 app.include_router(retail_returns_router)
+app.include_router(retail_policy_review_router)
