@@ -1,6 +1,6 @@
 # Release process
 
-GitHub Releases are versioned snapshots of this repository's runnable Pet Food reference implementation. They do not certify production readiness or cross-domain behavior.
+GitHub Releases are versioned snapshots of the application and its bundled demos, including Retail Returns and Pet Food. They do not certify production readiness or cross-domain behavior.
 
 ## Version policy
 
@@ -10,7 +10,7 @@ GitHub Releases are versioned snapshots of this repository's runnable Pet Food r
 
 ## Decide the version for every feature PR
 
-Every PR must select exactly one release impact in the [PR template](../.github/pull_request_template.md). CI checks the selection on PR creation, updates, and body edits. The version covers the whole repository, including the UI, API, Pet Food schema, and sample-data contract.
+Every PR must select exactly one release impact in the [PR template](../.github/pull_request_template.md). CI checks the selection on PR creation, updates, and body edits. The version covers the whole repository, including the UI, API, runtime schemas, and sample-data contracts.
 
 | Impact | Use when | Next version after `v0.1.0` |
 | --- | --- | --- |

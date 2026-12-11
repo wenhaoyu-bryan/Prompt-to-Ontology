@@ -12,6 +12,7 @@ import dataProvider from "./providers/dataProvider";
 
 import AppLayout from "./components/layout/AppLayout";
 import LoginPage from "./pages/login";
+import RetailReturnsPage from "./pages/retailReturns";
 import DashboardPage from "./pages/dashboard";
 import ObjectsPage from "./pages/objects";
 import GraphPage from "./pages/graph";
@@ -48,6 +49,7 @@ function AppInner() {
       routerProvider={routerBindings}
       notificationProvider={notificationProvider}
       resources={[
+        { name: "returns", list: "/returns", meta: { label: "Retail returns" } },
         { name: "dashboard", list: "/dashboard", meta: { label: "Dashboard" } },
         { name: "objects", list: "/objects", meta: { label: "Objects" } },
         { name: "graph", list: "/graph", meta: { label: "Graph" } },
@@ -65,7 +67,8 @@ function AppInner() {
       <Routes>
         <Route path="/login" element={<LoginPage />} />
         <Route element={<ProtectedLayout />}>
-          <Route index element={<Navigate to="/dashboard" replace />} />
+          <Route index element={<Navigate to="/returns" replace />} />
+          <Route path="/returns" element={<RetailReturnsPage />} />
           <Route path="/dashboard" element={<DashboardPage />} />
           <Route path="/objects" element={<ObjectsPage />} />
           <Route path="/graph" element={<GraphPage />} />
@@ -80,7 +83,7 @@ function AppInner() {
           <Route path="/rule-studio" element={<RuleStudioPage />} />
           <Route path="/agent-traces" element={<AgentTracePage />} />
           <Route path="/demo-center" element={<DemoCenterPage />} />
-          <Route path="*" element={<Navigate to="/dashboard" replace />} />
+          <Route path="*" element={<Navigate to="/returns" replace />} />
         </Route>
       </Routes>
     </Refine>

@@ -1,0 +1,6 @@
+order_line_id,order_id,sku,product_name,final_sale_at_purchase
+LINE-A,ORD-A,LT-001,Arc Desk Lamp,false
+LINE-B,ORD-B,LT-001,Arc Desk Lamp,false
+LINE-C,ORD-C,LT-001,Arc Desk Lamp,false
+LINE-D1,ORD-D,LT-001,Arc Desk Lamp,false
+LINE-D2,ORD-D,SH-001,Spare Shade,true

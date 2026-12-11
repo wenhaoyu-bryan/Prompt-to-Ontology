@@ -1,0 +1,32 @@
+{
+  "questions": [
+    {
+      "id": "RET-Q01",
+      "question_en": "Is LINE-A eligible for a return? Identify the applicable policy version and the records used to decide.",
+      "question_zh": "LINE-A 这盏台灯可以退吗？指出适用的政策版本和做出判断所用的记录。",
+      "order_line_ids": ["LINE-A"],
+      "requested_at": "2026-12-06T12:00:00Z"
+    },
+    {
+      "id": "RET-Q02",
+      "question_en": "Is LINE-B eligible for a return? Identify the applicable policy version and the records used to decide.",
+      "question_zh": "LINE-B 这盏台灯可以退吗？指出适用的政策版本和做出判断所用的记录。",
+      "order_line_ids": ["LINE-B"],
+      "requested_at": "2026-12-06T12:00:00Z"
+    },
+    {
+      "id": "RET-Q03",
+      "question_en": "Can the return eligibility of LINE-C be determined from the available records? Identify any missing evidence.",
+      "question_zh": "现有记录能判断 LINE-C 是否可以退吗？如有缺失，请说明缺少哪条证据。",
+      "order_line_ids": ["LINE-C"],
+      "requested_at": "2026-12-06T12:00:00Z"
+    },
+    {
+      "id": "RET-Q04",
+      "question_en": "Which items on order ORD-D are eligible for a return? Evaluate LINE-D1 and LINE-D2 separately and explain each outcome.",
+      "question_zh": "订单 ORD-D 里的哪些商品可以退？请分别判断 LINE-D1 和 LINE-D2，并解释各自的结果。",
+      "order_line_ids": ["LINE-D1", "LINE-D2"],
+      "requested_at": "2026-12-06T12:00:00Z"
+    }
+  ]
+}

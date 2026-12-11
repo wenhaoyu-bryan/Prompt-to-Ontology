@@ -5,6 +5,9 @@
     "demoTag": "宠物食品本体演示"
   },
   "nav": {
+    "groupDemo": "演示",
+    "retailReturns": "电商退货",
+    "petFoodWorkspace": "宠物食品工作区",
     "dashboard": "仪表盘",
     "objects": "对象浏览器",
     "graph": "图谱浏览器",
@@ -84,7 +87,7 @@
     "username": "用户名",
     "password": "密码",
     "loginTitle": "登录 Prompt-to-Ontology",
-    "loginSubtitle": "本体运行时工作台 · 宠物食品演示",
+    "loginSubtitle": "本体与推理工作台",
     "loginButton": "登录",
     "loginError": "用户名或密码错误",
     "demoHint": "演示账号：demo / demo",

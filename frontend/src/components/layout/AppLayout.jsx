@@ -13,6 +13,7 @@ import {
 } from "antd";
 import {
   DashboardOutlined,
+  SwapOutlined,
   AppstoreOutlined,
   NodeIndexOutlined,
   ApartmentOutlined,
@@ -74,13 +75,17 @@ export default function AppLayout() {
 
   const menuItems = [
     {
+      key: "group-demo",
+      type: "group",
+      label: sidebarCollapsed ? null : t("nav.groupDemo"),
+      children: [
+        { key: "/returns", icon: <SwapOutlined />, label: t("nav.retailReturns") },
+      ],
+    },
+    {
       key: "group-workspace",
       type: "group",
-      label: !sidebarCollapsed
-        ? i18n.language.startsWith("zh")
-          ? "工作区"
-          : "Workspace"
-        : null,
+      label: sidebarCollapsed ? null : t("nav.petFoodWorkspace"),
       children: [
         {
           key: "/dashboard",
@@ -158,7 +163,7 @@ export default function AppLayout() {
     },
   ];
 
-  const currentKey = "/" + (location.pathname.split("/")[1] || "dashboard");
+  const currentKey = "/" + (location.pathname.split("/")[1] || "returns");
   const currentItem = menuItems
     .flatMap((item) => item.children || [])
     .find((item) => item.key === currentKey);

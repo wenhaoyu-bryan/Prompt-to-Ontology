@@ -5,6 +5,9 @@
     "demoTag": "Pet Food Ontology Demo"
   },
   "nav": {
+    "groupDemo": "Demo",
+    "retailReturns": "Retail returns",
+    "petFoodWorkspace": "Pet Food workspace",
     "dashboard": "Dashboard",
     "objects": "Object Explorer",
     "graph": "Graph Explorer",
@@ -84,7 +87,7 @@
     "username": "Username",
     "password": "Password",
     "loginTitle": "Sign in to Prompt-to-Ontology",
-    "loginSubtitle": "Operational Ontology Runtime · Pet Food Demo",
+    "loginSubtitle": "Ontology & reasoning workspace",
     "loginButton": "Sign In",
     "loginError": "Invalid username or password",
     "demoHint": "Demo credentials: demo / demo",
