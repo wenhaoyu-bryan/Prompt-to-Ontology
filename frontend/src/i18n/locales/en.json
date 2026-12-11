@@ -382,6 +382,7 @@
     "demoMode": "Demo Mode",
     "demoRefresh": "Refresh",
     "demoCurrentMode": "Current mode",
+    "demoResetDisabled": "Reset is disabled. To enable it for a disposable local demo, allow demo writes and reset in the server configuration.",
     "demoResetSeeded": "Reset to Seeded Demo",
     "demoResetClean": "Reset to Clean Graph Build Mode",
     "demoResetTitle": "Reset Demo ({{mode}})",

@@ -52,6 +52,7 @@ export default function SettingsPage() {
   useEffect(() => { loadDemoState(); }, [loadDemoState]);
 
   const handleDemoReset = (resetMode) => {
+    if (demoState?.reset_enabled !== true) return;
     const msg = resetMode === 'seeded'
       ? t('settings.demoResetSeededConfirm')
       : t('settings.demoResetCleanConfirm');
@@ -234,6 +235,7 @@ export default function SettingsPage() {
                 <Button
                   type="primary"
                   icon={<ExperimentOutlined />}
+                  disabled={demoState.reset_enabled !== true}
                   loading={demoLoading}
                   onClick={() => handleDemoReset('seeded')}
                 >
@@ -243,6 +245,7 @@ export default function SettingsPage() {
               <Col>
                 <Button
                   icon={<DeleteOutlined />}
+                  disabled={demoState.reset_enabled !== true}
                   loading={demoLoading}
                   onClick={() => handleDemoReset('clean')}
                 >
@@ -250,6 +253,9 @@ export default function SettingsPage() {
                 </Button>
               </Col>
             </Row>
+            {demoState.reset_enabled !== true && (
+              <Text type="secondary">{t('settings.demoResetDisabled')}</Text>
+            )}
           </Space>
         ) : (
           <Text type="secondary">{t('common.loading')}</Text>

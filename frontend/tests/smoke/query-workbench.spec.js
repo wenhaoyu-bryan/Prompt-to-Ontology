@@ -74,6 +74,15 @@ test("a real answer links to its runtime relationship and returns to the same tu
   );
 });
 
+test("incomplete risk evidence is visible in the collapsed answer", async ({ page }) => {
+  await page.goto("/agent");
+  await ask(page, "解释 PF004 的风险");
+
+  const answer = page.getByTestId("query-answer");
+  await expect(answer.locator(":scope > .query-markdown")).toContainText("无法判定");
+  await expect(answer.locator(".query-full-answer:not([open])")).toBeVisible();
+});
+
 test("follow-up context, earlier answers, rename and archive survive reload", async ({
   page,
 }) => {

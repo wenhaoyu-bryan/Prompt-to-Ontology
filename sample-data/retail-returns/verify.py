@@ -197,7 +197,26 @@ def decide(line, policy, delivery, requested_at):
     }
 
 
+def verify_bindings():
+    try:
+        bindings = read_json("bindings.json")
+    except FileNotFoundError:
+        # Older datasets imply the standard CSV bindings when the file is absent.
+        return
+    if bindings.get("delivery_relationship") != {
+        "source_key": "order_lines.csv.order_line_id",
+        "target_key": "fulfillment_events.csv.order_line_id",
+        "event_type": "delivered",
+    }:
+        raise ValueError("delivery_relationship_unbound: order lines must be bound to delivery events")
+    if bindings.get("delivery_time") != "fulfillment_events.csv.event_at":
+        raise ValueError("delivery_time_unbound: delivery time is not bound")
+    if bindings.keys() - {"delivery_relationship", "delivery_time"}:
+        raise ValueError("bindings.json contains unsupported fields")
+
+
 def verify():
+    verify_bindings()
     answers = derive_answers()
     gold = json_records(read_json("gold.json"), "answers", "id", "gold.json")
     if answers.keys() != gold.keys():

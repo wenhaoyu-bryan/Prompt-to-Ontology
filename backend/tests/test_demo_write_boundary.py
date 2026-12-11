@@ -2,7 +2,7 @@
 
 import os
 import unittest
-from unittest.mock import patch
+from unittest.mock import Mock, patch
 
 from fastapi.testclient import TestClient
 
@@ -39,6 +39,22 @@ class DemoWriteBoundaryTests(unittest.TestCase):
         with patch.dict(os.environ, {"ENABLE_LEGACY_DEMO_WRITES": "true"}):
             response = self.client.post("/api/dataset/clear", json={})
         self.assertEqual(response.status_code, 400)
+
+    def test_demo_state_advertises_reset_only_when_both_switches_allow_it(self):
+        from demo_admin import DemoAdminService
+
+        service = Mock(spec=DemoAdminService)
+        service.is_enabled.side_effect = DemoAdminService.is_enabled
+        service.get_state.return_value.model_dump.return_value = {"mode": "seeded"}
+        with patch("main._get_demo_admin_service", return_value=service):
+            for writes, admin, enabled in [("false", "true", False), ("true", "false", False), ("true", "true", True)]:
+                with self.subTest(writes=writes, admin=admin), patch.dict(os.environ, {
+                    "ENABLE_LEGACY_DEMO_WRITES": writes,
+                    "DEMO_ADMIN_ENABLED": admin,
+                }):
+                    response = self.client.get("/api/demo/state")
+                    self.assertEqual(response.status_code, 200, response.text)
+                    self.assertEqual(response.json(), {"mode": "seeded", "reset_enabled": enabled})
 
 
 if __name__ == "__main__":

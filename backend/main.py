@@ -118,13 +118,17 @@ async def protect_model_routes(request, call_next):
     return await call_next(request)
 
 
+def legacy_demo_writes_enabled() -> bool:
+    return os.getenv("ENABLE_LEGACY_DEMO_WRITES", "false").lower() == "true"
+
+
 def require_legacy_demo_writes() -> None:
     """Keep direct-write demo APIs closed unless the operator opts in locally.
 
     This is a demo safety switch, not authentication or approval. The reviewed
     import path has separate endpoints below.
     """
-    if os.getenv("ENABLE_LEGACY_DEMO_WRITES", "false").lower() != "true":
+    if not legacy_demo_writes_enabled():
         raise HTTPException(
             status_code=403,
             detail="Direct demo writes are disabled. Use Import Plan + Review Queue, or explicitly enable ENABLE_LEGACY_DEMO_WRITES for a local demo.",
@@ -363,6 +367,12 @@ class ModelBindingsRequest(BaseModel):
     query: str | None
 
 
+class ModelBindingsPatch(BaseModel):
+    model_config = {"extra": "forbid"}
+    build: str | None = None
+    query: str | None = None
+
+
 def _model_registry_call(fn, *args):
     try:
         return fn(*args)
@@ -414,6 +424,13 @@ def api_model_bindings(req: ModelBindingsRequest):
     from llm_config_manager import set_bindings
 
     return _model_registry_call(set_bindings, req.model_dump())
+
+
+@app.patch("/api/llm/bindings")
+def api_update_model_bindings(req: ModelBindingsPatch):
+    from llm_config_manager import set_bindings
+
+    return _model_registry_call(set_bindings, req.model_dump(exclude_unset=True))
 
 
 @app.get("/api/graph")
@@ -1822,7 +1839,10 @@ def _get_demo_admin_service():
 def api_demo_state():
     """Return current demo state."""
     svc = _get_demo_admin_service()
-    return svc.get_state().model_dump()
+    return {
+        **svc.get_state().model_dump(),
+        "reset_enabled": legacy_demo_writes_enabled() and svc.is_enabled(),
+    }
 
 
 @app.post("/api/demo/reset", dependencies=[Depends(require_legacy_demo_writes)])

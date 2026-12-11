@@ -2,7 +2,10 @@ import json
 import os
 import tempfile
 import unittest
+from types import SimpleNamespace
 from unittest.mock import patch, Mock
+
+import requests
 
 import llm_config_manager as cfg
 import llm_client
@@ -169,6 +172,94 @@ class ModelConnectionsTest(unittest.TestCase):
         )
         self.assertEqual(
             client.delete("/api/llm/connections/" + ident).status_code, 409
+        )
+
+    def test_openai_probe_requires_a_completion_not_just_http_success(self):
+        from fastapi.testclient import TestClient
+        from main import app
+
+        client = TestClient(app)
+        profile = dict(self.profile, provider="openai_compatible")
+        for body, content_type in (
+            ("<html>Test gateway error</html>", "text/html"),
+            (
+                json.dumps({"error": {"message": self.profile["api_key"]}}),
+                "application/json",
+            ),
+            (json.dumps({"choices": [{"message": {"content": " "}}]}), "application/json"),
+            (json.dumps({"choices": [{"message": {"content": "<think>reasoning only</think>"}}]}), "application/json"),
+            (json.dumps({"choices": [{"message": {"content": "<think>reasoning only"}}]}), "application/json"),
+            (json.dumps({"choices": []}), "application/json"),
+        ):
+            with self.subTest(content_type=content_type, body_length=len(body)):
+                upstream = requests.Response()
+                upstream.status_code = 200
+                upstream.headers["Content-Type"] = content_type
+                upstream._content = body.encode()
+                with patch("requests.post", return_value=upstream):
+                    result = client.post("/api/llm/connections/test", json=profile)
+                self.assertEqual(result.status_code, 200)
+                self.assertFalse(result.json()["ok"])
+                self.assertEqual(result.json()["error_type"], "invalid_response")
+                self.assertNotIn(self.profile["api_key"], result.text)
+
+        for completion in (
+            {"message": {"role": "assistant", "content": "ok"}},
+            {"message": {"role": "assistant", "content": "<think>reasoning</think>ok"}},
+            {"messages": [{"content": "ok"}]},
+        ):
+            with self.subTest(completion=completion):
+                upstream = Mock()
+                upstream.json.return_value = {"choices": [completion]}
+                with patch("requests.post", return_value=upstream):
+                    result = client.post("/api/llm/connections/test", json=profile).json()
+                self.assertTrue(result["ok"])
+
+    def test_anthropic_probe_requires_text_in_the_message(self):
+        for content, expected in (
+            ([SimpleNamespace(type="text", text="ok")], True),
+            ([SimpleNamespace(type="thinking", thinking="working")], False),
+            ([], False),
+        ):
+            with self.subTest(content=content):
+                transport = Mock()
+                transport.messages.create.return_value = SimpleNamespace(
+                    role="assistant", content=content
+                )
+                with patch("anthropic.Anthropic", return_value=transport):
+                    result = cfg.test_connection_draft(self.profile)
+                self.assertEqual(result["ok"], expected)
+                if not expected:
+                    self.assertEqual(result["error_type"], "invalid_response")
+
+    def test_independent_binding_updates_preserve_other_agent(self):
+        from fastapi.testclient import TestClient
+        from main import app
+
+        build = cfg.save_connection(self.profile)["connections"][0]["id"]
+        query = cfg.save_connection(dict(self.profile, name="query"))["connections"][1]["id"]
+        client = TestClient(app)
+        url = "/api/llm/bindings"
+
+        self.assertEqual(client.put(url, json={"build": build}).status_code, 422)
+        self.assertEqual(client.patch(url, json={}).status_code, 400)
+        self.assertEqual(client.patch(url, json={"archived": None}).status_code, 422)
+        self.assertEqual(client.patch(url, json={"build": build}).status_code, 200)
+        saved = client.patch(url, json={"query": query})
+        self.assertEqual(saved.status_code, 200)
+        self.assertEqual(saved.json()["bindings"], {"build": build, "query": query})
+
+        self.assertEqual(client.patch(url, json={"query": "missing"}).status_code, 400)
+        self.assertEqual(
+            cfg.connections_snapshot()["bindings"], {"build": build, "query": query}
+        )
+        self.assertEqual(
+            client.patch(url, json={"build": None}).json()["bindings"],
+            {"build": None, "query": query},
+        )
+        self.assertEqual(
+            client.put(url, json={"build": None, "query": None}).json()["bindings"],
+            {"build": None, "query": None},
         )
 
     def test_key_is_bound_to_endpoint_for_save_and_test(self):

@@ -57,12 +57,17 @@ OpenAI 兼容服务可设置 `LLM_BACKEND=openai_compatible` 并配合 `OPENAI_*
 
 ## 重置演示数据
 
-通过前端 Dashboard -> Reset & Import Demo Data，或通过 API：
+默认配置会在空图谱上载入 Pet Food 演示数据。若需要重置可丢弃的本地环境，在 `.env` 设置 `ENABLE_LEGACY_DEMO_WRITES=true` 和 `DEMO_ADMIN_ENABLED=true`，再运行 `docker compose up -d --force-recreate backend`。
+
+在前端打开 **Settings → Demo Mode**，选择重置为预置演示或空图构建模式。也可以通过 API 重置为预置演示。此操作会清空当前演示图谱及相关工作流状态，然后重新载入 Pet Food。
 
 ```bash
-curl -X POST http://localhost:8765/api/demo/reset
-curl -X POST http://localhost:8765/api/demo/seed
+curl -fsS -X POST http://localhost:8765/api/demo/reset \
+  -H 'Content-Type: application/json' \
+  -d '{"mode":"seeded","confirm":true}'
 ```
+
+如需保留空图用于构建，请用 `"mode":"clean"`。如需在后端重启后仍保持空图，请同时设置 `AUTO_SEED_DEMO_DATA=false`。 [演示模式与重置说明](resettable-demo-mode.md)
 
 ## 故障排除
 

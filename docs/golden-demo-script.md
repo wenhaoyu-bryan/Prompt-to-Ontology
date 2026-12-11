@@ -11,8 +11,8 @@
 
 ### 数据准备
 
-1. 打开前端 → Dashboard
-2. 点击 "Reset & Import Demo Data" 或通过 API: `POST /api/demo/reset` + `POST /api/demo/seed`
+1. 用默认配置启动应用，后端会在空图上载入 Pet Food 演示数据。
+2. 如需重置已有的本地演示数据，按[演示模式说明](resettable-demo-mode.md)开启重置，再到 **Settings → Demo Mode** 选择 **Reset to Seeded Demo**。
 3. 确认 Graph Explorer 显示 12 个产品节点
 
 ## 演示路径 A：Seeded Demo（推荐）

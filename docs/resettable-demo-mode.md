@@ -51,6 +51,8 @@ This demonstrates the full Build Ontology path: data enters the graph only after
 
 ## How to use
 
+For a disposable local demo, set `ENABLE_LEGACY_DEMO_WRITES=true` and `DEMO_ADMIN_ENABLED=true` before using reset. In Compose, set both in `.env` and recreate the backend service.
+
 ### From the Settings page
 
 1. Open **Settings** from the sidebar
@@ -84,16 +86,16 @@ curl -X POST http://localhost:8765/api/demo/reset \
 
 ## Safety guard
 
-Reset endpoints are protected by the `DEMO_ADMIN_ENABLED` environment variable.
+Reset endpoints require both demo write settings.
 
-| Value | Behavior |
+| Configuration | Behavior |
 |---|---|
-| `true` (default) | Reset endpoints are available |
-| `false` or unset | Reset endpoints return HTTP 403 |
+| `ENABLE_LEGACY_DEMO_WRITES=true` and `DEMO_ADMIN_ENABLED=true` | Reset endpoints are available |
+| Either setting disabled (the default for direct demo writes) | Reset endpoints return HTTP 403 |
 
 All reset actions require `"confirm": true` in the request body. Without it, the endpoint returns HTTP 400.
 
-> **Warning:** Never enable `DEMO_ADMIN_ENABLED` in production. These endpoints delete all graph data and review queue state.
+Use reset settings only for disposable local data. Reset deletes the current demo graph and review queue state.
 
 ---
 
@@ -101,6 +103,7 @@ All reset actions require `"confirm": true` in the request body. Without it, the
 
 | Variable | Default | Description |
 |---|---|---|
+| `ENABLE_LEGACY_DEMO_WRITES` | `false` | Opt in to direct demo writes |
 | `DEMO_ADMIN_ENABLED` | `true` | Enable demo reset endpoints |
 | `AUTO_SEED_DEMO_DATA` | `true` | Auto-seed Pet Food data on startup if graph is empty |
 

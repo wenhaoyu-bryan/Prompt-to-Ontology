@@ -13,6 +13,15 @@ load_dotenv()
 
 LLM_BACKEND = os.environ.get("LLM_BACKEND", "minimax")
 
+
+def strip_reasoning_tags(content: str) -> str:
+    """Return the visible text from an OpenAI-compatible assistant reply."""
+    previous = None
+    while content != previous:
+        previous = content
+        content = re.sub(r'<think>[\s\S]*?</think>', '', content)
+    return re.sub(r'<think>[\s\S]*$', '', content).strip()
+
 # ============================================================
 # 工具定义 (OpenAI function-calling 格式)
 # ============================================================
@@ -391,16 +400,7 @@ def _call_openai_compat(messages: list[dict], tools: list[dict] | None = None, t
     data = resp.json()
     choice = data.get("choices", [{}])[0]
     msg = choice.get("message") or choice.get("messages", [{}])[0]
-    # 去掉 MiniMax 的 <think>...</think> 包装块
-    raw = msg.get("content", "") or ""
-    # 递归剥离所有 think 标签
-    prev = None
-    while prev != raw:
-        prev = raw
-        raw = re.sub(r'<think>[\s\S]*?</think>', '', raw)
-    # 如果还有未闭合的 <think>
-    raw = re.sub(r'<think>[\s\S]*$', '', raw)
-    msg["content"] = raw.strip()
+    msg["content"] = strip_reasoning_tags(msg.get("content") or "")
     return {"message": msg, "model": data.get("model"), "usage": data.get("usage")}
 
 

@@ -7,6 +7,7 @@ from unittest.mock import MagicMock, Mock, patch
 
 from neo4j.exceptions import IncompleteCommit, ServiceUnavailable
 
+import ontology
 from review_queue import service, storage
 from review_queue.graph_writer import apply_review_item_to_graph
 from review_queue.models import ReviewApplyResult, ReviewBatch, ReviewItem, ReviewItemType
@@ -171,16 +172,35 @@ class ReviewServiceTests(unittest.TestCase):
         storage.insert_bundle(ReviewBatch(id="review-batch"), [assisted_link(), assisted_object()])
 
     def test_retryable_error_keeps_approval_and_success_clears_error(self):
-        with patch.object(service, "apply_review_item_to_graph", side_effect=[
-            ReviewApplyResult(item_id="review-object", status="retryable", error="Graph unavailable"),
-            ReviewApplyResult(item_id="review-object", status="applied", applied=True),
-        ]):
+        with (
+            patch.object(service, "apply_review_item_to_graph", side_effect=[
+                ReviewApplyResult(item_id="review-object", status="retryable", error="Graph unavailable"),
+                ReviewApplyResult(item_id="review-object", status="applied", applied=True),
+            ]),
+            patch("ontology.refresh_graph") as refresh,
+        ):
             service.apply_review_item("review-object")
             self.assertEqual(storage.get_item("review-object").status.value, "approved")
             self.assertEqual(storage.get_item("review-object").apply_error, "Graph unavailable")
+            refresh.assert_not_called()
             service.apply_review_item("review-object")
+            refresh.assert_called_once_with()
         self.assertEqual(storage.get_item("review-object").status.value, "applied")
         self.assertEqual(storage.get_item("review-object").apply_error, "")
+
+    def test_failed_refresh_drops_stale_cache_after_committed_item(self):
+        with (
+            patch.object(service, "apply_review_item_to_graph", return_value=ReviewApplyResult(
+                item_id="review-object", status="applied", applied=True,
+            )),
+            patch.object(ontology, "_ontology_graph", object()),
+            patch.object(ontology, "build_graph", side_effect=ServiceUnavailable("Graph unavailable")),
+            self.assertLogs(service.logger, level="WARNING"),
+        ):
+            result = service.apply_review_item("review-object")
+            self.assertTrue(result.applied)
+            self.assertIsNone(ontology._ontology_graph)
+        self.assertEqual(storage.get_item("review-object").status.value, "applied")
 
     def test_batch_orders_objects_before_links_and_reports_partial_apply(self):
         def write(item):

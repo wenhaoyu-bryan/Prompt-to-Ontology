@@ -125,6 +125,7 @@ class Comparison(SnapshotProvenance):
     store: str
     requested_at: UtcTimestamp
     cases: list[Eligibility]
+    policies: list[PolicyVersion]
 
 
 class OrderLineNotFoundError(LookupError):
@@ -418,6 +419,7 @@ class RetailReturnsService:
             **provenance.model_dump(),
             store=dataset.policies.shop,
             requested_at=dataset.comparison[0].requested_at,
+            policies=sorted(dataset.policies.versions, key=lambda policy: policy.effective_from),
             cases=[
                 evaluate(dataset, case.order_line_ids[0], case.requested_at, provenance=provenance)
                 for case in dataset.comparison

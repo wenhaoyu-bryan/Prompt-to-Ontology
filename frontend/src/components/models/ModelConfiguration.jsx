@@ -177,8 +177,7 @@ export default function ModelConfiguration({ onStatusChange, onBusyChange }) {
     try {
       accept(
         (
-          await api.put("/llm/bindings", {
-            ...registry.bindings,
+          await api.patch("/llm/bindings", {
             [agent]: value === DEFAULT ? null : value,
           })
         ).data,
@@ -641,7 +640,11 @@ export default function ModelConfiguration({ onStatusChange, onBusyChange }) {
           <Alert
             type={result.ok ? "success" : "error"}
             showIcon
-            title={result.message}
+            title={
+              zh && result.error_type === "invalid_response"
+                ? "服务商没有返回可用的模型回复。请检查协议、API 基础地址和模型 ID。"
+                : result.message
+            }
             description={
               result.latency_ms != null ? `${result.latency_ms} ms` : undefined
             }

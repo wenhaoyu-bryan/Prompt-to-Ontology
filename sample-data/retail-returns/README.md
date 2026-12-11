@@ -47,6 +47,6 @@ python3 verify.py
 
 From the repository root, the equivalent command is `python3 sample-data/retail-returns/verify.py`.
 
-The verifier reads questions, source records, and policy versions, then checks its line-level decisions, policy IDs, and source locators against the separate expected results in `gold.json`. For this fictional store, the window runs from recorded delivery through the exact UTC deadline, inclusive. A final-sale item is ineligible and a shipment event cannot establish delivery.
+The verifier checks the order-line relationship and delivery time in `bindings.json`, then compares line-level decisions, policy IDs, and source locators with the expected results in `gold.json`. Older datasets without a bindings file use the standard CSV bindings. If you include the file, both bindings must be present. The window runs from recorded delivery through the exact UTC deadline, inclusive. A final-sale item is ineligible and a shipment event cannot establish delivery.
 
 The store, records, and policy dates are synthetic. Shopify's documentation on order-time rules and final-sale exceptions inspired the example. [Shopify Help Center](https://help.shopify.com/en/manual/fulfillment/managing-orders/returns/return-rules)

@@ -215,6 +215,7 @@ test("clicking the active schema tab retains unsaved definition edits", async ({
 
 test("model settings preserve assignments without exposing saved keys", async ({
   page,
+  context,
   request,
 }) => {
   const before = await (await request.get("/api/llm/connections")).json();
@@ -232,14 +233,18 @@ test("model settings preserve assignments without exposing saved keys", async ({
   expect(created.ok()).toBeTruthy();
   expect(await created.text()).not.toContain(key);
   const id = (await created.json()).connections.find((c) => c.name === name).id;
+  const otherTab = await context.newPage();
   try {
     await page.goto("/models");
     await expect(page.locator(".sidebar-brand")).not.toContainText("Pet Food");
+    // Both tabs load the same snapshot before either assignment is saved.
+    await otherTab.goto("/models");
+    await expect(otherTab.getByLabel("Graph query model")).toBeEnabled();
     await page.getByLabel("Assisted build model").click();
-    const saved = page.waitForResponse(
-      (r) =>
-        r.url().endsWith("/api/llm/bindings") && r.request().method() === "PUT",
-    );
+    const writesBindings = (r) =>
+      r.url().endsWith("/api/llm/bindings") &&
+      ["PUT", "PATCH"].includes(r.request().method());
+    const saved = page.waitForResponse(writesBindings);
     await page
       .locator(".ant-select-item-option-content")
       .filter({ hasText: name })
@@ -249,6 +254,17 @@ test("model settings preserve assignments without exposing saved keys", async ({
     const current = await (await request.get("/api/llm/connections")).json();
     expect(current.bindings.build).toBe(id);
     expect(current.bindings.query).toBe(before.bindings.query);
+    await otherTab.getByLabel("Graph query model").click();
+    const secondSave = otherTab.waitForResponse(writesBindings);
+    await otherTab
+      .locator(".ant-select-item-option-content")
+      .filter({ hasText: name })
+      .click();
+    const secondResult = await secondSave;
+    expect(secondResult.ok()).toBeTruthy();
+    expect((await secondResult.json()).bindings).toEqual({ build: id, query: id });
+    expect(secondResult.request().postDataJSON()).toEqual({ query: id });
+
     await page.getByRole("button", { name, exact: true }).click();
     await expect(page.getByLabel("API key", { exact: true })).toHaveValue("");
     await page
@@ -273,6 +289,7 @@ test("model settings preserve assignments without exposing saved keys", async ({
         .model,
     ).toBe("ui-contract-revised");
   } finally {
+    await otherTab.close();
     await request.put("/api/llm/bindings", { data: before.bindings });
     await request.delete("/api/llm/connections/" + id);
   }

@@ -5,6 +5,8 @@ import json
 from pathlib import Path
 import shutil
 import sqlite3
+import subprocess
+import sys
 from tempfile import TemporaryDirectory
 import unittest
 from unittest.mock import patch
@@ -208,6 +210,46 @@ class RetailPolicyReviewTests(unittest.TestCase):
             "question_id": "RET-Q03", "order_line_id": "LINE-C", "reason": "missing_order_line",
         }])
         self.assertNotIn("LINE-C", {case["order_line_id"] for case in impact["cases"]})
+
+    def test_comparison_includes_policy_versions_outside_the_two_demo_orders(self):
+        shutil.copytree(FIXTURE, self.sources)
+        manifest = self.sources / "policies.json"
+        policies = json.loads(manifest.read_text())
+        policies["versions"].append({
+            "policy_id": "RET-03",
+            "effective_from": "2026-11-20T00:00:00Z",
+            "return_window_days": 3,
+            "final_sale_excluded": True,
+        })
+        manifest.write_text(json.dumps(policies))
+        self.service.import_dataset(self.sources)
+
+        response = self.client.get(f"{PREFIX}/comparison")
+        self.assertEqual(response.status_code, 200, response.text)
+        comparison = response.json()
+        self.assertEqual([case["policy"]["policy_id"] for case in comparison["cases"]], ["RET-01", "RET-02"])
+        self.assertEqual([policy["policy_id"] for policy in comparison["policies"]], ["RET-01", "RET-02", "RET-03"])
+        preview = self.client.get(f"{PREFIX}/policy-impact", params={
+            "policy_id": "RET-03", "return_window_days": 14,
+            "snapshot_id": comparison["snapshot_id"], "evaluation_version": comparison["evaluation_version"],
+        })
+        self.assertEqual(preview.status_code, 200, preview.text)
+        line_d1 = next(case for case in preview.json()["cases"] if case["order_line_id"] == "LINE-D1")
+        self.assertEqual((line_d1["before"]["status"], line_d1["after"]["status"]), ("ineligible", "eligible"))
+
+    def test_standalone_fixture_check_rejects_unbound_delivery_time(self):
+        shutil.copytree(FIXTURE, self.sources)
+        script = self.sources / "verify.py"
+        bindings_path = self.sources / "bindings.json"
+        valid = subprocess.run([sys.executable, str(script)], capture_output=True, text=True, check=False)
+        self.assertEqual(valid.returncode, 0, valid.stderr)
+        bindings = json.loads(bindings_path.read_text())
+        del bindings["delivery_time"]
+        bindings_path.write_text(json.dumps(bindings))
+
+        invalid = subprocess.run([sys.executable, str(script)], capture_output=True, text=True, check=False)
+        self.assertNotEqual(invalid.returncode, 0, invalid.stdout)
+        self.assertIn("delivery_time_unbound", invalid.stderr)
 
     def test_preview_checks_policy_and_snapshot_against_the_requested_version(self):
         baseline = self.eligibility("LINE-B")

@@ -382,6 +382,7 @@
     "demoMode": "演示模式",
     "demoRefresh": "刷新",
     "demoCurrentMode": "当前模式",
+    "demoResetDisabled": "演示重置已禁用。如需在可丢弃数据的本地环境使用，请在服务端配置中开启演示写入和重置。",
     "demoResetSeeded": "重置为完整演示模式",
     "demoResetClean": "重置为空白图谱构建模式",
     "demoResetTitle": "重置演示（{{mode}}）",

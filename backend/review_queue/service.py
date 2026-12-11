@@ -125,7 +125,18 @@ def reject_review_item(item_id: str, decision: ReviewDecision) -> ReviewItem:
 def apply_review_item(item_id: str) -> ReviewApplyResult:
     """Apply an approved review item to the graph."""
     with _apply_lock:
-        return _apply_review_item(item_id)
+        result = _apply_review_item(item_id)
+        if result.applied:
+            _refresh_runtime_graph()
+        return result
+
+
+def _refresh_runtime_graph() -> None:
+    try:
+        from ontology import refresh_graph
+        refresh_graph()
+    except Exception as e:
+        logger.warning("Failed to refresh graph after review apply: %s", e)
 
 
 def _apply_review_item(item_id: str) -> ReviewApplyResult:
@@ -231,12 +242,7 @@ def _apply_approved_batch(batch_id: str) -> dict:
         result = _apply_review_item(item.id)
         results.append(result)
 
-    # Refresh in-memory graph after batch apply
-    try:
-        from ontology import refresh_graph
-        refresh_graph()
-    except Exception as e:
-        logger.warning("Failed to refresh graph after batch apply: %s", e)
+    _refresh_runtime_graph()
 
     # Create after snapshot and diff
     try:

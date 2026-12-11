@@ -66,9 +66,10 @@ function ImpactDecision({ decision, zh, StatusTag, DateValue }) {
 }
 
 function DraftImpact({ comparison, zh, StatusTag, DateValue }) {
-  const policies = [...new Map(comparison.cases.map(({ policy }) => [policy.policy_id, policy])).values()];
-  const [policyId, setPolicyId] = useState(policies.at(-1).policy_id);
-  const [draftDays, setDraftDays] = useState(policies.at(-1).return_window_days);
+  const defaultPolicy = comparison.cases.at(-1).policy;
+  const policies = comparison.policies ?? [...new Map(comparison.cases.map(({ policy }) => [policy.policy_id, policy])).values()];
+  const [policyId, setPolicyId] = useState(defaultPolicy.policy_id);
+  const [draftDays, setDraftDays] = useState(defaultPolicy.return_window_days);
   const [preview, setPreview] = useState(null);
   const [error, setError] = useState(null);
   const [loading, setLoading] = useState(false);
