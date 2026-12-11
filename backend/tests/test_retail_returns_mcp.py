@@ -1,10 +1,13 @@
 """Exercise the MCP protocol and compare its decisions to the web API."""
 
 from functools import partial
+import json
 from pathlib import Path
+import shutil
 from tempfile import TemporaryDirectory
 import unittest
 from unittest.mock import patch
+from urllib.parse import parse_qs, urlsplit
 
 import httpx
 from fastapi import FastAPI
@@ -30,9 +33,9 @@ class RetailReturnsMcpTests(unittest.TestCase):
         return response.json()["result"]
 
     def setUp(self):
-        temporary = self.enterContext(TemporaryDirectory())
-        service = RetailReturnsService(FIXTURE, Path(temporary) / "dataset.json")
-        self.enterContext(patch.object(api, "service", service))
+        self.temporary = Path(self.enterContext(TemporaryDirectory()))
+        self.service = RetailReturnsService(FIXTURE, self.temporary / "dataset.sqlite3")
+        self.enterContext(patch.object(api, "service", self.service))
         web_app = FastAPI()
         web_app.include_router(api.router)
         self.web = self.enterContext(TestClient(web_app))
@@ -63,8 +66,35 @@ class RetailReturnsMcpTests(unittest.TestCase):
                 web_response = self.web.get("/api/retail-returns/eligibility", params=arguments)
                 self.assertEqual(web_response.status_code, 200, web_response.text)
                 self.assertEqual(decision["status"], status)
-                self.assertTrue(decision.pop("web_url").endswith(decision["web_path"]))
+                url = decision.pop("web_url")
+                self.assertTrue(url.endswith(decision["web_path"]))
+                params = parse_qs(urlsplit(url).query)
+                self.assertEqual(params["snapshot_id"], [decision["snapshot_id"]])
+                self.assertEqual(params["evaluation_version"], [decision["evaluation_version"]])
                 self.assertEqual(decision, web_response.json())
+
+    def test_mcp_recalculates_historical_inputs_after_import(self):
+        arguments = {"order_line_id": "LINE-B", "requested_at": REQUEST_TIME}
+        initial = self.rpc("tools/call", {"name": TOOL_NAME, "arguments": arguments})["structuredContent"]
+        self.assertEqual(initial["status"], "ineligible")
+
+        source = self.temporary / "revised-source"
+        shutil.copytree(FIXTURE, source)
+        policies = source / "policies.json"
+        book = json.loads(policies.read_text(encoding="utf-8"))
+        next(policy for policy in book["versions"] if policy["policy_id"] == "RET-02")["return_window_days"] = 21
+        policies.write_text(json.dumps(book), encoding="utf-8")
+        self.service.import_dataset(source)
+
+        current = self.rpc("tools/call", {"name": TOOL_NAME, "arguments": arguments})["structuredContent"]
+        self.assertEqual(current["status"], "eligible")
+        self.assertNotEqual(current["snapshot_id"], initial["snapshot_id"])
+        historic = {**arguments, "snapshot_id": initial["snapshot_id"], "evaluation_version": initial["evaluation_version"]}
+        pinned = self.rpc("tools/call", {"name": TOOL_NAME, "arguments": historic})["structuredContent"]
+        self.assertEqual(pinned, initial)
+        web = self.web.get("/api/retail-returns/eligibility", params=historic)
+        self.assertEqual(web.status_code, 200, web.text)
+        self.assertEqual(web.json(), {k: v for k, v in pinned.items() if k != "web_url"})
 
     def test_missing_order_is_a_tool_error(self):
         result = self.rpc("tools/call", {

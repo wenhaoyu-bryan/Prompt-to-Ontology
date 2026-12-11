@@ -205,7 +205,20 @@
 .rr-evidence { color: var(--pto-text); font-variant-numeric: tabular-nums; }
 .rr-evidence-summary { display: flex; justify-content: space-between; flex-wrap: wrap; gap: 8px; align-items: baseline; }
 .rr-evidence-summary strong { font-size: 17px; font-weight: 650; }
-.rr-evidence-reason { margin: 8px 0 22px; color: var(--pto-text-secondary); }
+.rr-evidence-reason { margin: 8px 0 16px; color: var(--pto-text-secondary); }
+.rr-evidence-lookup { margin: 0 0 8px; color: var(--pto-text-secondary); font-size: 12px; }
+
+.rr-evidence-versions {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 8px 16px;
+  margin: 0 0 20px;
+  padding: 12px;
+  border: 1px solid var(--pto-border);
+  border-radius: 6px;
+}
+
+.rr-evidence-versions .rr-fact:first-child { grid-column: 1 / -1; }
 .rr-evidence h3 { margin: 0 0 5px; color: var(--pto-text); font-size: 13px; font-weight: 650; }
 .rr-evidence-chain { list-style: none; padding: 0; margin: 0; }
 

@@ -19,7 +19,10 @@ test("the default demo compares imported orders and opens decision evidence", as
     await expect(drawer.getByText(policy, { exact: true })).toBeVisible();
     await expect(drawer.getByText(event, { exact: true })).toBeVisible();
     await expect(drawer.locator(`time[datetime="${deadline}"]`)).toBeVisible();
-    await expect(drawer.getByRole("link", { name: "Open this decision" })).toHaveAttribute("href", /\?order_line_id=LINE-[AB]&requested_at=/);
+    const evidenceLink = drawer.getByRole("link", { name: "Open this decision" });
+    await expect(evidenceLink).toHaveAttribute("href", /\?order_line_id=LINE-[AB]&requested_at=/);
+    await expect(evidenceLink).toHaveAttribute("href", /[?&]snapshot_id=[^&]+/);
+    await expect(evidenceLink).toHaveAttribute("href", /[?&]evaluation_version=[^&]+/);
     await drawer.getByRole("button", { name: "Close", exact: true }).click();
     await expect(drawer).toBeHidden();
   }
@@ -34,6 +37,7 @@ test("a decision link preserves request time and opens the same source records",
   await expect(page).toHaveURL(/\/returns\?.*order_line_id=LINE-B/);
   await expect(drawer.getByText("Order ORD-B", { exact: true })).toBeVisible();
   await expect(drawer.getByText("Expired", { exact: true })).toBeVisible();
+  await expect(drawer.getByText("Result from current data", { exact: true })).toBeVisible();
   await expect(drawer.getByText("RET-02", { exact: true })).toBeVisible();
   await expect(drawer.getByText("EV-B-DEL", { exact: true })).toBeVisible();
   await expect(drawer.locator('time[datetime="2026-12-06T12:00:00Z"]')).toBeVisible();
@@ -44,4 +48,77 @@ test("a decision link preserves request time and opens the same source records",
   await expect(drawer.getByText("Order ORD-C", { exact: true })).toBeVisible();
   await expect(drawer.getByText("Undetermined", { exact: true })).toBeVisible();
   await expect(drawer.getByText("Delivery record missing")).toBeVisible();
+});
+
+test("a pinned decision forwards both versions and keeps unavailable evidence separate from a fresh lookup", async ({ page, request }) => {
+  const response = await request.get("/api/retail-returns/eligibility", {
+    params: { order_line_id: "LINE-B", requested_at: "2026-12-06T12:00:00Z" },
+  });
+  await expect(response).toBeOK();
+  const decision = await response.json();
+
+  await page.goto(decision.web_path);
+  await expect(page).toHaveURL(/\/login\?to=/);
+  const replayRequest = page.waitForRequest((outgoing) => {
+    return new URL(outgoing.url()).pathname === "/api/retail-returns/eligibility";
+  });
+  await page.getByRole("button", { name: "Sign In", exact: true }).click();
+
+  const sent = new URL((await replayRequest).url()).searchParams;
+  expect(sent.get("snapshot_id")).toBe(decision.snapshot_id);
+  expect(sent.get("evaluation_version")).toBe(decision.evaluation_version);
+  const drawer = page.getByRole("dialog");
+  await expect(drawer.getByText("Recalculated from historical inputs", { exact: true })).toBeVisible();
+  await expect(drawer.getByText(decision.snapshot_id, { exact: true })).toBeVisible();
+  await expect(drawer.getByText(decision.mapping_version, { exact: true })).toBeVisible();
+  await expect(drawer.getByText(decision.evaluation_version, { exact: true })).toBeVisible();
+  await expect(drawer.getByText("EV-B-DEL", { exact: true })).toBeVisible();
+
+  const unavailable = new URL(decision.web_path, page.url());
+  unavailable.searchParams.set("evaluation_version", `${decision.evaluation_version}-unavailable`);
+  await page.goto(unavailable.href);
+  await expect(page.getByText("This decision logic version is no longer available for replay.")).toBeVisible();
+  await expect(drawer).toBeHidden();
+
+  unavailable.searchParams.set("evaluation_version", decision.evaluation_version);
+  const last = decision.snapshot_id.at(-1);
+  const missingSnapshot = `${decision.snapshot_id.slice(0, -1)}${last === "0" ? "1" : "0"}`;
+  unavailable.searchParams.set("snapshot_id", missingSnapshot);
+  await page.goto(unavailable.href);
+  await expect(page.getByText("This decision’s data snapshot is no longer available.")).toBeVisible();
+  await expect(drawer).toBeHidden();
+
+  await page.getByRole("button", { name: "Check current data", exact: true }).click();
+  await expect(drawer.getByText("Result from current data", { exact: true })).toBeVisible();
+  expect(new URL(page.url()).searchParams.has("snapshot_id")).toBe(false);
+  expect(new URL(page.url()).searchParams.has("evaluation_version")).toBe(false);
+});
+
+test("a draft window changes LINE-B in the acceptance preview without changing its stored decision", async ({ page, request }) => {
+  const lookup = { order_line_id: "LINE-B", requested_at: "2026-12-06T12:00:00Z" };
+  const current = await request.get("/api/retail-returns/eligibility", { params: lookup });
+  await expect(current).toBeOK();
+  const original = await current.json();
+  expect(original.policy.return_window_days).toBe(14);
+
+  await page.goto("/login");
+  await page.getByRole("button", { name: "Sign In", exact: true }).click();
+  await expect(page.getByRole("heading", { name: "Rules and acceptance cases" })).toBeVisible();
+  await page.getByRole("spinbutton", { name: "Draft return window (days)" }).fill("21");
+  await page.getByRole("button", { name: "Preview draft", exact: true }).click();
+
+  const results = page.getByRole("table", { name: "Draft acceptance results" });
+  const lineB = results.getByRole("row").filter({ hasText: "LINE-B" });
+  await expect(lineB.getByRole("cell").nth(0)).toContainText("Expired");
+  await expect(lineB.getByRole("cell").nth(1)).toContainText("Eligible");
+  const lineC = results.getByRole("row").filter({ hasText: "LINE-C" });
+  await expect(lineC.getByRole("cell").nth(0)).toContainText("Missing delivery record");
+  await expect(lineC.getByRole("cell").nth(1)).toContainText("Missing delivery record");
+
+  await page.goto(original.web_path);
+  const drawer = page.getByRole("dialog");
+  await expect(drawer.getByText("Expired", { exact: true })).toBeVisible();
+  await expect(drawer.getByText("EV-B-DEL", { exact: true })).toBeVisible();
+  expect((await (await request.get("/api/retail-returns/eligibility", { params: lookup })).json()).snapshot_id)
+    .toBe(original.snapshot_id);
 });
