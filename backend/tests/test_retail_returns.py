@@ -263,6 +263,32 @@ class RetailReturnsTests(unittest.TestCase):
             self.service.import_dataset(self.sources)
         self.assertEqual(self.comparison(), original)
 
+    def test_deadline_overflow_cannot_replace_the_active_snapshot(self):
+        original = self.eligibility("LINE-B").json()
+        policy_file = self.sources / "policies.json"
+        policies = json.loads(policy_file.read_text())
+        events_file = self.sources / "fulfillment_events.csv"
+        events = events_file.read_text()
+        late_delivery = events.replace(
+            "EV-D2-DEL,LINE-D2,delivered,2026-11-28T12:00:00Z",
+            "EV-D2-DEL,LINE-D2,delivered,9999-12-31T12:00:00Z",
+        )
+
+        for days, records, affected_line in ((10**9, events, "LINE-B"), (14, late_delivery, "LINE-D2")):
+            with self.subTest(days=days, affected_line=affected_line):
+                policies["versions"][1]["return_window_days"] = days
+                policy_file.write_text(json.dumps(policies))
+                events_file.write_text(records)
+                with self.assertRaisesRegex(ValueError, f"Return deadline for {affected_line}.*date range"):
+                    self.service.import_dataset(self.sources)
+
+                current = self.eligibility("LINE-B")
+                self.assertEqual(current.status_code, 200, current.text)
+                self.assertEqual(current.json(), original)
+                replay = self.client.get(f"{ELIGIBILITY_URL}?{urlsplit(original['web_path']).query}")
+                self.assertEqual(replay.status_code, 200, replay.text)
+                self.assertEqual(replay.json(), original)
+
     def test_import_rejects_a_comparison_without_an_order_line(self):
         questions_file = self.sources / "questions.json"
         questions = json.loads(questions_file.read_text())

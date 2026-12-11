@@ -145,6 +145,13 @@ def require_unique(values, label):
         raise ValueError(f"Duplicate {label} in return dataset")
 
 
+def policy_at_purchase(versions: list[PolicyVersion], ordered_at: datetime) -> PolicyVersion:
+    return max(
+        (policy for policy in versions if policy.effective_from <= ordered_at),
+        key=lambda policy: policy.effective_from,
+    )
+
+
 class Dataset(BaseModel):
     orders: dict[str, Order]
     order_lines: dict[str, OrderLine]
@@ -193,6 +200,20 @@ class Dataset(BaseModel):
         require_unique(line_ids, "order line in the comparison")
         return self
 
+    def validate_deadlines(self) -> None:
+        for event in self.events.values():
+            if event.event_type != "delivered":
+                continue
+            line = self.order_lines[event.order_line_id]
+            policy = policy_at_purchase(self.policies.versions, self.orders[line.order_id].ordered_at)
+            try:
+                event.event_at + timedelta(days=policy.return_window_days)
+            except OverflowError:
+                raise ValueError(
+                    f"Return deadline for {line.order_line_id} under policy {policy.policy_id} "
+                    "exceeds the supported date range"
+                ) from None
+
 
 def read_csv(path, id_field, record_type):
     with path.open(encoding="utf-8-sig", newline="") as stream:
@@ -217,13 +238,15 @@ def read_dataset(source_dir: Path) -> Dataset:
     comparison = [row for row in questions if row["id"] in COMPARISON_IDS]
     if sorted(row["id"] for row in comparison) != sorted(COMPARISON_IDS):
         raise ValueError("Expected one record for each demo comparison question")
-    return Dataset(
+    dataset = Dataset(
         orders=read_csv(source_dir / ORDERS, "order_id", Order),
         order_lines=read_csv(source_dir / ORDER_LINES, "order_line_id", OrderLine),
         events=read_csv(source_dir / EVENTS, "event_id", FulfillmentEvent),
         policies=PolicyBook.model_validate_json((source_dir / POLICIES).read_bytes()),
         comparison=tuple(sorted(comparison, key=lambda row: row["id"])),
     )
+    dataset.validate_deadlines()
+    return dataset
 
 
 @dataclass(frozen=True)
@@ -266,10 +289,7 @@ def evaluate(
     order = dataset.orders[line.order_id]
     if requested_at < order.ordered_at:
         raise ReturnBeforeOrderError("Return request precedes its order")
-    policy = max(
-        (item for item in dataset.policies.versions if item.effective_from <= order.ordered_at),
-        key=lambda item: item.effective_from,
-    )
+    policy = policy_at_purchase(dataset.policies.versions, order.ordered_at)
     delivery = next(
         (
             event for event in dataset.events.values()
@@ -332,7 +352,9 @@ class RetailReturnsService:
             payload = self.legacy_snapshot_path.read_bytes()
         except FileNotFoundError:
             return None
-        return build_snapshot(Dataset.model_validate_json(payload)).record
+        dataset = Dataset.model_validate_json(payload)
+        dataset.validate_deadlines()
+        return build_snapshot(dataset).record
 
     def _initial_snapshot(self) -> SnapshotRecord:
         legacy = self._read_legacy()
