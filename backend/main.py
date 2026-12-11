@@ -1,4 +1,4 @@
-"""Prompt-to-Ontology Pet Food reference API.
+"""Prompt-to-Ontology demo and Pet Food reference API.
 
 The reviewed pipeline is the main path; legacy direct-write routes require a
 separate local demo opt-in.
@@ -49,7 +49,7 @@ from schema_drafts import (
 from domain_config import list_domains, get_domain_config, get_default_domain
 
 app = FastAPI(
-    title="Prompt-to-Ontology — Pet Food Reference",
+    title="Prompt-to-Ontology",
     version=(Path(__file__).resolve().parents[1] / "VERSION").read_text().strip(),
 )
 
@@ -2399,3 +2399,7 @@ app.include_router(assisted_build_router)
 from ontology_design.api import router as ontology_design_router
 
 app.include_router(ontology_design_router)
+
+from retail_returns.api import router as retail_returns_router
+
+app.include_router(retail_returns_router)

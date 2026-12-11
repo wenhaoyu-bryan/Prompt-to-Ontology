@@ -1,0 +1,21 @@
+{
+  "shop": "Northline Home",
+  "timezone": "UTC",
+  "policy_selected_by": "ordered_at",
+  "window_start_event": "delivered",
+  "deadline_inclusive": true,
+  "versions": [
+    {
+      "policy_id": "RET-01",
+      "effective_from": "2026-09-01T00:00:00Z",
+      "return_window_days": 30,
+      "final_sale_excluded": true
+    },
+    {
+      "policy_id": "RET-02",
+      "effective_from": "2026-11-08T00:00:00Z",
+      "return_window_days": 14,
+      "final_sale_excluded": true
+    }
+  ]
+}

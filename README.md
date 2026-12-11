@@ -2,13 +2,15 @@
 
 Design ontology definitions, map source data, and review changes before they reach the graph.
 
+**Same lamp, same delivery, different return decisions.** The default demo compares two orders against the policies in force when they were placed. Open either decision to inspect the order, delivery, policy version, and exact deadline. [Retail Returns dataset](sample-data/retail-returns)
+
 [![Latest release](https://img.shields.io/github/v/release/wenhaoyu-bryan/Prompt-to-Ontology?label=Latest%20release)](https://github.com/wenhaoyu-bryan/Prompt-to-Ontology/releases/latest)
 [![CI](https://github.com/wenhaoyu-bryan/Prompt-to-Ontology/actions/workflows/ci.yml/badge.svg?branch=main)](https://github.com/wenhaoyu-bryan/Prompt-to-Ontology/actions/workflows/ci.yml)
 [![License: MIT](https://img.shields.io/badge/license-MIT-blue)](LICENSE)
 
 https://github.com/user-attachments/assets/0e0b9ad5-71e1-483a-8989-9ebf2512f713
 
-**103-second workflow demo · light theme · DeepSeek** · [Download MP4](https://github.com/wenhaoyu-bryan/Prompt-to-Ontology/releases/download/v0.6.0/prompt-to-ontology-v0.6.0-demo.mp4) · [中文](README.zh-CN.md)
+**103-second Pet Food workflow demo · light theme · DeepSeek** · [Download MP4](https://github.com/wenhaoyu-bryan/Prompt-to-Ontology/releases/download/v0.6.0/prompt-to-ontology-v0.6.0-demo.mp4) · [中文](README.zh-CN.md)
 
 Recorded on 2026-11-02. See [recording provenance](media/README.md) for the captured version and workflow; the badge above tracks the latest software release.
 
@@ -33,7 +35,9 @@ docker compose up --build
 
 Open **http://localhost:5173** and sign in with **`demo` / `demo`**.
 
-The backend seeds sample data on first startup by default. You can try the Analyst Agent in deterministic fallback mode **without an external LLM API key**.
+The home page opens **Retail returns**. The first request imports the bundled order, line, fulfillment, and policy records into local runtime storage. The server calculates both decisions from those records **without an API key**.
+
+Open **Pet Food workspace → Dashboard** for the original Neo4j workflow. The backend seeds Pet Food on startup by default. Its Analyst Agent also supports deterministic fallback without an external LLM API key.
 
 | Service | Address |
 | --- | --- |
@@ -48,7 +52,7 @@ For setup and troubleshooting, see [Local Docker setup](docs/local-docker-setup.
 <details>
 <summary>Sample data, persistence, and demo write settings</summary>
 
-- Set `AUTO_SEED_DEMO_DATA=false` in `.env` to disable automatic sample seeding.
+- Set `AUTO_SEED_DEMO_DATA=false` in `.env` to disable automatic Pet Food graph seeding. Retail Returns loads its bundled records when first opened.
 - Compose stores source data, import plans, review state, and saved model connections in the `backend_runtime` volume. These survive container replacement. A demo reset clears workflow data; deleting the volume also deletes saved model settings.
 - Direct demo-write operations, including demo reset and snapshot restore, return HTTP 403 by default. Enable `ENABLE_LEGACY_DEMO_WRITES=true` only for a disposable local demo, then restart the backend. Use **Import Plan → Review Queue** for the regular build workflow.
 - Review Queue demonstrates review decisions and graph application; it is not an authorization boundary.

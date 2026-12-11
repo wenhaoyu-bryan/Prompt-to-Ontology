@@ -1,0 +1,104 @@
+{
+  "answers": [
+    {
+      "id": "RET-Q01",
+      "lines": [
+        {
+          "order_line_id": "LINE-A",
+          "status": "eligible",
+          "reason_code": "within_window",
+          "policy_id": "RET-01",
+          "return_window_days": 30,
+          "elapsed_days": 20,
+          "deadline_at": "2026-12-16T12:00:00Z",
+          "evidence": {
+            "order_id": "ORD-A",
+            "order_line_id": "LINE-A",
+            "delivery_event_id": "EV-A-DEL",
+            "policy_id": "RET-01"
+          },
+          "missing_evidence": []
+        }
+      ]
+    },
+    {
+      "id": "RET-Q02",
+      "lines": [
+        {
+          "order_line_id": "LINE-B",
+          "status": "ineligible",
+          "reason_code": "outside_window",
+          "policy_id": "RET-02",
+          "return_window_days": 14,
+          "elapsed_days": 20,
+          "deadline_at": "2026-11-30T12:00:00Z",
+          "evidence": {
+            "order_id": "ORD-B",
+            "order_line_id": "LINE-B",
+            "delivery_event_id": "EV-B-DEL",
+            "policy_id": "RET-02"
+          },
+          "missing_evidence": []
+        }
+      ]
+    },
+    {
+      "id": "RET-Q03",
+      "lines": [
+        {
+          "order_line_id": "LINE-C",
+          "status": "unknown",
+          "reason_code": "missing_delivery",
+          "policy_id": "RET-02",
+          "return_window_days": 14,
+          "elapsed_days": null,
+          "deadline_at": null,
+          "evidence": {
+            "order_id": "ORD-C",
+            "order_line_id": "LINE-C",
+            "delivery_event_id": null,
+            "policy_id": "RET-02"
+          },
+          "missing_evidence": ["delivered_event"]
+        }
+      ]
+    },
+    {
+      "id": "RET-Q04",
+      "lines": [
+        {
+          "order_line_id": "LINE-D1",
+          "status": "eligible",
+          "reason_code": "within_window",
+          "policy_id": "RET-02",
+          "return_window_days": 14,
+          "elapsed_days": 8,
+          "deadline_at": "2026-12-12T12:00:00Z",
+          "evidence": {
+            "order_id": "ORD-D",
+            "order_line_id": "LINE-D1",
+            "delivery_event_id": "EV-D1-DEL",
+            "policy_id": "RET-02"
+          },
+          "missing_evidence": []
+        },
+        {
+          "order_line_id": "LINE-D2",
+          "status": "ineligible",
+          "reason_code": "final_sale",
+          "policy_id": "RET-02",
+          "return_window_days": 14,
+          "elapsed_days": 8,
+          "deadline_at": "2026-12-12T12:00:00Z",
+          "evidence": {
+            "order_id": "ORD-D",
+            "order_line_id": "LINE-D2",
+            "delivery_event_id": "EV-D2-DEL",
+            "policy_id": "RET-02"
+          },
+          "missing_evidence": []
+        }
+      ]
+    }
+  ]
+}
