@@ -107,7 +107,7 @@ jobs:
             echo 'Main advanced before publication; let its newer CI run publish.' >&2
             exit 1
           fi
-          flags=(--target "$RELEASE_SHA" --title "Prompt-to-Ontology $RELEASE_VERSION — Pet Food reference" --generate-notes --fail-on-no-commits)
+          flags=(--target "$RELEASE_SHA" --title "Prompt-to-Ontology v$RELEASE_VERSION" --generate-notes --fail-on-no-commits)
           previous=$(git tag --list 'v*' --sort=-version:refname | head -n 1)
           if [[ -n "$previous" ]]; then
             flags+=(--notes-start-tag "$previous")

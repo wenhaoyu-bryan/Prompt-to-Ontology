@@ -2,15 +2,15 @@
 
 设计本体定义，映射来源数据，在变更进入图谱前完成审核。
 
-**同款台灯，同一时间送达，为什么一单能退、另一单却超期？** 默认演示按两单的下单时间选择政策。打开任一判定即可查看订单、签收记录、适用政策版本和准确的退货截止日。 [电商退货数据集](sample-data/retail-returns)
+**同款台灯，同一时间送达，为什么一单能退、另一单却超期？** 默认演示是电商退货。对比两笔订单，可查看各自的订单记录、签收时间、适用政策版本和准确的退货截止日。 [运行演示](#快速开始) · [电商退货数据集](sample-data/retail-returns)
 
 [![最新版本](https://img.shields.io/github/v/release/wenhaoyu-bryan/Prompt-to-Ontology?label=Latest%20release)](https://github.com/wenhaoyu-bryan/Prompt-to-Ontology/releases/latest)
 [![CI](https://github.com/wenhaoyu-bryan/Prompt-to-Ontology/actions/workflows/ci.yml/badge.svg?branch=main)](https://github.com/wenhaoyu-bryan/Prompt-to-Ontology/actions/workflows/ci.yml)
 [![License: MIT](https://img.shields.io/badge/license-MIT-blue)](LICENSE)
 
-https://github.com/user-attachments/assets/0e0b9ad5-71e1-483a-8989-9ebf2512f713
-
 **103 秒 Pet Food 流程演示 · 浅色主题 · DeepSeek** · [下载 MP4](https://github.com/wenhaoyu-bryan/Prompt-to-Ontology/releases/download/v0.6.0/prompt-to-ontology-v0.6.0-demo.mp4) · [English](README.md)
+
+https://github.com/user-attachments/assets/0e0b9ad5-71e1-483a-8989-9ebf2512f713
 
 录制于 2026-11-02，录制版本与流程详见[录制来源](media/README.md)；上方徽章显示软件最新发布版本。
 
@@ -33,9 +33,10 @@ cp .env.example .env
 docker compose up --build
 ```
 
-打开 **http://localhost:5173**，使用 **`demo` / `demo`** 登录。
+1. 打开 **http://localhost:5173**，使用 **`demo` / `demo`** 登录。
+2. 首页打开**电商退货**。在任一订单上选择**查看判定依据**，可以看到下单时间如何决定适用政策版本，以及退货期限如何从签收时间起算。
 
-首页打开**电商退货**。首次访问会将内置订单、订单明细、履约事件和政策版本导入本地运行时，后端用这些记录计算两笔订单的判定，**无需 API 密钥**。
+首次访问会将内置订单、订单明细、履约事件和政策版本导入本地运行时。后端用这些记录计算两笔订单的判定，**无需 API 密钥**。
 
 从**宠物食品工作区 → 仪表盘**进入原有 Neo4j 流程。后端首次启动默认导入 Pet Food 样例。Analyst Agent 也支持无需外部 LLM 密钥的确定性模式。
 
