@@ -187,7 +187,8 @@ test("review publishes the approved preview and verifies both cases on the new s
     return route.fulfill({ json: publishedDecision(query.order_line_id) });
   });
   await signIn(page, draftUrl);
-  await expect(page.getByText("Delivery time not bound")).toBeVisible();
+  const blockerList = page.getByRole("region", { name: "Blocking issues" });
+  await expect(blockerList.getByText("Delivery time not bound", { exact: true })).toBeVisible();
   await expect(page.getByRole("button", { name: "Publish", exact: true })).toHaveCount(0);
 
   current = drafted;
