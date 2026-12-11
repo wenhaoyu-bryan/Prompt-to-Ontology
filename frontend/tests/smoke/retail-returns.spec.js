@@ -122,3 +122,58 @@ test("a draft window changes LINE-B in the acceptance preview without changing i
   expect((await (await request.get("/api/retail-returns/eligibility", { params: lookup })).json()).snapshot_id)
     .toBe(original.snapshot_id);
 });
+
+test("requirement coverage distinguishes a binding block from LINE-C missing a delivery record", async ({ page, request }) => {
+  const response = await request.get("/api/retail-returns/requirement-coverage");
+  await expect(response).toBeOK();
+  const report = await response.json();
+  expect(report.status).toBe("covered");
+  expect(report.acceptance.actual_status).toBe("unknown");
+
+  const issue = {
+    id: "delivery_time",
+    code: "delivery_time_unbound",
+    message_en: "Delivery time is not bound",
+    message_zh: "签收时间未绑定",
+  };
+  await page.route(/\/api\/retail-returns\/(comparison|eligibility)(\?|$)/, (route) => route.fulfill({
+    status: 424,
+    json: { detail: { code: "requirement_not_covered", requirement_id: report.requirement_id, issues: [issue] } },
+  }));
+  await page.route("**/api/retail-returns/requirement-coverage*", (route) => route.fulfill({
+    json: {
+      ...report,
+      status: "not_covered",
+      checks: report.checks.map((check) => check.id === issue.id
+        ? { ...check, ...issue, status: "missing" }
+        : check),
+      acceptance: { ...report.acceptance, status: "blocked", actual_status: null, reason_code: null, web_path: null },
+    },
+  }));
+
+  await page.goto("/login");
+  await page.getByRole("button", { name: "Sign In", exact: true }).click();
+  const coverage = page.getByRole("region", { name: "Requirement coverage" });
+  await expect(coverage.getByText("Not covered", { exact: true })).toBeVisible();
+  await expect(coverage.getByText(issue.message_en, { exact: true })).toBeVisible();
+  await expect(coverage.getByText("Not run", { exact: true })).toBeVisible();
+  await expect(coverage.getByRole("link", { name: "Check LINE-C" })).toHaveCount(0);
+
+  await page.goto(report.acceptance.web_path);
+  await expect(page.getByRole("alert").getByText(issue.message_en, { exact: true })).toBeVisible();
+  const drawer = page.getByRole("dialog");
+  await expect(drawer).toHaveCount(0);
+  await expect(page.getByText("Undetermined", { exact: true })).toHaveCount(0);
+
+  await page.unrouteAll({ behavior: "wait" });
+  await page.goto("/returns");
+  await expect(coverage.getByText("Covered", { exact: true })).toBeVisible();
+  await expect(coverage.getByText("Passed", { exact: true })).toBeVisible();
+  await coverage.getByRole("link", { name: "Check LINE-C" }).click();
+  await expect(drawer.getByText("Order ORD-C", { exact: true })).toBeVisible();
+  await expect(drawer.getByText("Undetermined", { exact: true })).toBeVisible();
+  const deliveryEvidence = drawer.getByRole("listitem").filter({
+    has: page.getByRole("heading", { name: "Delivery record", exact: true }),
+  });
+  await expect(deliveryEvidence).toContainText("Delivery record missing");
+});

@@ -57,7 +57,7 @@ class RetailPolicyReviewTests(unittest.TestCase):
         actual_links = {rule["id"]: [question["id"] for question in rule["questions"]] for rule in coverage["rules"]}
         self.assertEqual(actual_links, {
             "RET-R01": ["RET-Q01", "RET-Q02"],
-            "RET-R02": ["RET-Q01", "RET-Q02", "RET-Q04"],
+            "RET-R02": ["RET-Q01", "RET-Q02", "RET-Q03", "RET-Q04"],
             "RET-R03": ["RET-Q03"],
             "RET-R04": ["RET-Q04"],
         })
@@ -70,6 +70,87 @@ class RetailPolicyReviewTests(unittest.TestCase):
             for question in rule["questions"]:
                 self.assertEqual(question, expected_questions[question["id"]])
         self.assertFalse(self.database.exists())
+
+    def test_requirement_distinguishes_an_unbound_field_from_missing_delivery_evidence(self):
+        shutil.copytree(FIXTURE, self.sources)
+        manifest = self.sources / "bindings.json"
+        original = manifest.read_text()
+        bindings = json.loads(original)
+        del bindings["delivery_time"]
+        manifest.write_text(json.dumps(bindings))
+        self.service.import_dataset(self.sources)
+
+        coverage_url = f"{PREFIX}/requirement-coverage"
+        db_before = self.db_state()
+        response = self.client.get(coverage_url)
+        self.assertEqual(response.status_code, 200, response.text)
+        broken = response.json()
+        self.assertEqual(broken["status"], "not_covered")
+        checks = {check["id"]: check for check in broken["checks"]}
+        self.assertEqual(checks["delivery_relationship"]["status"], "covered")
+        time_check = checks["delivery_time"]
+        self.assertEqual(time_check["status"], "missing")
+        self.assertEqual(time_check["message_zh"], "签收时间未绑定")
+        self.assertEqual(broken["acceptance"]["status"], "blocked")
+        self.assertIsNone(broken["acceptance"]["actual_status"])
+
+        blocked_requests = [
+            ("eligibility", {"order_line_id": "LINE-C", "requested_at": REQUESTED_AT}),
+            ("comparison", {}),
+            ("policy-impact", {"policy_id": "RET-02", "return_window_days": 21}),
+        ]
+        for route, params in blocked_requests:
+            with self.subTest(route=route):
+                response = self.client.get(f"{PREFIX}/{route}", params=params)
+                self.assertEqual(response.status_code, 424, response.text)
+                detail = response.json()["detail"]
+                self.assertEqual(detail["code"], "requirement_not_covered")
+                self.assertEqual(detail["requirement_id"], "RET-R02")
+                self.assertEqual(detail["issues"], [
+                    {key: time_check[key] for key in ("id", "code", "message_en", "message_zh")}
+                ])
+        self.assertEqual(self.db_state(), db_before)
+
+        manifest.write_text(original)
+        self.service.import_dataset(self.sources)
+
+        response = self.client.get(coverage_url)
+        self.assertEqual(response.status_code, 200, response.text)
+        restored = response.json()
+        self.assertNotEqual(restored["snapshot_id"], broken["snapshot_id"])
+        self.assertEqual(restored["status"], "covered")
+        self.assertEqual(
+            [check["status"] for check in restored["checks"]],
+            ["covered", "covered"],
+        )
+        acceptance = restored["acceptance"]
+        self.assertEqual(
+            (acceptance["question_id"], acceptance["order_line_id"], acceptance["status"]),
+            ("RET-Q03", "LINE-C", "passed"),
+        )
+        self.assertEqual((acceptance["actual_status"], acceptance["reason_code"]), ("unknown", "missing_delivery"))
+        self.assertEqual(acceptance["web_path"], self.eligibility("LINE-C")["web_path"])
+
+        historic = self.client.get(coverage_url, params={
+            "snapshot_id": broken["snapshot_id"], "evaluation_version": broken["evaluation_version"],
+        })
+        self.assertEqual(historic.status_code, 200, historic.text)
+        self.assertEqual(historic.json(), broken)
+
+    def test_requirement_checks_that_the_linked_acceptance_question_exists(self):
+        shutil.copytree(FIXTURE, self.sources)
+        bank = self.sources / "questions.json"
+        data = json.loads(bank.read_text())
+        data["questions"] = [question for question in data["questions"] if question["id"] != "RET-Q03"]
+        bank.write_text(json.dumps(data))
+
+        with patch.object(policy_review, "BUNDLED_REVIEW_DIR", self.sources):
+            response = self.client.get(f"{PREFIX}/requirement-coverage")
+        self.assertEqual(response.status_code, 200, response.text)
+        report = response.json()
+        self.assertEqual(report["status"], "not_covered")
+        self.assertTrue(all(check["status"] == "covered" for check in report["checks"]))
+        self.assertEqual(report["acceptance"]["status"], "missing")
 
     def test_preview_changes_the_draft_result_without_writing_a_snapshot(self):
         baseline_b = self.eligibility("LINE-B")

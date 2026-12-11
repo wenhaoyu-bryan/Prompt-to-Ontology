@@ -11,6 +11,7 @@ import {
 import { useTranslation } from "react-i18next";
 import { Link, useSearchParams } from "react-router-dom";
 import { api } from "../providers/dataProvider";
+import RetailReturnsCoverage, { coverageBlock, CoverageBlockAlert } from "./retailReturnsCoverage";
 import RetailReturnsPolicy from "./retailReturnsPolicy";
 import "./retailReturns.css";
 
@@ -296,6 +297,8 @@ function SingleReturnDecision({ orderLineId, requestedAt, snapshotId, evaluation
   const lookupLabel = replayRequested
     ? (zh ? "按固定的历史输入重算" : "Recalculated from historical inputs")
     : (zh ? "按当前数据查询的结果" : "Result from current data");
+  const blocked = coverageBlock(error);
+  const errorStatus = error?.status;
 
   useEffect(() => {
     if (!hasQuery) return;
@@ -311,7 +314,7 @@ function SingleReturnDecision({ orderLineId, requestedAt, snapshotId, evaluation
     }).then(({ data }) => {
       if (!controller.signal.aborted) setDecision(data);
     }).catch((err) => {
-      if (!controller.signal.aborted) setError(err.response?.status ?? 0);
+      if (!controller.signal.aborted) setError(err.response ?? { status: 0 });
     });
     return () => controller.abort();
   }, [attempt, hasQuery, orderLineId, requestedAt, snapshotId, evaluationVersion]);
@@ -337,14 +340,16 @@ function SingleReturnDecision({ orderLineId, requestedAt, snapshotId, evaluation
         />
       </header>
 
-      {!hasQuery || error !== null ? (
+      {blocked ? (
+        <CoverageBlockAlert detail={blocked} zh={zh} showIssues />
+      ) : !hasQuery || error !== null ? (
         <Alert
           type="error"
           showIcon
           title={incompleteReplay
             ? (zh ? "重放链接需要数据快照和判定逻辑版本。" : "A replay link needs both a data snapshot and a decision logic version.")
-            : checkError(hasQuery ? error : 422, zh)}
-          action={hasQuery && (error === 0 || error >= 500) ? <Button onClick={retry}>{zh ? "重试" : "Try again"}</Button> : undefined}
+            : checkError(hasQuery ? errorStatus : 422, zh)}
+          action={hasQuery && (errorStatus === 0 || errorStatus >= 500) ? <Button onClick={retry}>{zh ? "重试" : "Try again"}</Button> : undefined}
         />
       ) : decision ? (
         <div className="rr-single">
@@ -373,7 +378,7 @@ function SingleReturnDecision({ orderLineId, requestedAt, snapshotId, evaluation
 
 function ReturnComparison({ onCheck, zh }) {
   const [comparison, setComparison] = useState(null);
-  const [error, setError] = useState(false);
+  const [error, setError] = useState(null);
   const [attempt, setAttempt] = useState(0);
   const [selected, setSelected] = useState(null);
 
@@ -381,8 +386,8 @@ function ReturnComparison({ onCheck, zh }) {
     const controller = new AbortController();
     api.get(DEMO_COMPARISON_URL, { signal: controller.signal }).then(({ data }) => {
       setComparison(data);
-    }).catch(() => {
-      if (!controller.signal.aborted) setError(true);
+    }).catch((err) => {
+      if (!controller.signal.aborted) setError(err.response ?? { status: 0 });
     });
     return () => controller.abort();
   }, [attempt]);
@@ -393,6 +398,7 @@ function ReturnComparison({ onCheck, zh }) {
   const sameDelivery = first?.delivered_at && cases.every((item) => item.delivered_at === first.delivered_at);
   const differingDecisions = new Set(cases.map((item) => item.status)).size > 1;
   const maxDays = Math.max(1, ...cases.map((item) => Math.max(item.policy.return_window_days, item.elapsed_days ?? 0)));
+  const blocked = coverageBlock(error);
 
   return (
     <section className="rr-page" aria-labelledby="retail-returns-title">
@@ -409,12 +415,14 @@ function ReturnComparison({ onCheck, zh }) {
         <p>{zh ? "下单时间决定适用哪个政策版本，签收时间决定退货窗口从哪天开始。" : "Purchase selects the policy version. Delivery starts the return window."}</p>
       </header>
 
-      {error ? (
+      {blocked ? (
+        <CoverageBlockAlert zh={zh} />
+      ) : error ? (
         <Alert
           type="error"
           showIcon
           title={zh ? "无法加载退货判定" : "Return decisions could not be loaded"}
-          action={<Button onClick={() => { setError(false); setAttempt((value) => value + 1); }}>{zh ? "重试" : "Try again"}</Button>}
+          action={<Button onClick={() => { setError(null); setAttempt((value) => value + 1); }}>{zh ? "重试" : "Try again"}</Button>}
         />
       ) : comparison ? (
         first ? (
@@ -429,8 +437,6 @@ function ReturnComparison({ onCheck, zh }) {
             </div>
             {sameDelivery && <p className="rr-scale-note">{zh ? "两张时间轴采用相同的天数刻度。" : "Both timelines use the same day scale."}</p>}
             <CheckOrderForm requestedAt={comparison.requested_at} onCheck={onCheck} zh={zh} />
-            {comparison.snapshot_id && <RetailReturnsPolicy key={comparison.snapshot_id} comparison={comparison}
-              zh={zh} StatusTag={StatusTag} DateValue={DateValue} />}
           </>
         ) : <Alert type="info" showIcon title={zh ? "当前没有退货判定记录" : "No return decisions are available"} />
       ) : (
@@ -439,6 +445,12 @@ function ReturnComparison({ onCheck, zh }) {
           <Skeleton active paragraph={{ rows: 4 }} />
         </div>
       )}
+      {(comparison || error) && (
+        <RetailReturnsCoverage key={`coverage-${comparison?.snapshot_id ?? attempt}`} snapshotId={comparison?.snapshot_id}
+          evaluationVersion={comparison?.evaluation_version} zh={zh} />
+      )}
+      {first && comparison.snapshot_id && <RetailReturnsPolicy key={comparison.snapshot_id} comparison={comparison}
+        zh={zh} StatusTag={StatusTag} DateValue={DateValue} />}
       <DecisionDrawer decision={selected} onClose={() => setSelected(null)} zh={zh} showDetailsLink />
     </section>
   );

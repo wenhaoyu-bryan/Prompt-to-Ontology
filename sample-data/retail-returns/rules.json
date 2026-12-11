@@ -23,7 +23,7 @@
         {"file": "fulfillment_events.csv", "fields": ["event_type", "event_at"]},
         {"file": "policies.json", "fields": ["window_start_event", "deadline_inclusive", "versions[].return_window_days"]}
       ],
-      "question_ids": ["RET-Q01", "RET-Q02", "RET-Q04"]
+      "question_ids": ["RET-Q01", "RET-Q02", "RET-Q03", "RET-Q04"]
     },
     {
       "id": "RET-R03",

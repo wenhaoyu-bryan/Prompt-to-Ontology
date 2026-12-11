@@ -178,6 +178,22 @@
 .rr-scale-note { margin: 12px 0 0; color: var(--pto-text-secondary); font-size: 12px; }
 .rr-loading .ant-skeleton { padding: 20px; border: 1px solid var(--pto-border); border-radius: 6px; }
 
+.rr-coverage-summary, .rr-coverage-row {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: space-between;
+  align-items: baseline;
+  gap: 6px 16px;
+}
+.rr-coverage-summary { margin: 12px 0; }
+.rr-coverage-summary code { margin-inline-start: 4px; color: var(--pto-text-secondary); }
+.rr-coverage-checks { margin: 0; padding: 0; list-style: none; }
+.rr-coverage-row { padding: 10px 0; border-top: 1px solid var(--pto-border); overflow-wrap: anywhere; }
+.rr-coverage-row > div { min-width: 0; }
+.rr-coverage-row p { margin: 4px 0 0; }
+.rr-coverage-sources { display: flex; flex-wrap: wrap; gap: 2px 10px; }
+.rr-coverage-issues { margin: 0; padding-inline-start: 20px; }
+
 .rr-back, .rr-decision-link {
   display: inline-flex;
   align-items: center;

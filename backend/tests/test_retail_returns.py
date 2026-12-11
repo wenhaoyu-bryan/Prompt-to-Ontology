@@ -17,6 +17,7 @@ from fastapi import FastAPI
 from fastapi.testclient import TestClient
 
 from retail_returns import api
+from retail_returns.bindings import DeliveryBindingError
 from retail_returns.service import (
     EVALUATION_VERSION,
     MAPPING_VERSION,
@@ -187,7 +188,7 @@ class RetailReturnsTests(unittest.TestCase):
     def test_legacy_snapshot_is_migrated_once_and_preserved_on_disk(self):
         legacy = read_dataset(self.sources)
         legacy.policies.versions[1].return_window_days = 21
-        legacy_bytes = legacy.model_dump_json().encode("utf-8")
+        legacy_bytes = legacy.model_dump_json(exclude={"bindings"}).encode("utf-8")
         self.legacy.parent.mkdir(parents=True)
         self.legacy.write_bytes(legacy_bytes)
 
@@ -199,6 +200,43 @@ class RetailReturnsTests(unittest.TestCase):
         self.legacy.write_bytes(b"obsolete legacy file")
         with patch.object(api, "service", RetailReturnsService(self.sources, self.snapshot)):
             self.assertEqual(self.eligibility("LINE-B").json(), migrated)
+
+    def test_delivery_binding_loss_and_restoration_are_snapshot_scoped(self):
+        path = self.sources / "bindings.json"
+        manifest = (FIXTURE / "bindings.json").read_text(encoding="utf-8")
+        path.write_text(manifest, encoding="utf-8")
+        baseline = self.service.load_snapshot()
+        requested_at = baseline.dataset.comparison[0].requested_at
+        original = self.service.check_return_eligibility("LINE-C", requested_at)
+        self.assertEqual((original.status, original.reason_code), ("unknown", "missing_delivery"))
+
+        incomplete = json.loads(manifest)
+        del incomplete["delivery_time"]
+        path.write_text(json.dumps(incomplete), encoding="utf-8")
+        self.service.import_dataset(self.sources)
+        restarted = RetailReturnsService(self.sources, self.snapshot)
+        blocked = restarted.load_snapshot()
+        self.assertNotEqual(blocked.snapshot_id, baseline.snapshot_id)
+        self.assertIsNone(blocked.dataset.bindings.delivery_time)
+        self.assertEqual(blocked.dataset.events, baseline.dataset.events)
+        with self.assertRaises(DeliveryBindingError) as caught:
+            restarted.check_return_eligibility("LINE-C", requested_at)
+        self.assertEqual([issue.code for issue in caught.exception.issues], ["delivery_time_unbound"])
+        self.assertEqual(caught.exception.issues[0].message_zh, "签收时间未绑定")
+        self.assertEqual(
+            restarted.check_return_eligibility(
+                "LINE-C", requested_at, snapshot_id=baseline.snapshot_id, evaluation_version=EVALUATION_VERSION,
+            ),
+            original,
+        )
+
+        path.write_text(manifest, encoding="utf-8")
+        restarted.import_dataset(self.sources)
+        self.assertEqual(restarted.check_return_eligibility("LINE-C", requested_at), original)
+        with self.assertRaises(DeliveryBindingError):
+            restarted.check_return_eligibility(
+                "LINE-C", requested_at, snapshot_id=blocked.snapshot_id, evaluation_version=EVALUATION_VERSION,
+            )
 
     def test_first_explicit_import_retains_the_legacy_history_before_activation(self):
         legacy = read_dataset(self.sources)

@@ -10,6 +10,13 @@ from urllib.parse import urlencode
 
 from pydantic import AfterValidator, AwareDatetime, BaseModel, Field, model_validator
 
+from .bindings import (
+    DeliveryBindingError,
+    DeliveryBindings,
+    delivery_binding_issues,
+    legacy_delivery_bindings,
+    read_delivery_bindings,
+)
 from .snapshots import SnapshotRecord, SnapshotStore
 
 
@@ -158,6 +165,7 @@ class Dataset(BaseModel):
     events: dict[str, FulfillmentEvent]
     policies: PolicyBook
     comparison: tuple[ComparisonRequest, ComparisonRequest]
+    bindings: DeliveryBindings = Field(default_factory=legacy_delivery_bindings)
 
     @model_validator(mode="after")
     def validate_references(self):
@@ -244,6 +252,7 @@ def read_dataset(source_dir: Path) -> Dataset:
         events=read_csv(source_dir / EVENTS, "event_id", FulfillmentEvent),
         policies=PolicyBook.model_validate_json((source_dir / POLICIES).read_bytes()),
         comparison=tuple(sorted(comparison, key=lambda row: row["id"])),
+        bindings=read_delivery_bindings(source_dir),
     )
     dataset.validate_deadlines()
     return dataset
@@ -289,6 +298,9 @@ def evaluate(
     order = dataset.orders[line.order_id]
     if requested_at < order.ordered_at:
         raise ReturnBeforeOrderError("Return request precedes its order")
+    binding_issues = delivery_binding_issues(dataset.bindings)
+    if binding_issues:
+        raise DeliveryBindingError(binding_issues)
     policy = policy_at_purchase(dataset.policies.versions, order.ordered_at)
     delivery = next(
         (

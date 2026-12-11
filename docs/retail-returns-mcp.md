@@ -55,6 +55,17 @@ Open the returned `web_url` to see the policy and source records the rule used. 
 
 The rule selects the policy in effect when the order was placed and counts the return window from the recorded delivery time. The deadline is inclusive. The [bundled dataset](../sample-data/retail-returns/) contains the input records. `gold.json` is used only by the dataset verifier. The MCP tool delegates to `GET /api/retail-returns/eligibility`, the same endpoint the web app uses for an individual check.
 
+## Check delivery-start requirement coverage
+
+The **Requirement coverage** panel and the read-only `get_return_requirement_coverage()` MCP tool use the same report. It checks the order-line-to-delivery relationship and the delivery timestamp binding, then runs the `RET-Q03` acceptance case for `LINE-C` when both bindings are valid. The tool accepts the same optional snapshot and evaluation versions as the eligibility tool.
+
+| Condition | Coverage report and eligibility |
+| --- | --- |
+| The delivery timestamp binding is missing | Coverage is `not_covered`, the acceptance case is `blocked`, and eligibility reports `requirement_not_covered` with `delivery_time_unbound` (HTTP 424). |
+| Both bindings are present and `LINE-C` lacks a delivery record | Coverage is `covered`. Acceptance passes because eligibility returns `unknown` and `missing_delivery`. |
+
+To exercise the two states, copy the [bundled dataset](../sample-data/retail-returns/) to a temporary directory in a disposable backend. Remove `delivery_time` from its `bindings.json`, leaving the relationship entry in place, and import the copy. Inspect the report and try `LINE-C`. Restore the entry and re-import before checking again. The import stores the bindings in the SQLite snapshot, so older evidence keeps the bindings it was evaluated with. Datasets without a manifest retain the original CSV adapter defaults.
+
 ## Recalculate from historical inputs
 
 The backend keeps immutable data snapshots and a current-snapshot pointer in SQLite under `.runtime/retail-returns/` in the `backend_runtime` volume. On first use it migrates an existing `dataset.json`, or loads the bundled sample if none exists. The original file is retained. Keep the volume when replacing containers to keep access to historical links.

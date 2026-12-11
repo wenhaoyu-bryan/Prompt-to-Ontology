@@ -13,13 +13,14 @@ import httpx
 from fastapi import FastAPI
 from starlette.testclient import TestClient
 
-from retail_returns import api, mcp_server
+from retail_returns import api, mcp_server, policy_review
 from retail_returns.service import RetailReturnsService
 
 
 REQUEST_TIME = "2026-12-06T12:00:00Z"
 FIXTURE = Path(__file__).resolve().parents[2] / "sample-data" / "retail-returns"
 TOOL_NAME = "check_return_eligibility"
+COVERAGE_TOOL_NAME = "get_return_requirement_coverage"
 
 
 class RetailReturnsMcpTests(unittest.TestCase):
@@ -38,6 +39,7 @@ class RetailReturnsMcpTests(unittest.TestCase):
         self.enterContext(patch.object(api, "service", self.service))
         web_app = FastAPI()
         web_app.include_router(api.router)
+        web_app.include_router(policy_review.router)
         self.web = self.enterContext(TestClient(web_app))
         transport = httpx.ASGITransport(app=web_app)
         self.enterContext(patch.object(mcp_server.httpx, "AsyncClient", partial(httpx.AsyncClient, transport=transport)))
@@ -50,11 +52,12 @@ class RetailReturnsMcpTests(unittest.TestCase):
         })
         self.headers["MCP-Protocol-Version"] = initialized["protocolVersion"]
 
-    def test_lists_one_read_only_tool(self):
+    def test_lists_read_only_tools(self):
         tools = self.rpc("tools/list", {})["tools"]
-        self.assertEqual([tool["name"] for tool in tools], [TOOL_NAME])
-        self.assertTrue(tools[0]["annotations"]["readOnlyHint"])
-        self.assertFalse(tools[0]["annotations"]["destructiveHint"])
+        self.assertEqual({tool["name"] for tool in tools}, {TOOL_NAME, COVERAGE_TOOL_NAME})
+        for tool in tools:
+            self.assertTrue(tool["annotations"]["readOnlyHint"])
+            self.assertFalse(tool["annotations"]["destructiveHint"])
 
     def test_decisions_and_evidence_match_web_api(self):
         for order_line_id, status in [("LINE-A", "eligible"), ("LINE-B", "ineligible"), ("LINE-C", "unknown")]:
@@ -103,3 +106,38 @@ class RetailReturnsMcpTests(unittest.TestCase):
         })
         self.assertTrue(result["isError"])
         self.assertIn("Order line not found", result["content"][0]["text"])
+
+    def test_distinguishes_unbound_delivery_time_from_missing_record(self):
+        source = self.temporary / "binding-check"
+        shutil.copytree(FIXTURE, source)
+        bindings_file = source / "bindings.json"
+        original = json.loads(bindings_file.read_text(encoding="utf-8"))
+        bindings_file.write_text(json.dumps({k: v for k, v in original.items() if k != "delivery_time"}), encoding="utf-8")
+        self.service.import_dataset(source)
+
+        blocked = self.rpc("tools/call", {"name": COVERAGE_TOOL_NAME, "arguments": {}})
+        self.assertFalse(blocked["isError"], blocked)
+        report = blocked["structuredContent"]
+        self.assertEqual(report, self.web.get("/api/retail-returns/requirement-coverage").json())
+        self.assertEqual(report["status"], "not_covered")
+        self.assertEqual(report["acceptance"]["status"], "blocked")
+        self.assertIsNone(report["acceptance"]["actual_status"])
+        failing_check = next(check for check in report["checks"] if check["id"] == "delivery_time")
+        self.assertEqual(failing_check["message_zh"], "签收时间未绑定")
+
+        lookup = {"name": TOOL_NAME, "arguments": {"order_line_id": "LINE-C", "requested_at": REQUEST_TIME}}
+        blocked_lookup = self.rpc("tools/call", lookup)
+        self.assertTrue(blocked_lookup["isError"])
+        self.assertIn("delivery_time_unbound", blocked_lookup["content"][0]["text"])
+        self.assertIsNone(blocked_lookup.get("structuredContent"))
+
+        bindings_file.write_text(json.dumps(original), encoding="utf-8")
+        self.service.import_dataset(source)
+        covered = self.rpc("tools/call", {"name": COVERAGE_TOOL_NAME, "arguments": {}})["structuredContent"]
+        decision = self.rpc("tools/call", lookup)["structuredContent"]
+        self.assertEqual(covered["status"], "covered")
+        self.assertEqual(covered["acceptance"]["status"], "passed")
+        self.assertEqual(covered["acceptance"]["actual_status"], "unknown")
+        self.assertEqual(covered["acceptance"]["web_path"], decision["web_path"])
+        self.assertEqual((decision["status"], decision["reason_code"]), ("unknown", "missing_delivery"))
+        self.assertEqual(decision["missing_evidence"], ["delivery_event"])

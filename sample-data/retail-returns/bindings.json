@@ -1,0 +1,8 @@
+{
+  "delivery_relationship": {
+    "source_key": "order_lines.csv.order_line_id",
+    "target_key": "fulfillment_events.csv.order_line_id",
+    "event_type": "delivered"
+  },
+  "delivery_time": "fulfillment_events.csv.event_at"
+}

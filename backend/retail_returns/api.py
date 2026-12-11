@@ -8,6 +8,7 @@ from typing import Annotated
 
 from fastapi import APIRouter, HTTPException, Query
 
+from .bindings import DeliveryBindingError
 from .service import (
     Comparison,
     Eligibility,
@@ -28,12 +29,23 @@ service = RetailReturnsService(
 )
 router = APIRouter(prefix="/api/retail-returns", tags=["Retail returns"])
 logger = logging.getLogger(__name__)
+DELIVERY_REQUIREMENT_ID = "RET-R02"
+
+
+def delivery_coverage_error(error: DeliveryBindingError) -> HTTPException:
+    return HTTPException(424, {
+        "code": "requirement_not_covered",
+        "requirement_id": DELIVERY_REQUIREMENT_ID,
+        "issues": [issue.model_dump() for issue in error.issues],
+    })
 
 
 @router.get("/comparison")
 def return_comparison() -> Comparison:
     try:
         return service.comparison()
+    except DeliveryBindingError as exc:
+        raise delivery_coverage_error(exc) from None
     except (OSError, ValueError, KeyError, csv.Error, OverflowError, sqlite3.Error):
         logger.exception("Retail returns dataset could not be loaded or evaluated")
         raise HTTPException(503, "Retail returns dataset unavailable") from None
@@ -58,6 +70,8 @@ def return_eligibility(
         raise HTTPException(410, str(exc)) from None
     except EvaluationVersionUnavailableError as exc:
         raise HTTPException(409, str(exc)) from None
+    except DeliveryBindingError as exc:
+        raise delivery_coverage_error(exc) from None
     except (OSError, ValueError, KeyError, csv.Error, OverflowError, sqlite3.Error):
         logger.exception("Retail returns dataset could not be loaded or evaluated")
         raise HTTPException(503, "Retail returns dataset unavailable") from None
