@@ -4,7 +4,7 @@ import hmac
 import os
 from typing import Annotated
 
-from fastapi import APIRouter, Depends, File, Header, HTTPException, UploadFile
+from fastapi import APIRouter, Depends, File, Header, HTTPException, Query, UploadFile
 from pydantic import BaseModel, Field, StringConstraints
 
 from . import api
@@ -77,6 +77,11 @@ async def upload_sources(files: Annotated[list[UploadFile], File()]):
 @router.post("/drafts", status_code=201)
 def create_draft(request: CreateBuildRequest):
     return _call("create", request.goal, request.source_ids)
+
+
+@router.get("/drafts")
+def list_drafts(limit: Annotated[int, Query(ge=1, le=25)] = 10):
+    return {"drafts": _call("list_recent", limit)}
 
 
 @router.get("/drafts/{draft_id}")

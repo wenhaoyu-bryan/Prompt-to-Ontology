@@ -22,6 +22,22 @@
 
 .rrb-actions input[type="file"] { max-width: 100%; color: var(--pto-text); }
 .rrb-refresh { margin-inline-start: auto; }
+.rrb-recent-list { margin: 12px 0 0; padding: 0; list-style: none; }
+.rrb-recent-list > li {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: space-between;
+  align-items: start;
+  gap: 8px 24px;
+  padding-block: 12px;
+  border-block-start: 1px solid var(--pto-border);
+  overflow-wrap: anywhere;
+}
+.rrb-recent-list p { margin-block: 4px 0; font-size: 13px; }
+.rrb-draft-issues { margin-block-start: 6px; padding-inline-start: 18px; color: var(--pto-text-secondary); }
+.rrb-resume-prompt { margin-block-start: 12px; }
+.rrb-resume-prompt summary { cursor: pointer; color: var(--pto-text-secondary); }
+.rrb-resume-prompt textarea { margin-block-start: 8px; }
 .rrb-definition-grid { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 16px; }
 .rrb-list { margin: 10px 0 0; padding-inline-start: 20px; overflow-wrap: anywhere; }
 .rrb-list li + li { margin-block-start: 10px; }

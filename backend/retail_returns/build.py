@@ -2,6 +2,7 @@
 
 from contextlib import contextmanager
 import csv
+from datetime import UTC, datetime
 from hashlib import sha256
 from io import StringIO
 from itertools import islice
@@ -88,6 +89,10 @@ class RetailBuildStore(SnapshotStore):
                     id TEXT PRIMARY KEY, record TEXT NOT NULL, candidate TEXT
                 )
             """)
+            connection.execute("""
+                CREATE INDEX IF NOT EXISTS retail_build_drafts_updated
+                ON retail_build_drafts(json_extract(record, '$.updated_at'))
+            """)
             yield connection
 
     @staticmethod
@@ -106,10 +111,13 @@ class RetailBuildStore(SnapshotStore):
         ).fetchone()
         if row is None:
             raise BuildError(404, "Retail build draft not found")
-        return json.loads(row[0]), row[1]
+        draft = json.loads(row[0])
+        draft.setdefault("updated_at", None)
+        return draft, row[1]
 
     @staticmethod
     def _save(connection, draft: dict, candidate: str | None) -> None:
+        draft["updated_at"] = datetime.now(UTC).isoformat(timespec="microseconds")
         connection.execute(
             """INSERT INTO retail_build_drafts(id, record, candidate) VALUES (?, ?, ?)
                ON CONFLICT(id) DO UPDATE SET record = excluded.record, candidate = excluded.candidate""",
@@ -159,6 +167,34 @@ class RetailBuildStore(SnapshotStore):
         with self._build_transaction() as connection:
             draft, _ = self._draft(connection, draft_id)
             return draft
+
+    def list_recent(self, limit: int) -> list[dict]:
+        with self._build_transaction() as connection:
+            rows = connection.execute(
+                """SELECT record FROM retail_build_drafts
+                   ORDER BY json_extract(record, '$.updated_at') DESC, rowid DESC
+                   LIMIT ?""",
+                (limit,),
+            ).fetchall()
+        drafts = []
+        for (record,) in rows:
+            draft = json.loads(record)
+            preview = draft["preview"]
+            drafts.append({
+                "id": draft["id"],
+                "goal": draft["goal"],
+                "revision": draft["revision"],
+                "status": draft["status"],
+                "updated_at": draft.get("updated_at"),
+                "sources": [
+                    {key: source[key] for key in ("id", "name", "kind")}
+                    for source in draft["sources"]
+                ],
+                "blocking_issues": preview["issues"] if preview else [],
+                "has_preview": preview is not None,
+                "snapshot_id": draft["snapshot_id"],
+            })
+        return drafts
 
     @staticmethod
     def _check_draft(draft: dict, revision: int) -> None:

@@ -5,6 +5,7 @@ import json
 import os
 from pathlib import Path
 import shutil
+import sqlite3
 from tempfile import TemporaryDirectory
 import unittest
 from unittest.mock import patch
@@ -182,6 +183,51 @@ class RetailReturnsMcpTests(unittest.TestCase):
         obsolete = self.publish(queued[1])
         self.assertEqual(obsolete.status_code, 409, obsolete.text)
         self.assertEqual(self.service.load_snapshot().snapshot_id, first["snapshot_id"])
+
+    def test_recent_drafts_keep_progress_and_source_metadata_after_restart(self):
+        path = f"{BUILD_API}/drafts"
+        self.assertEqual(self.web.get(path).json(), {"drafts": []})
+        self.assertEqual(self.web.get(path, params={"limit": 26}).status_code, 422)
+        with patch.dict(os.environ, {"ONTOLOGY_BUILD_REVIEW_TOKEN": ""}):
+            self.assertEqual(self.web.get(path).status_code, 403)
+
+        first, proposal = self.upload_draft()
+        legacy, _ = self.upload_draft()
+        self.assertEqual(self.web.get(path).json()["drafts"][0]["id"], legacy["id"])
+        del proposal["mappings"]["fulfillment_events"]["event_at"]
+        blocked = self.stage(first, proposal)
+        self.assertEqual(self.web.get(path).json()["drafts"][0]["id"], first["id"])
+
+        restarted = RetailReturnsService(FIXTURE, self.service.store.path)
+        with sqlite3.connect(restarted.store.path) as connection:
+            connection.execute(
+                """UPDATE retail_build_drafts SET record = json_remove(record, '$.updated_at')
+                   WHERE id = ?""",
+                (legacy["id"],),
+            )
+        with patch.object(api, "service", restarted):
+            response = self.web.get(path)
+            self.assertEqual(response.status_code, 200, response.text)
+            recent, older = response.json()["drafts"]
+            self.assertEqual(
+                self.web.get(path, params={"limit": 1}).json()["drafts"], [recent],
+            )
+            details = self.web.get(f"{path}/{recent['id']}").json()
+
+        self.assertEqual((older["id"], older["updated_at"]), (legacy["id"], None))
+        self.assertEqual((recent["id"], recent["status"], recent["revision"]), (first["id"], "draft", 2))
+        self.assertEqual(recent["updated_at"], details["updated_at"])
+        self.assertIsNotNone(recent["updated_at"])
+        self.assertTrue(recent["has_preview"])
+        self.assertEqual(recent["blocking_issues"], blocked["preview"]["issues"])
+        self.assertIn("delivery_time_unbound", {issue["code"] for issue in recent["blocking_issues"]})
+        self.assertEqual(details["proposal"]["files"], proposal["files"])
+        self.assertEqual(
+            recent["sources"],
+            [{key: source[key] for key in ("id", "name", "kind")} for source in details["sources"]],
+        )
+        self.assertNotIn("proposal", recent)
+        self.assertNotIn("preview", recent)
 
     def test_decisions_and_evidence_match_web_api(self):
         for order_line_id, status in [("LINE-A", "eligible"), ("LINE-B", "ineligible"), ("LINE-C", "unknown")]:
