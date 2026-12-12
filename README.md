@@ -73,7 +73,7 @@ Recorded on 2026-11-02 from the historical Pet Food build. The 103-second record
 
 https://github.com/user-attachments/assets/0e0b9ad5-71e1-483a-8989-9ebf2512f713
 
-[Download MP4](https://github.com/wenhaoyu-bryan/Prompt-to-Ontology/releases/download/v0.6.0/prompt-to-ontology-v0.6.0-demo.mp4) · [Historical source (`archive/v0.6.0`)](https://github.com/wenhaoyu-bryan/Prompt-to-Ontology/tree/archive/v0.6.0) · [Capture notes and screenshots](media/README.md)
+[Download archived MP4](https://github.com/wenhaoyu-bryan/Prompt-to-Ontology/releases/download/archive/v0.6.0/prompt-to-ontology-v0.6.0-demo.mp4) · [Historical source (`archive/v0.6.0`)](https://github.com/wenhaoyu-bryan/Prompt-to-Ontology/tree/refs/tags/archive/v0.6.0) · [Capture notes and screenshots](media/README.md)
 
 </details>
 

@@ -1,14 +1,14 @@
-# Product screenshots and demo
+# Pet Food recording archive
 
-Captured on **2026-11-02** from **v0.6.0** in the light theme. The video follows one small assisted import through review, application, verification, and an actual DeepSeek query about the imported data.
+This early Pet Food workflow was recorded on **2026-11-02** in the light theme. The video follows one small assisted import through review, application, verification, and a live DeepSeek query about the imported data.
 
-The current software version is published at [Latest release](https://github.com/wenhaoyu-bryan/Prompt-to-Ontology/releases/latest). Recording dates and captured versions describe the media, independently of the latest software release.
+The [recording manifest](demo-capture.json) records the original capture version, commit, and file checksum. The historical source is pinned at [`archive/v0.6.0`](https://github.com/wenhaoyu-bryan/Prompt-to-Ontology/tree/refs/tags/archive/v0.6.0). Current software is available from [Latest release](https://github.com/wenhaoyu-bryan/Prompt-to-Ontology/releases/latest).
 
-## Workflow recording (v0.6.0)
+## Archived Pet Food workflow recording
 
 https://github.com/user-attachments/assets/0e0b9ad5-71e1-483a-8989-9ebf2512f713
 
-[Download product highlights — 1:43, 1080p](https://github.com/wenhaoyu-bryan/Prompt-to-Ontology/releases/download/v0.6.0/prompt-to-ontology-v0.6.0-demo.mp4)
+[Download archived MP4 (1:43, 1080p)](https://github.com/wenhaoyu-bryan/Prompt-to-Ontology/releases/download/archive/v0.6.0/prompt-to-ontology-v0.6.0-demo.mp4)
 
 The 103.2-second MP4 uses H.264 video at 1920 × 1080, 30 fps, and AAC instrumental music. Short English captions sit above the actual application viewport. There is no synthetic narration. Navigation, idle time, and four repetitive approvals are cut; several real frames are held for readability. The opening graph is a result teaser. The goal/upload close-up is a second take using the same inputs, joined to the original successful model run. Application content and model outputs are not fabricated or replaced.
 
@@ -45,7 +45,7 @@ The recording uses an isolated, disposable Docker stack, synthetic source files,
 
 The track is a 103.2-second excerpt with fades and loudness adjustment. This credit also appears in the end card. The third-party music retains its CC BY 4.0 license; the repository's MIT license does not replace it. The video binary is hosted as a GitHub video attachment and a Release asset, outside Git history.
 
-## Screenshots
+## Screenshots from the Pet Food workflow
 
 All screenshots are unretouched captures of the actual 1600 × 900 application viewport. The fixed reference test is separate from the live Agent query.
 
@@ -90,6 +90,6 @@ gh pr create --title 'docs: refresh product demo' \
 
 Use a version-neutral attachment filename so the player title describes the workflow. Renaming or reuploading the same recording does not change its captured version, original filename, or SHA-256 in `demo-capture.json`.
 
-Copy the returned `https://github.com/user-attachments/assets/...` URL into a standalone paragraph below the badges in both READMEs. GitHub renders a native video player. Keep a Release asset as the MP4 download fallback; append an asset only when the existing release permits it, and never move an existing release tag to publish media. If an attachment command reports a partial failure, inspect the PR before retrying so it is not duplicated.
+Copy the returned `https://github.com/user-attachments/assets/...` URL into a standalone paragraph in the project history section of both READMEs and in the recording notes. GitHub renders a native video player. Keep a Release asset as the MP4 download fallback; append an asset only when the existing release permits it, and never move an existing release tag to publish media. If an attachment command reports a partial failure, inspect the PR before retrying so it is not duplicated.
 
 This is a documentation/media change with release impact **None**. It does not require a new product version. CI and branch protection still apply to the PR.
