@@ -2,51 +2,48 @@
 
 [English guide](CONTRIBUTING.md)
 
-本指南适用于 Pet Food 可运行参考实现的贡献。较大的功能或需求边界不清的改动，请先开 [Issue](https://github.com/wenhaoyu-bryan/Prompt-to-Ontology/issues) 讨论；小修复可以直接提交范围明确的 Pull Request（PR）。
+较大的功能或边界不清的需求，请先开 [Issue](https://github.com/wenhaoyu-bryan/Prompt-to-Ontology/issues) 讨论。小修复可以直接提交范围明确的 Pull Request（PR）。
 
-## 启动演示环境
+## 仓库目录
 
-先安装 Git 和支持 Compose v2 的 Docker。克隆仓库并启动服务：
+| 路径 | 职责 |
+| --- | --- |
+| `frontend/` | React 和 Vite 应用。页面路由在 `src/pages/` 组装，功能界面放在 `src/components/`，复用现有 API 客户端和 Provider。共用文案放在 `src/i18n/locales/`。 |
+| `backend/` | FastAPI、本体工作流、存储和 MCP。新增业务逻辑放进对应功能模块，路由在 `main.py` 注册。 |
+| `ontology/` 与 `sample-data/` | 本体运行时定义，以及公开输入和验收样例。SQLite 文件、Neo4j 数据和生成状态留在本地运行环境。 |
+| `docs/`、`media/` 与 `scripts/` | 产品和开发文档、公开视频素材、仓库级自动化。 |
+
+退货案例用 SQLite 保存版本化输入。退货 MCP 在 Compose 中独立运行，复用后端镜像，通过 FastAPI 调用退货判定。Pet Food 工作台从 `ontology/pet_food/` 读取 YAML 定义，图谱实例存放在 Neo4j。[MCP 契约](docs/retail-returns-mcp.md#tool-contract) · [本体运行时](docs/ontology-kernel.md)
+
+## 本地启动
+
+安装 Git 和 Docker Compose v2 后，从仓库根目录运行以下命令。
 
 ```bash
-git clone https://github.com/wenhaoyu-bryan/Prompt-to-Ontology.git
-cd Prompt-to-Ontology
 cp .env.example .env
 docker compose up --build --wait -d
 ```
 
-打开 <http://localhost:5173>，使用 `demo` / `demo` 登录。后端 API 位于 <http://localhost:8765>。首次启动会加载 Pet Food 样例；确定性演示路径不需要 LLM 密钥。端口冲突或启动失败时，参阅 [Docker 环境指南](docs/local-docker-setup.md)。
+打开 <http://localhost:5173>，用 `demo` / `demo` 登录。API 位于 <http://localhost:8765>。默认首次启动加载 Pet Food 数据，内置流程无需 LLM 密钥。用 `docker compose down` 停止服务可保留数据。[Docker 环境指南](docs/local-docker-setup.md)
 
-运行 `docker compose down` 可停止容器，命名数据卷会保留，方便下次继续。
+需要前端热更新时，用 `docker compose up --build --wait -d neo4j backend` 启动依赖。如果 Compose 前端已运行，先执行 `docker compose stop frontend`。然后用 Node.js 20 在 `frontend/` 运行 `npm ci` 和 `npm run dev`。Vite 默认代理到本地 API 端口 8765。若修改了后端端口，启动 Vite 时设置 `VITE_API_TARGET`。
 
-## 检查改动
+## 验证改动
 
-在本地 Compose 容器中运行后端单元测试：
+| 改动 | 验证 |
+| --- | --- |
+| 后端逻辑或 API | 行为变化时，在 `backend/tests/` 补针对性覆盖。启动 Compose 后运行 `docker compose exec -T backend python -m unittest discover -s tests`。CI 使用 Python 3.11，也会运行 `backend/scripts/` 下的场景检查。 |
+| 图谱写入、映射或规则 | 用独立样例数据跑对应的 Neo4j 集成检查，记录源记录、预期对象或关系与实际结果。 |
+| 退货判定、证据或 MCP | 用 `python3 sample-data/retail-returns/verify.py` 检查内置数据集。契约有变化时，核对 Web 和 MCP 的判定、证据、快照 ID 和判定版本是否一致，按需覆盖证据缺失与历史输入。 |
+| 前端 | 在 `frontend/` 用 Node.js 20 运行 `npm ci`、`npm run build`、`npx playwright install chromium` 和 `npm run test:smoke -- --workers=1`。运行 Playwright 时保持应用启动，前端端口改动时设置 `PLAYWRIGHT_BASE_URL`。 |
 
-```bash
-docker compose exec -T backend python -m unittest discover -s tests
-```
-
-修改前端后，使用 Node.js 20 安装依赖并运行构建与浏览器冒烟测试。运行 Playwright 时保持演示服务启动：
-
-```bash
-cd frontend
-npm ci
-npm run build
-npx playwright install chromium
-npm run test:smoke -- --workers=1
-```
-
-浏览器测试默认访问 <http://localhost:5173>。如修改了 `FRONTEND_PORT`，请将 `PLAYWRIGHT_BASE_URL` 设为对应地址。修改后端模块或 Neo4j 集成时，请补充针对性测试；PR 管线会在独立环境运行完整检查。
+测试数据使用公开或合成样例。密钥、内部资料和运行状态留在本地。新增公开文档时，检查 `.gitignore` 是否需要对该文件显式放行。[CI 配置](.github/workflows/ci.yml)
 
 ## 提交 Pull Request
 
-1. 从最新 `main` 建立分支，一个 PR 只处理一项明确改动。
-2. 说明改动后的行为、验证方法和已知限制。可见的 UI 改动请附截图或简短录屏。
-3. 修改共用的产品文案时，同步更新英文和中文。
-4. 在 PR 模板中只勾选一个**版本影响**：None 用于文档、测试和内部维护；Patch 用于兼容性修复；Minor 用于新能力和 `0.x` 阶段的兼容性变化。行为或数据契约变化时，说明迁移方式。
-5. 等待 **Backend module checks**、**Neo4j integration checks**、**Frontend build** 和 **Playwright UI smoke** 全部通过。合并前，分支也必须与 `main` 保持同步。
+1. 从最新的 `main` 开分支，每个 PR 聚焦一项改动。说明用户可见的变化、验证结果和现有 API 客户端或已保存数据需要的迁移。
+2. UI 改动遵循[设计规范](DESIGN.md)，共用文案同步更新中英文，并附上受影响流程的截图或短录屏。
+3. 在 PR 模板中只选一项版本影响。文档、测试或内部维护用 **None**，兼容性修复用 **Patch**，新增能力或 `0.x` 阶段的契约变化用 **Minor**。
+4. 分支同步到最新 `main`，且当前 PR 提交通过 Backend module checks、Neo4j integration checks、Frontend build 和 Playwright UI smoke 四项检查后再合并。
 
-功能 PR 不要修改 `VERSION` 或前端 package 版本。功能合并后，自动化会根据上一个 Tag 以来最高的版本影响建立独立的版本 PR。详见[发版流程](docs/releasing.md)。
-
-样例数据应为公开或合成数据。不要提交 API 密钥、`.env`、公司内部资料，或没有测试证据支持的生产就绪声明。本仓库验证的是 Pet Food 参考流程；若提出更广泛的能力主张，请附对应证据。
+版本文件由独立的发版 PR 更新。可以把多个功能 PR 合在一次发布里。[发版流程](docs/releasing.md)

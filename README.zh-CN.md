@@ -83,18 +83,11 @@ https://github.com/user-attachments/assets/0e0b9ad5-71e1-483a-8989-9ebf2512f713
 
 ## 开发与文档
 
-应用使用 React 和 FastAPI。退货案例用 SQLite 存储输入快照，Pet Food 使用 Neo4j。后端单测从仓库根目录运行，前端在 `frontend/` 构建。
+`frontend/` 是 React 和 Vite 应用。`backend/` 包含 FastAPI、本体工作流和 MCP 接口。`ontology/` 存放 Pet Food 的 YAML 定义，`sample-data/` 存放案例输入和验收数据。
 
-```bash
-PYTHONPATH=backend python -m unittest discover -s backend/tests
-cd frontend
-npm ci
-npm run build
-```
+退货案例用 SQLite 保存版本化输入，Pet Food 工作台用 Neo4j 存放图谱实例。
 
-Compose 运行后，在 `frontend/` 执行 `npm run test:smoke -- --workers=1` 运行 Playwright 检查。
-
-[文档索引](docs/README.md) · [贡献指南](CONTRIBUTING.md) · [发版流程](docs/releasing.md)
+[文档索引](docs/README.md) · [本地开发与贡献指南](CONTRIBUTING.zh-CN.md) · [UI 设计规范](DESIGN.md) · [发版流程](docs/releasing.md)
 
 设计参考包括 [Palantir Foundry Ontology](https://www.palantir.com/docs/foundry/ontologies/ontologies-overview) 和 [Semantica](https://github.com/semantica-agi/semantica)。图谱浏览器使用 Sigma.js 和 Graphology，答案路径使用 React Flow。
 

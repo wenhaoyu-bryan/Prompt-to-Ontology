@@ -1,44 +1,27 @@
-# Documentation Index
+# Documentation
 
-## Product
+[Project overview](../README.md) · [项目概览](../README.zh-CN.md)
 
-| Document | Description |
-|---|---|
-| [Product Workflow](product-workflow.md) | End-to-end product flow: Build → Explore → Operate |
-| [Golden Demo Script](golden-demo-script.md) | 8 recommended demo questions with expected behaviors |
-| [Demo Script](demo-script.md) | Detailed demo walkthrough |
-| [PRD](PRD.md) | Product requirements document |
-| [Release Notes](release-notes.md) | Version history |
-| [Release Process](releasing.md) | Version policy and tag/Release publishing steps |
+## Run a scenario
 
-## Runtime & Governance
+- [Local Docker setup](local-docker-setup.md) covers prerequisites, model configuration, and troubleshooting.
+- [Retail Returns MCP](retail-returns-mcp.md) explains how to connect a coding agent, compare decisions, and recalculate from historical inputs. See the [Retail Returns sample data](../sample-data/retail-returns/).
+- [Pet Food product workflow](product-workflow.md) walks through the graph workbench. Try the [sample data](../sample-data/pet-food/) or follow the [demo walkthrough](golden-demo-script.md), [full build scenario](full-build-scenario.md), or [demo reset guide](resettable-demo-mode.md).
 
-| Document | Description |
-|---|---|
-| [Architecture](ARCHITECTURE.md) | System architecture overview |
-| [Ontology Kernel](ontology-kernel.md) | Domain-agnostic runtime kernel |
-| [Assisted Build](assisted-build.md) | Multi-file import assistance and new schema design drafts, human calibration, previews and verification |
-| [Data Pipeline](data-pipeline.md) | CSV profiling, mapping, import plans |
-| [Review Queue](review-queue-runtime.md) | Human-in-the-loop review workflow |
-| [Graph Snapshot & Diff](graph-snapshot-diff-rollback.md) | Graph governance: snapshot, diff, rollback |
-| [Rule Studio](rule-studio-simulation.md) | Rule definitions, coverage, simulation |
-| [Agent Trace & Evaluation](agent-trace-evaluation.md) | Agent traces, evaluation, suggestion quality |
-| [Agent Operator](agent-operator.md) | Agent as ontology operator |
-| [Query Workbench](query-workbench.md) | Conversations, runtime facts, graph paths, and trace-linked feedback |
-| [Question-set Evaluation](question-set-evaluation.md) | Agent/model checks, historical comparisons, manual review, and feedback conversion |
-| [Resettable Demo Mode](resettable-demo-mode.md) | Demo reset and seed modes |
+## Build an ontology and import data
 
-## Technical
+- [Ontology kernel](ontology-kernel.md) describes the runtime model. The [Pet Food YAML definitions](../ontology/pet_food/) are a working example.
+- [Assisted build](assisted-build.md) covers schema design drafts, field mapping, and verification. See the [data pipeline](data-pipeline.md) and [input contract](ready-data-contract.md) for the supported import workflow.
+- [Object CSV upload](custom-csv-upload.md) and [relationship CSV upload](relationship-csv-upload.md) describe how to bring in your own records.
+- [Review queue](review-queue-runtime.md), [rule simulation](rule-studio-simulation.md), and [graph snapshots and rollback](graph-snapshot-diff-rollback.md) cover review and governance in the graph workbench.
 
-| Document | Description |
-|---|---|
-| [Custom CSV Upload](custom-csv-upload.md) | Upload custom object CSV |
-| [Relationship CSV Upload](relationship-csv-upload.md) | Upload custom relationship CSV |
-| [Ready Data Contract](ready-data-contract.md) | Input data format specification |
-| [LLM Agent Setup](llm-agent-setup.md) | LLM configuration for Agent Operator |
-| [Pet Food Ontology](pet-food-ontology.md) | Pet Food domain schema documentation |
-| [Full Build Scenario](full-build-scenario.md) | Build ontology from empty graph |
-| [Local Docker Setup](local-docker-setup.md) | One-command local startup with Docker Compose |
-| [QA Checklist](qa-checklist.md) | Manual QA checklist |
+## Query and evaluate
 
-Product UI and brand conventions: [Design system](../DESIGN.md).
+- [Query workbench](query-workbench.md) covers conversations, graph paths, and feedback.
+- [Agent operator](agent-operator.md), [agent traces](agent-trace-evaluation.md), and [question-set evaluation](question-set-evaluation.md) cover tool use, model setup, and evaluation.
+
+## Develop and release
+
+- [Contributing](../CONTRIBUTING.md) · [贡献指南](../CONTRIBUTING.zh-CN.md) · [UI design system](../DESIGN.md)
+- [Release process](releasing.md) · [Release history](release-history.md) · [Historical Pet Food runtime notes](release-notes.md)
+- [Recording notes and screenshots](../media/README.md)
