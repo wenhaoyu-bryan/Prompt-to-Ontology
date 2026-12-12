@@ -57,12 +57,7 @@ OpenAI 兼容服务可设置 `LLM_BACKEND=openai_compatible` 并配合 `OPENAI_*
 
 ## 重置演示数据
 
-通过前端 Dashboard -> Reset & Import Demo Data，或通过 API：
-
-```bash
-curl -X POST http://localhost:8765/api/demo/reset
-curl -X POST http://localhost:8765/api/demo/seed
-```
+重置会清除当前 Neo4j 图谱、审核队列和数据导入运行状态。请在专用的本地演示环境中按[演示重置指南](resettable-demo-mode.md#how-to-use)启用重置功能，再从设置页操作。
 
 ## 故障排除
 
@@ -107,10 +102,6 @@ docker compose up
 
 ## 停止与清理
 
-```bash
-# 停止容器
-docker compose down
+运行 `docker compose down` 会停止容器并保留数据卷。
 
-# 停止并删除数据卷（清除 Neo4j 数据）
-docker compose down -v
-```
+`docker compose down -v` 会同时删除 `neo4j_data` 和 `backend_runtime`，清除图谱、退货 SQLite 快照以及其他后端运行时状态。请仅在需要彻底清理的独立演示环境中使用。
