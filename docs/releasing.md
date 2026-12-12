@@ -34,7 +34,7 @@ The version PR remains a deliberate merge gate. Feature PR merges do not push ve
 
 The current series began with the [Retail Returns v0.4.0 preview](https://github.com/wenhaoyu-bryan/Prompt-to-Ontology/releases/tag/v0.4.0). The [historical tag manifest](../scripts/legacy-release-tags.json) records each original tag object. The release scripts use those objects to distinguish historical tags from the active series.
 
-The original Pet Food release and source for `v0.4.0` are at `archive/v0.4.0`. The historical workflow recording is attached to [`archive/v0.6.0`](https://github.com/wenhaoyu-bryan/Prompt-to-Ontology/releases/tag/archive/v0.6.0). The historical `v0.3.1` release retains its original tag for the video and subtitle downloads.
+The original Pet Food release and source for `v0.4.0` are at `archive/v0.4.0`. The historical workflow recording is attached to [`archive/v0.6.0`](https://github.com/wenhaoyu-bryan/Prompt-to-Ontology/releases/tag/archive/v0.6.0). The two earlier videos and English subtitles are attached to [`archive/v0.3.1`](https://github.com/wenhaoyu-bryan/Prompt-to-Ontology/releases/tag/archive/v0.3.1).
 
 Prepare Release skips a proposal if the planned number is occupied by a historical tag. The [release history](release-history.md) explains the milestones and links to the original recordings.
 
