@@ -1941,8 +1941,7 @@ def api_restore_snapshot(snapshot_id: str, body: dict):
     """Restore graph from a snapshot."""
     if not gs_is_restore_enabled():
         raise HTTPException(403, "Snapshot restore is disabled (SNAPSHOT_RESTORE_ENABLED=false)")
-    confirm = body.get("confirm", False)
-    if not confirm:
+    if body.get("confirm") is not True:
         raise HTTPException(400, "confirm=true is required for restore")
     try:
         result = gs_restore_snapshot(snapshot_id, confirm=True)
@@ -1955,73 +1954,9 @@ def api_restore_snapshot(snapshot_id: str, body: dict):
 
 # ── Rule Studio ──────────────────────────────────────────────────
 
-from rule_studio import (
-    list_rules as rs_list_rules,
-    get_rule_detail as rs_get_rule_detail,
-    get_evaluation_summary as rs_get_evaluation_summary,
-    get_product_rules as rs_get_product_rules,
-    simulate_rule as rs_simulate_rule,
-)
-from rule_studio.models import SimulationRequest
+from rule_studio.api import router as rule_studio_router
 
-
-@app.get("/api/rule-studio/rules")
-def api_rule_studio_list():
-    """List all rules."""
-    rules = rs_list_rules()
-    return {"rules": [r.model_dump() for r in rules]}
-
-
-@app.get("/api/rule-studio/rules/{rule_id}")
-def api_rule_studio_detail(rule_id: str):
-    """Get rule detail with explanation and examples."""
-    try:
-        detail = rs_get_rule_detail(rule_id)
-        return detail.model_dump()
-    except (KeyError, ValueError) as e:
-        raise HTTPException(404, str(e))
-
-
-@app.get("/api/rule-studio/evaluation-summary")
-def api_rule_studio_evaluation():
-    """Get rule evaluation coverage summary."""
-    try:
-        summary = rs_get_evaluation_summary()
-        return summary.model_dump()
-    except Exception as e:
-        raise HTTPException(500, f"Failed to evaluate rules: {e}")
-
-
-@app.get("/api/rule-studio/products/{product_id}/rules")
-def api_rule_studio_product_rules(product_id: str):
-    """Get all rule results for a specific product."""
-    try:
-        results = rs_get_product_rules(product_id)
-        return {"product_id": product_id, "results": results}
-    except Exception as e:
-        raise HTTPException(500, f"Failed to get product rules: {e}")
-
-
-@app.post("/api/rule-studio/simulate")
-def api_rule_studio_simulate(body: dict):
-    """Simulate a rule against custom input. Does NOT write to graph."""
-    rule_id = body.get("rule_id", "")
-    if not rule_id:
-        raise HTTPException(400, "rule_id is required")
-    try:
-        req = SimulationRequest(
-            rule_id=rule_id,
-            object_type=body.get("object_type", "PetFoodProduct"),
-            properties=body.get("properties", {}),
-            ingredient_names=body.get("ingredient_names", []),
-            ingredients_complete=body.get("ingredients_complete", False),
-        )
-        result = rs_simulate_rule(req)
-        return result.model_dump()
-    except (KeyError, ValueError) as e:
-        raise HTTPException(400, str(e))
-    except Exception as e:
-        raise HTTPException(500, f"Simulation failed: {e}")
+app.include_router(rule_studio_router)
 
 
 # ── Agent Trace & Evaluation ────────────────────────────────────
@@ -2327,12 +2262,6 @@ def api_demo_health():
     return get_demo_health()
 
 
-if __name__ == "__main__":
-    import uvicorn
-
-    uvicorn.run(app, host="0.0.0.0", port=8765)
-
-
 # Multi-source assisted import: explicit previews and Review Queue submission.
 from assisted_build_api import router as assisted_build_router
 
@@ -2347,3 +2276,9 @@ from retail_returns.policy_review import router as retail_policy_review_router
 
 app.include_router(retail_returns_router)
 app.include_router(retail_policy_review_router)
+
+
+if __name__ == "__main__":
+    import uvicorn
+
+    uvicorn.run(app, host="0.0.0.0", port=8765)
