@@ -17,7 +17,7 @@ Retail Returns stores versioned inputs in SQLite. Its MCP server is a separate C
 
 ## Run locally
 
-With Git and Docker Compose v2, run the following from the repository root:
+With Git and Docker Compose v2, run these commands from the repository root.
 
 ```bash
 cp .env.example .env
@@ -28,11 +28,18 @@ Open <http://localhost:5173> and sign in with `demo` / `demo`. The API runs at <
 
 For frontend hot reload, start only the dependencies with `docker compose up --build --wait -d neo4j backend`. If the Compose frontend is already running, stop it with `docker compose stop frontend`. Then run `npm ci` and `npm run dev` in `frontend/` with Node.js 20. The Vite proxy defaults to the local API port 8765. For a custom backend port, set `VITE_API_TARGET` when starting Vite.
 
+## Plan a change
+
+Start from the latest `origin/main`. Keep a PR small enough to review and revert independently. Use a descriptive branch such as `codex/refactor-rule-studio-router` and a commit subject such as `refactor(backend): extract Rule Studio router`. These are conventions. CI checks the release impact selection in the PR body. Reviewers decide whether it fits the change.
+
+For an API refactor, move one route group per PR. Keep handlers in the capability's `api.py` and register its router in `main.py` before the server starts. Keep business logic in the service. If you discover a bug, reproduce it in a test and fix it in a separate PR.
+
 ## Verify changes
 
 | Change | Check |
 | --- | --- |
 | Backend logic or API | Add focused coverage in `backend/tests/` when behavior changes. With Compose running, use `docker compose exec -T backend python -m unittest discover -s tests`. CI uses Python 3.11 and also runs scenario checks in `backend/scripts/`. |
+| Router extraction | Compare OpenAPI and actual HTTP responses on the full app. Check paths, match order, parameter defaults, status codes, response bodies and errors. Confirm `python main.py` and `uvicorn main:app` from `backend/` register the same routes. Check Web and MCP against the full app for current and pinned Retail Returns inputs. |
 | Graph writes, mappings, or rules | Run the relevant Neo4j integration check on disposable data. Report the source records, expected objects or relationships, and actual result. |
 | Retail Returns, evidence, or MCP | Verify the bundled dataset with `python3 sample-data/retail-returns/verify.py`. When the contract changes, check that Web and MCP agree on decision, evidence, snapshot ID, and evaluation version. Cover missing evidence and historical inputs where relevant. |
 | Frontend | In `frontend/`, use Node.js 20, then run `npm ci`, `npm run build`, `npx playwright install chromium`, and `npm run test:smoke -- --workers=1`. Keep the app running for Playwright. Set `PLAYWRIGHT_BASE_URL` if the frontend port differs from 5173. |
@@ -41,9 +48,9 @@ Use public or synthetic fixtures. Keep keys, private material, and local runtime
 
 ## Open a pull request
 
-1. Branch from the latest `main` and keep the PR focused on one change. State what changes for users, how you verified it, and any migration required for existing API clients or saved data.
+1. Describe the user impact, your verification and any migration for existing clients or stored data. For changes to accepted inputs or error responses, cite the released contract and give a before-and-after example.
 2. For UI changes, follow the [design system](DESIGN.md), update shared English and Chinese copy together, and attach a screenshot or short recording of the affected flow.
-3. Select exactly one release impact in the PR template. Use **None** for docs, tests, or internal maintenance, **Patch** for compatible fixes, and **Minor** for new capabilities or contract changes in the `0.x` series.
-4. Merge once the branch is up to date with `main` and all four checks pass on the current PR revision: Backend module checks, Neo4j integration checks, Frontend build, and Playwright UI smoke.
+3. Keep all three [release impact](docs/releasing.md#version-policy) checkboxes and select exactly one. Choose **None** for unchanged behavior, **Patch** for a compatible fix, or **Minor** for new capabilities, significant workflow changes or changes to supported contracts in `0.x`.
+4. Before merging, bring the branch up to date with `main` and verify all four checks on the latest PR revision (Backend module checks, Neo4j integration checks, Frontend build and Playwright UI smoke).
 
-Version files are updated in the separate release PR. Multiple feature PRs can contribute to the same release. [Release process](docs/releasing.md)
+Only the release PR updates the version files. Maintainers can combine several changes in one release by reviewing and merging `codex/release-next` when the scope is ready. [Release process](docs/releasing.md)
