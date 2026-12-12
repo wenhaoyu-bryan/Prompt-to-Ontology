@@ -1367,73 +1367,15 @@ def api_pet_food_agent_chat(req: PetFoodChatRequest):
     return result
 
 
+# ── Verified QA ──────────────────────────────────────────────────────────
+
+from verified_qa.api import router as verified_qa_router
+
+app.include_router(verified_qa_router)
+
+
 # ── Data Pipeline API ───────────────────────────────────────────────────
 
-from pathlib import Path as _Path
-from verified_qa import VerifiedQAService
-from verified_qa.evaluation import VerifiedEvaluator
-
-verified_qa_service = VerifiedQAService(_Path(__file__).resolve().parent.parent)
-verified_evaluator = VerifiedEvaluator(
-    _Path(__file__).resolve().parent.parent,
-    _Path(__file__).resolve().parent / ".runtime/verified-evaluations.json",
-)
-
-
-@app.get("/api/verified-qa/questions")
-def api_verified_questions():
-    """Public bounded question catalog; reference answers are never returned."""
-    return {"version": verified_qa_service.catalog_version, "questions": verified_qa_service.questions()}
-
-
-@app.post("/api/verified-qa/answer")
-def api_verified_answer(body: dict):
-    """Read-only deterministic answer over the current Pet Food sample files."""
-    question_id = body.get("question_id", "")
-    try:
-        return verified_qa_service.answer(question_id).model_dump(mode="json")
-    except ValueError as exc:
-        raise HTTPException(404, str(exc))
-
-
-@app.post("/api/verified-qa/evaluations")
-def api_run_verified_evaluation(body: dict):
-    try:
-        return verified_evaluator.run(body.get("changed_assets"))
-    except ValueError as exc:
-        raise HTTPException(400, str(exc))
-
-
-@app.get("/api/verified-qa/evaluations")
-def api_list_verified_evaluations():
-    return {"runs": verified_evaluator.list_runs()}
-
-
-@app.get("/api/verified-qa/evaluations/compare")
-def api_compare_verified_evaluations(before: str, after: str):
-    try:
-        return verified_evaluator.compare(before, after)
-    except ValueError as exc:
-        raise HTTPException(404, str(exc))
-
-
-@app.get("/api/verified-qa/evaluations/{run_id}")
-def api_get_verified_evaluation(run_id: str):
-    try:
-        return verified_evaluator.get(run_id)
-    except ValueError as exc:
-        raise HTTPException(404, str(exc))
-
-
-@app.post("/api/verified-qa/feedback")
-def api_verified_feedback(body: dict):
-    try:
-        return verified_evaluator.propose_question(body.get("question", ""), body.get("reason", ""))
-    except ValueError as exc:
-        raise HTTPException(400, str(exc))
-
-
-# Phase 28 uses in-memory storage. Future phases can persist pipeline runs.
 from data_pipeline import PipelineService
 
 pipeline_service = PipelineService()
@@ -1999,8 +1941,7 @@ def api_restore_snapshot(snapshot_id: str, body: dict):
     """Restore graph from a snapshot."""
     if not gs_is_restore_enabled():
         raise HTTPException(403, "Snapshot restore is disabled (SNAPSHOT_RESTORE_ENABLED=false)")
-    confirm = body.get("confirm", False)
-    if not confirm:
+    if body.get("confirm") is not True:
         raise HTTPException(400, "confirm=true is required for restore")
     try:
         result = gs_restore_snapshot(snapshot_id, confirm=True)
@@ -2013,73 +1954,9 @@ def api_restore_snapshot(snapshot_id: str, body: dict):
 
 # ── Rule Studio ──────────────────────────────────────────────────
 
-from rule_studio import (
-    list_rules as rs_list_rules,
-    get_rule_detail as rs_get_rule_detail,
-    get_evaluation_summary as rs_get_evaluation_summary,
-    get_product_rules as rs_get_product_rules,
-    simulate_rule as rs_simulate_rule,
-)
-from rule_studio.models import SimulationRequest
+from rule_studio.api import router as rule_studio_router
 
-
-@app.get("/api/rule-studio/rules")
-def api_rule_studio_list():
-    """List all rules."""
-    rules = rs_list_rules()
-    return {"rules": [r.model_dump() for r in rules]}
-
-
-@app.get("/api/rule-studio/rules/{rule_id}")
-def api_rule_studio_detail(rule_id: str):
-    """Get rule detail with explanation and examples."""
-    try:
-        detail = rs_get_rule_detail(rule_id)
-        return detail.model_dump()
-    except (KeyError, ValueError) as e:
-        raise HTTPException(404, str(e))
-
-
-@app.get("/api/rule-studio/evaluation-summary")
-def api_rule_studio_evaluation():
-    """Get rule evaluation coverage summary."""
-    try:
-        summary = rs_get_evaluation_summary()
-        return summary.model_dump()
-    except Exception as e:
-        raise HTTPException(500, f"Failed to evaluate rules: {e}")
-
-
-@app.get("/api/rule-studio/products/{product_id}/rules")
-def api_rule_studio_product_rules(product_id: str):
-    """Get all rule results for a specific product."""
-    try:
-        results = rs_get_product_rules(product_id)
-        return {"product_id": product_id, "results": results}
-    except Exception as e:
-        raise HTTPException(500, f"Failed to get product rules: {e}")
-
-
-@app.post("/api/rule-studio/simulate")
-def api_rule_studio_simulate(body: dict):
-    """Simulate a rule against custom input. Does NOT write to graph."""
-    rule_id = body.get("rule_id", "")
-    if not rule_id:
-        raise HTTPException(400, "rule_id is required")
-    try:
-        req = SimulationRequest(
-            rule_id=rule_id,
-            object_type=body.get("object_type", "PetFoodProduct"),
-            properties=body.get("properties", {}),
-            ingredient_names=body.get("ingredient_names", []),
-            ingredients_complete=body.get("ingredients_complete", False),
-        )
-        result = rs_simulate_rule(req)
-        return result.model_dump()
-    except (KeyError, ValueError) as e:
-        raise HTTPException(400, str(e))
-    except Exception as e:
-        raise HTTPException(500, f"Simulation failed: {e}")
+app.include_router(rule_studio_router)
 
 
 # ── Agent Trace & Evaluation ────────────────────────────────────
@@ -2109,8 +1986,8 @@ from agent_trace.evaluation_workbench import (
 )
 
 question_evaluator = EvaluationWorkbench(
-    _Path(__file__).resolve().parent.parent,
-    _Path(__file__).resolve().parent / ".runtime",
+    Path(__file__).resolve().parent.parent,
+    Path(__file__).resolve().parent / ".runtime",
 )
 
 
@@ -2276,119 +2153,16 @@ def api_agent_trace_refresh_review(trace_id: str):
 
 # ── Scenario Run API (Phase 41) ────────────────────────────────────────────
 
-from scenario_run import (
-    list_predefined_scenarios,
-    create_run as create_scenario_run,
-    list_runs as list_scenario_runs,
-    get_run as get_scenario_run,
-    start_step,
-    complete_step,
-    skip_step,
-    attach_artifact,
-    complete_run,
-    get_demo_health,
-)
+from scenario_run import get_demo_health
+from scenario_run.api import router as scenario_run_router
 
-
-@app.get("/api/scenario-runs/scenarios")
-def api_list_scenarios():
-    """List predefined demo scenarios."""
-    return {"scenarios": [s.model_dump() for s in list_predefined_scenarios()]}
-
-
-@app.post("/api/scenario-runs")
-def api_create_scenario_run(body: dict):
-    """Create a new scenario run."""
-    scenario_id = body.get("scenario_id", "")
-    if not scenario_id:
-        raise HTTPException(400, "scenario_id required")
-    try:
-        run = create_scenario_run(scenario_id)
-        return run.model_dump()
-    except ValueError as e:
-        raise HTTPException(400, str(e))
-
-
-@app.get("/api/scenario-runs")
-def api_list_scenario_runs():
-    """List recent scenario runs."""
-    return {"runs": [r.model_dump() for r in list_scenario_runs()]}
-
-
-@app.get("/api/scenario-runs/{run_id}")
-def api_get_scenario_run(run_id: str):
-    """Get a specific scenario run."""
-    run = get_scenario_run(run_id)
-    if not run:
-        raise HTTPException(404, "Run not found")
-    return run.model_dump()
-
-
-@app.post("/api/scenario-runs/{run_id}/steps/{step_id}/start")
-def api_start_step(run_id: str, step_id: str):
-    """Start a scenario step."""
-    try:
-        run = start_step(run_id, step_id)
-        return run.model_dump()
-    except ValueError as e:
-        raise HTTPException(400, str(e))
-
-
-@app.post("/api/scenario-runs/{run_id}/steps/{step_id}/complete")
-def api_complete_step(run_id: str, step_id: str, body: dict = None):
-    """Complete a scenario step."""
-    try:
-        result_summary = (body or {}).get("result_summary", "")
-        run = complete_step(run_id, step_id, result_summary)
-        return run.model_dump()
-    except ValueError as e:
-        raise HTTPException(400, str(e))
-
-
-@app.post("/api/scenario-runs/{run_id}/steps/{step_id}/skip")
-def api_skip_step(run_id: str, step_id: str):
-    """Skip a scenario step."""
-    try:
-        run = skip_step(run_id, step_id)
-        return run.model_dump()
-    except ValueError as e:
-        raise HTTPException(400, str(e))
-
-
-@app.post("/api/scenario-runs/{run_id}/attach-artifact")
-def api_attach_artifact(run_id: str, body: dict):
-    """Attach an artifact to a scenario run."""
-    artifact_type = body.get("artifact_type", "")
-    artifact_id = body.get("artifact_id", "")
-    if not artifact_type or not artifact_id:
-        raise HTTPException(400, "artifact_type and artifact_id required")
-    try:
-        run = attach_artifact(run_id, artifact_type, artifact_id)
-        return run.model_dump()
-    except ValueError as e:
-        raise HTTPException(400, str(e))
-
-
-@app.post("/api/scenario-runs/{run_id}/complete")
-def api_complete_scenario_run(run_id: str):
-    """Mark a scenario run as completed."""
-    try:
-        run = complete_run(run_id)
-        return run.model_dump()
-    except ValueError as e:
-        raise HTTPException(400, str(e))
+app.include_router(scenario_run_router)
 
 
 @app.get("/api/demo/health")
 def api_demo_health():
     """Check demo readiness."""
     return get_demo_health()
-
-
-if __name__ == "__main__":
-    import uvicorn
-
-    uvicorn.run(app, host="0.0.0.0", port=8765)
 
 
 # Multi-source assisted import: explicit previews and Review Queue submission.
@@ -2405,3 +2179,9 @@ from retail_returns.policy_review import router as retail_policy_review_router
 
 app.include_router(retail_returns_router)
 app.include_router(retail_policy_review_router)
+
+
+if __name__ == "__main__":
+    import uvicorn
+
+    uvicorn.run(app, host="0.0.0.0", port=8765)
