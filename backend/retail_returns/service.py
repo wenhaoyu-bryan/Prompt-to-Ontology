@@ -18,6 +18,7 @@ ORDER_LINES = "order_lines.csv"
 EVENTS = "fulfillment_events.csv"
 POLICIES = "policies.json"
 COMPARISON_IDS = ("RET-Q01", "RET-Q02")
+ORDER_LINE_NOT_FOUND = "Order line not found"
 # Bump these separately when changing source bindings or evaluation behavior.
 MAPPING_VERSION = "retail-returns-csv-v1"
 EVALUATION_VERSION = "retail-returns-v1"
@@ -285,7 +286,7 @@ def evaluate(
     requested_at = require_utc(requested_at)
     line = dataset.order_lines.get(line_id)
     if line is None:
-        raise OrderLineNotFoundError("Order line not found")
+        raise OrderLineNotFoundError(ORDER_LINE_NOT_FOUND)
     order = dataset.orders[line.order_id]
     if requested_at < order.ordered_at:
         raise ReturnBeforeOrderError("Return request precedes its order")
