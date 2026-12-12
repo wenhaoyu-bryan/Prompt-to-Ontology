@@ -259,7 +259,7 @@ def restore_snapshot(snapshot_id: str, confirm: bool = False) -> RestoreResult:
     6. Refresh the in-memory graph cache
     7. Return a RestoreResult
     """
-    if not confirm:
+    if confirm is not True:
         raise ValueError("Restore requires confirm=True to proceed.")
 
     snapshot = get_snapshot(snapshot_id)

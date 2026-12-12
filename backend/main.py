@@ -1999,8 +1999,7 @@ def api_restore_snapshot(snapshot_id: str, body: dict):
     """Restore graph from a snapshot."""
     if not gs_is_restore_enabled():
         raise HTTPException(403, "Snapshot restore is disabled (SNAPSHOT_RESTORE_ENABLED=false)")
-    confirm = body.get("confirm", False)
-    if not confirm:
+    if body.get("confirm") is not True:
         raise HTTPException(400, "confirm=true is required for restore")
     try:
         result = gs_restore_snapshot(snapshot_id, confirm=True)
@@ -2385,12 +2384,6 @@ def api_demo_health():
     return get_demo_health()
 
 
-if __name__ == "__main__":
-    import uvicorn
-
-    uvicorn.run(app, host="0.0.0.0", port=8765)
-
-
 # Multi-source assisted import: explicit previews and Review Queue submission.
 from assisted_build_api import router as assisted_build_router
 
@@ -2405,3 +2398,9 @@ from retail_returns.policy_review import router as retail_policy_review_router
 
 app.include_router(retail_returns_router)
 app.include_router(retail_policy_review_router)
+
+
+if __name__ == "__main__":
+    import uvicorn
+
+    uvicorn.run(app, host="0.0.0.0", port=8765)
