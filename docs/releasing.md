@@ -6,7 +6,7 @@ GitHub Releases are versioned snapshots of the application and its bundled demos
 
 - `VERSION`, `frontend/package.json`, and both root version fields in `frontend/package-lock.json` carry the same version without the `v` prefix. The frontend settings screen and FastAPI metadata read these values.
 - The active release series restarts with the Retail Returns preview at `v0.4.0`. [Release history](release-history.md) records the original series. While the public contracts are evolving, use Minor for new capabilities or compatibility changes and Patch for compatible fixes. Record migrations for breaking changes. Use `1.0.0` only after the supported API, schema, and file contracts are documented, tested, and stable.
-- Published tags in the active series are fixed. **Protect version release tags** prevents updating or deleting `v*` tags. The reviewed migration below defines exactly which original tags can be archived and their numbers reclaimed.
+- Use an unprefixed `vX.Y.Z` tag for each active release and an `archive/vX.Y.Z` tag for historical source. Keep published tags fixed. **Protect version release tags** prevents updating or deleting release tags.
 
 ## Decide the version for every feature PR
 
@@ -30,16 +30,13 @@ A `0.x` breaking change is Minor and must explain the migration. The highest imp
 
 The version PR remains a deliberate merge gate. Feature PR merges do not push version commits directly to protected `main`. This also avoids version-file conflicts between parallel feature branches. To retry preparation after a transient failure, run **Prepare Release** manually on `main`. The existing **Release** manual workflow is a fallback and accepts a version without `v`; a suffix such as `-alpha.1` requires its prerelease checkbox.
 
-## One-time v0.4.0 cutover
+## Historical numbering and recording links
 
-The [historical tag manifest](../scripts/legacy-release-tags.json) records the original tag objects. Validation distinguishes the original refs from the active series by their exact Git object IDs. The first active release requires all corresponding `archive/v*` refs to match the manifest.
+The current series began with the [Retail Returns v0.4.0 preview](https://github.com/wenhaoyu-bryan/Prompt-to-Ontology/releases/tag/v0.4.0). The [historical tag manifest](../scripts/legacy-release-tags.json) records each original tag object. The release scripts use those objects to distinguish historical tags from the active series.
 
-1. Review this migration and the [new release notes](releases/v0.4.0.md). Verify the backup of the historical releases, attached media, and Git bundle. Wait for the migration PR and the resulting `main` commit to pass CI.
-2. Move the original GitHub Release for `v0.4.0` to `archive/v0.4.0`. Verify it resolves to the original Pet Food commit and retains its notes. The releases and download links for `v0.3.1` and `v0.6.0` stay on their original tags.
-3. Confirm the original `v0.4.0` ref still matches the manifest. Temporarily exclude only that ref from **Protect version release tags**, remove the original ref, and restore the protection. Tag creation is permitted with protection active. Verify the workflow sees the exact tag as vacant and the archived tag as unchanged.
-4. Dispatch **Release** from `main` with version `0.4.0` and **Approve the one-time v0.4.0 release** checked. Verify that the new tag points to the CI-tested commit, that Latest is the new Release, that the archived Release and historical downloads still work, and that tag protection is active. Existing CI runs remain attached to their original commits.
+The original Pet Food release and source for `v0.4.0` are at `archive/v0.4.0`. The historical `v0.3.1` and `v0.6.0` releases retain their original names in download URLs so existing video and subtitle links keep working.
 
-Prepare Release skips a proposal if the planned number is occupied by an original label such as `v0.5.0`. After separately approving and archiving that original Release, rerun Prepare Release. Move and verify any linked media before reclaiming its number. An archived alias alone does not free an occupied label.
+Prepare Release skips a proposal if the planned number is still occupied by a historical tag. Before publishing a future `v0.6.0`, agree on a durable home for the recording and update and verify its download links. Then rerun Prepare Release. The [release history](release-history.md) explains the milestones and links to the original recordings.
 
 ## Scope
 

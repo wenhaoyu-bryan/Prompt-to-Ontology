@@ -4,7 +4,7 @@
 
 ## English
 
-This history groups the early releases into three milestones. The version reset introduces a new `v0.4.0` preview based on the Retail Returns implementation. Historical source tags use `archive/vX.Y.Z`. For example, [`archive/v0.4.0`](https://github.com/wenhaoyu-bryan/Prompt-to-Ontology/tree/refs/tags/archive/v0.4.0) identifies the original Pet Food release. After the reset is published, `v0.4.0` identifies the new preview.
+This history groups the early releases into three milestones. The current release series began with the Retail Returns preview at `v0.4.0`. Historical source tags use `archive/vX.Y.Z`. For example, [`archive/v0.4.0`](https://github.com/wenhaoyu-bryan/Prompt-to-Ontology/tree/refs/tags/archive/v0.4.0) identifies the original Pet Food release. See [Latest](https://github.com/wenhaoyu-bryan/Prompt-to-Ontology/releases/latest) for the current release.
 
 | Milestone | What was implemented | Historical references |
 | --- | --- | --- |
@@ -16,7 +16,7 @@ The historical recordings are available from the [`v0.3.1` Release with captions
 
 ## 简体中文
 
-这份历史把原来的早期版本按三段里程碑整理。此次重新编号以退货案例的现有实现作为新 `v0.4.0` 预览版。历史源码用 `archive/vX.Y.Z` 追溯，例如 [`archive/v0.4.0`](https://github.com/wenhaoyu-bryan/Prompt-to-Ontology/tree/refs/tags/archive/v0.4.0) 对应原版 Pet Food。迁移发布后，`v0.4.0` 对应新版预览。
+这份历史把原来的早期版本按三段里程碑整理。当前发布序列从退货案例的 `v0.4.0` 预览版开始。历史源码用 `archive/vX.Y.Z` 追溯，例如 [`archive/v0.4.0`](https://github.com/wenhaoyu-bryan/Prompt-to-Ontology/tree/refs/tags/archive/v0.4.0) 对应原版 Pet Food。当前发布见 [Latest](https://github.com/wenhaoyu-bryan/Prompt-to-Ontology/releases/latest)。
 
 | 里程碑 | 实现内容 | 历史资料 |
 | --- | --- | --- |
