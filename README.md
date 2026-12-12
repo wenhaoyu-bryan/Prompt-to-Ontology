@@ -81,18 +81,11 @@ https://github.com/user-attachments/assets/0e0b9ad5-71e1-483a-8989-9ebf2512f713
 
 ## Development and documentation
 
-React and FastAPI power the app. Retail Returns uses SQLite for input snapshots. Pet Food uses Neo4j. Run backend unit tests from the repository root and the build from `frontend/`.
+`frontend/` contains the React and Vite app. `backend/` contains FastAPI, the ontology workflows, and the MCP adapter. `ontology/` holds the Pet Food YAML definitions, and `sample-data/` holds the reference inputs and evaluation cases.
 
-```bash
-PYTHONPATH=backend python -m unittest discover -s backend/tests
-cd frontend
-npm ci
-npm run build
-```
+Retail Returns uses SQLite for versioned inputs. The Pet Food workbench uses Neo4j for graph instances.
 
-With Compose running, run `npm run test:smoke -- --workers=1` from `frontend/` for Playwright checks.
-
-[Documentation index](docs/README.md) · [Contributing](CONTRIBUTING.md) · [Release process](docs/releasing.md)
+[Documentation index](docs/README.md) · [Local development and contributing](CONTRIBUTING.md) · [UI design system](DESIGN.md) · [Release process](docs/releasing.md)
 
 Design references include [Palantir Foundry Ontology](https://www.palantir.com/docs/foundry/ontologies/ontologies-overview) and [Semantica](https://github.com/semantica-agi/semantica). The graph view uses Sigma.js and Graphology, and the answer paths use React Flow.
 
