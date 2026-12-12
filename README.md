@@ -75,6 +75,8 @@ https://github.com/user-attachments/assets/0e0b9ad5-71e1-483a-8989-9ebf2512f713
 
 [Download archived MP4](https://github.com/wenhaoyu-bryan/Prompt-to-Ontology/releases/download/archive/v0.6.0/prompt-to-ontology-v0.6.0-demo.mp4) · [Historical source (`archive/v0.6.0`)](https://github.com/wenhaoyu-bryan/Prompt-to-Ontology/tree/refs/tags/archive/v0.6.0) · [Capture notes and screenshots](media/README.md)
 
+Earlier recordings and English subtitles are available in the [`archive/v0.3.1` release](https://github.com/wenhaoyu-bryan/Prompt-to-Ontology/releases/tag/archive/v0.3.1).
+
 </details>
 
 [Release history](docs/release-history.md) traces the supply-chain prototype, Pet Food workbench, and Retail Returns preview.
