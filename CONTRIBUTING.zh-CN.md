@@ -28,11 +28,18 @@ docker compose up --build --wait -d
 
 需要前端热更新时，用 `docker compose up --build --wait -d neo4j backend` 启动依赖。如果 Compose 前端已运行，先执行 `docker compose stop frontend`。然后用 Node.js 20 在 `frontend/` 运行 `npm ci` 和 `npm run dev`。Vite 默认代理到本地 API 端口 8765。若修改了后端端口，启动 Vite 时设置 `VITE_API_TARGET`。
 
+## 规划改动
+
+从最新的 `origin/main` 开分支。每个 PR 都应方便单独审核和撤回。分支名可用 `codex/refactor-rule-studio-router`，提交标题可用 `refactor(backend): extract Rule Studio router`。命名属于协作约定。CI 检查 PR 正文中的版本影响选项，审核人判断选择是否合理。
+
+拆分 API 时，每个 PR 只迁移一组路由。请求处理放在对应模块的 `api.py`，在 `main.py` 启动服务前注册路由，业务逻辑保留在服务层。重构时发现 Bug，先用测试复现，再单独提修复 PR。
+
 ## 验证改动
 
 | 改动 | 验证 |
 | --- | --- |
 | 后端逻辑或 API | 行为变化时，在 `backend/tests/` 补针对性覆盖。启动 Compose 后运行 `docker compose exec -T backend python -m unittest discover -s tests`。CI 使用 Python 3.11，也会运行 `backend/scripts/` 下的场景检查。 |
+| 路由拆分 | 对比拆分前后的 OpenAPI 和完整应用的实际 HTTP 响应，检查路径、匹配顺序、参数默认值、状态码、响应结构与错误。核对从 `backend/` 运行 `python main.py` 与 `uvicorn main:app` 时注册的路由一致，并通过完整应用对照 Web 和 MCP 在当前及固定快照上的退货判定。 |
 | 图谱写入、映射或规则 | 用独立样例数据跑对应的 Neo4j 集成检查，记录源记录、预期对象或关系与实际结果。 |
 | 退货判定、证据或 MCP | 用 `python3 sample-data/retail-returns/verify.py` 检查内置数据集。契约有变化时，核对 Web 和 MCP 的判定、证据、快照 ID 和判定版本是否一致，按需覆盖证据缺失与历史输入。 |
 | 前端 | 在 `frontend/` 用 Node.js 20 运行 `npm ci`、`npm run build`、`npx playwright install chromium` 和 `npm run test:smoke -- --workers=1`。运行 Playwright 时保持应用启动，前端端口改动时设置 `PLAYWRIGHT_BASE_URL`。 |
@@ -41,9 +48,9 @@ docker compose up --build --wait -d
 
 ## 提交 Pull Request
 
-1. 从最新的 `main` 开分支，每个 PR 聚焦一项改动。说明用户可见的变化、验证结果和现有 API 客户端或已保存数据需要的迁移。
+1. 说明用户可见的变化、验证结果和已有客户端或存量数据需要的迁移。涉及输入范围或错误响应时，引用已发布的契约，并举例说明修改前后的差异。
 2. UI 改动遵循[设计规范](DESIGN.md)，共用文案同步更新中英文，并附上受影响流程的截图或短录屏。
-3. 在 PR 模板中只选一项版本影响。文档、测试或内部维护用 **None**，兼容性修复用 **Patch**，新增能力或 `0.x` 阶段的契约变化用 **Minor**。
-4. 分支同步到最新 `main`，且当前 PR 提交通过 Backend module checks、Neo4j integration checks、Frontend build 和 Playwright UI smoke 四项检查后再合并。
+3. 保留[版本影响](docs/releasing.md#version-policy)的三个复选框，只选一项。对外行为不变选 **None**，兼容性修复选 **Patch**，新增能力、改变已支持的契约或明显调整工作流时，在 `0.x` 阶段选 **Minor**。
+4. 合并前同步最新 `main`，确认当前 PR 的最新提交通过 Backend module checks、Neo4j integration checks、Frontend build 和 Playwright UI smoke 四项检查。
 
-版本文件由独立的发版 PR 更新。可以把多个功能 PR 合在一次发布里。[发版流程](docs/releasing.md)
+版本文件只在独立发版 PR 中更新。可以持续合并多个小 PR，待发布范围确定后再审核和合并 `codex/release-next`。[发版流程](docs/releasing.md)
