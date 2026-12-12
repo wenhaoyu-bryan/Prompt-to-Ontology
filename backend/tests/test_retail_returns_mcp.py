@@ -2,6 +2,7 @@
 
 from functools import partial
 import json
+import os
 from pathlib import Path
 import shutil
 from tempfile import TemporaryDirectory
@@ -10,9 +11,9 @@ from unittest.mock import patch
 from urllib.parse import parse_qs, urlsplit
 
 import httpx
-from fastapi import FastAPI
 from starlette.testclient import TestClient
 
+from main import app
 from retail_returns import api, mcp_server
 from retail_returns.service import RetailReturnsService
 
@@ -36,10 +37,10 @@ class RetailReturnsMcpTests(unittest.TestCase):
         self.temporary = Path(self.enterContext(TemporaryDirectory()))
         self.service = RetailReturnsService(FIXTURE, self.temporary / "dataset.sqlite3")
         self.enterContext(patch.object(api, "service", self.service))
-        web_app = FastAPI()
-        web_app.include_router(api.router)
-        self.web = self.enterContext(TestClient(web_app))
-        transport = httpx.ASGITransport(app=web_app)
+        # Use the real route table without starting the unrelated Neo4j lifespan.
+        self.web = TestClient(app)
+        self.addCleanup(self.web.close)
+        transport = httpx.ASGITransport(app=app)
         self.enterContext(patch.object(mcp_server.httpx, "AsyncClient", partial(httpx.AsyncClient, transport=transport)))
         self.mcp = self.enterContext(TestClient(mcp_server.create_app(), base_url="http://127.0.0.1:8767"))
         self.headers = {"Accept": "application/json, text/event-stream"}
@@ -95,6 +96,15 @@ class RetailReturnsMcpTests(unittest.TestCase):
         web = self.web.get("/api/retail-returns/eligibility", params=historic)
         self.assertEqual(web.status_code, 200, web.text)
         self.assertEqual(web.json(), {k: v for k, v in pinned.items() if k != "web_url"})
+
+    def test_missing_api_route_is_not_reported_as_a_missing_order(self):
+        with patch.dict(os.environ, {"RETAIL_RETURNS_API_URL": "http://testserver/missing-prefix"}):
+            result = self.rpc("tools/call", {
+                "name": TOOL_NAME,
+                "arguments": {"order_line_id": "LINE-B", "requested_at": REQUEST_TIME},
+            })
+        self.assertTrue(result["isError"])
+        self.assertIn("temporarily unavailable", result["content"][0]["text"])
 
     def test_missing_order_is_a_tool_error(self):
         result = self.rpc("tools/call", {
