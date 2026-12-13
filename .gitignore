@@ -3,11 +3,27 @@ __pycache__/
 *.py[cod]
 *.egg-info/
 dist/
+.venv/
+.pytest_cache/
+.mypy_cache/
+.ruff_cache/
+.coverage
+.coverage.*
+htmlcov/
+
+# Local SQLite files and their journals
 *.db
+*.db-*
+*.sqlite
+*.sqlite-*
+*.sqlite3
+*.sqlite3-*
 
 # Node
 node_modules/
-frontend/dist/
+.vite/
+frontend/coverage/
+*.log
 
 # IDE
 .idea/
@@ -23,6 +39,7 @@ neo4j-data/
 
 # Environment
 .env
+.env.*
 !.env.example
 venv/
 
@@ -64,11 +81,17 @@ Phases/
 # Neo4j logs
 neo4j-logs/
 
-# Runtime persistence (review queue JSON state)
+# Local state for imports, reviews, model settings and return snapshots
 backend/.runtime/
-test-results/
-frontend/test-results/
 
-# Local browser inspection artifacts
+# Local browser tests and inspection
+test-results/
+playwright-report/
+blob-report/
 .playwright-cli/
 output/playwright/
+
+# Publish recordings as release assets
+*.[mM][pP]4
+*.[mM][oO][vV]
+*.[wW][eE][bB][mM]

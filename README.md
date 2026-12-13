@@ -31,10 +31,10 @@ The evaluator runs locally without a model API key. [Setup for each client and e
 
 ## Quick start
 
-With Git and Docker Compose v2 installed, run:
+Install Git and Docker Compose v2. The demo uses the latest commit on `main`. Omit `--depth 1` for full history and other branches.
 
 ```bash
-git clone https://github.com/wenhaoyu-bryan/Prompt-to-Ontology.git
+git clone --depth 1 https://github.com/wenhaoyu-bryan/Prompt-to-Ontology.git
 cd Prompt-to-Ontology
 cp .env.example .env
 docker compose up --build
