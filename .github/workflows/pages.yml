@@ -1,0 +1,81 @@
+name: Project website
+
+on:
+  pull_request:
+    paths:
+      - "site/**"
+      - "sample-data/retail-returns/**"
+      - "backend/retail_returns/**"
+      - "frontend/public/brand/favicon.svg"
+      - "media/**"
+      - ".github/workflows/pages.yml"
+  push:
+    branches: [main]
+    paths:
+      - "site/**"
+      - "sample-data/retail-returns/**"
+      - "backend/retail_returns/**"
+      - "frontend/public/brand/favicon.svg"
+      - "media/**"
+      - ".github/workflows/pages.yml"
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: pages-${{ github.ref }}
+  cancel-in-progress: false
+
+jobs:
+  build:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
+    steps:
+      - name: Check out the repository
+        uses: actions/checkout@v7
+        with:
+          persist-credentials: false
+
+      - name: Set up Python
+        uses: actions/setup-python@v7
+        with:
+          python-version: "3.11"
+          cache: pip
+          cache-dependency-path: site/requirements.txt
+
+      - name: Install site build dependencies
+        run: python -m pip install -r site/requirements.txt
+
+      - name: Validate the two pages and the demo data
+        run: |
+          node --check site/assets/site.js
+          node --check site/assets/workspace.js
+          python -m unittest discover -s site -p 'test_*.py'
+          python site/build.py
+
+      - name: Upload the static website
+        if: github.ref == 'refs/heads/main' && github.event_name != 'pull_request'
+        uses: actions/upload-pages-artifact@v4
+        with:
+          path: site/dist
+
+  deploy:
+    if: github.ref == 'refs/heads/main' && github.event_name != 'pull_request'
+    needs: build
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
+    permissions:
+      contents: read
+      pages: write
+      id-token: write
+    environment:
+      name: github-pages
+      url: ${{ steps.deployment.outputs.page_url }}
+    steps:
+      - name: Configure GitHub Pages
+        uses: actions/configure-pages@v5
+
+      - name: Deploy to GitHub Pages
+        id: deployment
+        uses: actions/deploy-pages@v4

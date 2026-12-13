@@ -1,0 +1,2 @@
+# Retail Returns evaluator dependency
+pydantic==2.13.4
