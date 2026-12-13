@@ -8,10 +8,6 @@ import { useRetailWorkspace, workspacePath } from '../providers/workspaceContext
 
 const { Title, Text } = Typography;
 
-export const EVIDENCE_TYPE_COLORS = {
-  Order: '#5c70e8', OrderLine: '#159a88', FulfillmentEvent: '#3a9fc3', PolicyVersion: '#bc9853',
-};
-
 const typeLabels = {
   Order: ['订单', 'Order'],
   OrderLine: ['订单明细', 'Order line'],

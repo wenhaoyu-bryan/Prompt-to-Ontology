@@ -8,19 +8,7 @@ import { DEFAULT_EDGE_PROGRAM_CLASSES } from 'sigma/settings';
 import { EdgeCurvedArrowProgram } from '@sigma/edge-curve';
 import { NodeBorderProgram } from '@sigma/node-border';
 import { DEFAULT_NODE_PROGRAM_CLASSES } from 'sigma/settings';
-
-const COLORS = {
-  PetFoodProduct: '#5c70e8', Ingredient: '#159a88', Brand: '#a774dc',
-  RiskRule: '#cb617e', Species: '#3a9fc3', LifeStage: '#bc9853',
-};
-
-export function typeColor(type, palette) { return palette?.[type] || COLORS[type] || '#8492a8'; }
-
-function isDarkColor(color) {
-  const hex = color?.replace('#', '');
-  if (!hex || hex.length !== 6) return false;
-  return (parseInt(hex.slice(0, 2), 16) * 0.299 + parseInt(hex.slice(2, 4), 16) * 0.587 + parseInt(hex.slice(4, 6), 16) * 0.114) < 128;
-}
+import { useThemeContext } from '../../providers/ThemeProvider';
 
 /** Render only actual runtime nodes and edges; the parent owns filters and selection. */
 export default function SigmaGraph({ data, mode, selectedId, highlightedEdges, onNodeSelect, onEdgeSelect, zh, palette, layout, labelHighlightedEdges = true }) {
@@ -30,7 +18,8 @@ export default function SigmaGraph({ data, mode, selectedId, highlightedEdges, o
   const callbacks = useRef({ onNodeSelect, onEdgeSelect });
   const [error, setError] = useState(false);
   const { token } = theme.useToken();
-  const dark = isDarkColor(token.colorBgContainer);
+  const { mode: themeMode } = useThemeContext();
+  const dark = themeMode === 'dark';
   callbacks.current = { onNodeSelect, onEdgeSelect };
   selectedRef.current = selectedId;
 
@@ -39,7 +28,7 @@ export default function SigmaGraph({ data, mode, selectedId, highlightedEdges, o
     if (!host || !data.nodes.length) return undefined;
     const graph = new Graph({ type: 'directed', multi: true, allowSelfLoops: true });
     const sorted = [...data.nodes].sort((a, b) => String(a.id).localeCompare(String(b.id)));
-    const customTypes = palette && Object.keys(palette);
+    const customTypes = layout && Object.keys(layout);
     const columns = Array.from({ length: customTypes ? customTypes.length + 1 : 5 }, () => []);
     sorted.forEach(node => {
       const type = node.objectType || node.type;
@@ -65,7 +54,7 @@ export default function SigmaGraph({ data, mode, selectedId, highlightedEdges, o
       graph.addNode(String(node.id), {
         x: position.x, y: position.y,
         label: String(node.label || node.id), size: type === 'PetFoodProduct' ? 8 : 6,
-        color: typeColor(type, palette), borderColor: dark ? '#152536' : '#e5edf5', type: 'border', typeName: type,
+        color: palette[type] || token.colorText, borderColor: token.colorBorderSecondary, type: 'border', typeName: type,
       });
     });
     const pairs = new Map();
@@ -82,7 +71,7 @@ export default function SigmaGraph({ data, mode, selectedId, highlightedEdges, o
         const offset = siblings.indexOf(edge) - (siblings.length - 1) / 2;
         const curvature = offset * 0.3 * (source <= target ? 1 : -1);
         graph.addDirectedEdgeWithKey(String(edge.id), source, target, {
-          label: edge.linkType || edge.relationship || '', size: 0.8, color: dark ? '#60829b' : '#a4bac8',
+          label: edge.linkType || edge.relationship || '', size: 0.8, color: dark ? '#737370' : '#b8b8b4',
           type: curvature ? 'curvedArrow' : 'arrow', curvature,
         });
       }
@@ -102,9 +91,9 @@ export default function SigmaGraph({ data, mode, selectedId, highlightedEdges, o
         const right = node.x + node.size + 6;
         const x = right + width > host.clientWidth - 8 ? Math.max(4, node.x - node.size - width - 6) : right;
         const y = node.y - 9;
-        ctx.fillStyle = dark ? 'rgba(10, 19, 31, 0.92)' : 'rgba(255, 255, 255, 0.92)';
+        ctx.fillStyle = dark ? 'rgba(25, 25, 25, 0.92)' : 'rgba(255, 255, 255, 0.92)';
         ctx.beginPath(); ctx.roundRect(x, y, width, 18, 5); ctx.fill();
-        ctx.fillStyle = dark ? '#d8e4ef' : '#314659';
+        ctx.fillStyle = token.colorText;
         ctx.fillText(text, x + 6, y + 12);
       };
       renderer = new Sigma(graph, host, {
@@ -124,7 +113,7 @@ export default function SigmaGraph({ data, mode, selectedId, highlightedEdges, o
       setError(true);
     }
     return () => { renderer?.kill(); sigmaRef.current = null; };
-  }, [data, mode, token.colorText, dark, palette, layout]);
+  }, [data, mode, token.colorText, token.colorBorderSecondary, dark, palette, layout]);
 
   useEffect(() => {
     const renderer = sigmaRef.current;
@@ -139,18 +128,18 @@ export default function SigmaGraph({ data, mode, selectedId, highlightedEdges, o
     });
     renderer.setSetting('nodeReducer', (node, attrs) => ({ ...attrs,
       size: node === selectedId ? attrs.size * 1.7 : attrs.size,
-      color: node === selectedId ? (dark ? '#efca81' : '#c18a3e') : attrs.color,
-      borderColor: node === selectedId ? (dark ? '#8b6632' : '#f0d8b4') : attrs.borderColor,
+      color: node === selectedId ? (dark ? '#ffffff' : '#191919') : attrs.color,
+      borderColor: node === selectedId ? (dark ? '#191919' : '#ffffff') : attrs.borderColor,
       forceLabel: node === selectedId || focusNodes.has(node),
     }));
     renderer.setSetting('edgeReducer', (edge, attrs) => ({ ...attrs,
-      color: emphasis.has(edge) ? (dark ? '#89dce7' : '#247a9e') : attrs.color,
+      color: emphasis.has(edge) ? token.colorText : attrs.color,
       size: emphasis.has(edge) ? 2 : attrs.size,
       label: labelHighlightedEdges && emphasis.has(edge) ? attrs.label : '',
       forceLabel: labelHighlightedEdges && emphasis.has(edge), zIndex: emphasis.has(edge) ? 1 : 0,
     }));
     renderer.refresh();
-  }, [data, selectedId, highlightedEdges, dark, labelHighlightedEdges]);
+  }, [data, selectedId, highlightedEdges, dark, token.colorText, labelHighlightedEdges]);
 
   return <div style={{ position: 'relative', height: '100%', minHeight: 430 }}>
     <div ref={hostRef} data-testid="sigma-graph" aria-label={zh ? '实例关系图' : 'Instance relationship graph'} style={{ position: 'absolute', inset: 0 }} />

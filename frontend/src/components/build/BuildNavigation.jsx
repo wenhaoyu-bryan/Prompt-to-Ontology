@@ -47,7 +47,7 @@ export default function BuildNavigation({
           aria-current={mode === item.mode ? "page" : undefined}
           aria-disabled={disabled || undefined}
           tabIndex={disabled ? -1 : undefined}
-          className={`${item.mode === mode ? "is-current" : ""} ${item.mode === "manual" ? "build-navigation-advanced" : ""}`}
+          className={item.mode === mode ? "is-current" : undefined}
           onClick={(event) => {
             if (
               disabled ||

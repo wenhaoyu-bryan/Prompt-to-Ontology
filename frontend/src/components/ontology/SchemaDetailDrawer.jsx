@@ -2,6 +2,7 @@ import { useEffect, useState } from 'react';
 import { Alert, App, Button, Descriptions, Drawer, Form, Input, Popconfirm, Select, Space, Switch, Tag, Typography } from 'antd';
 import { useTranslation } from 'react-i18next';
 import { useNavigate } from 'react-router-dom';
+import SeverityLabel from '../common/SeverityLabel';
 import { api } from '../../providers/dataProvider';
 
 const { Text } = Typography;
@@ -50,7 +51,7 @@ function renderValue(value) {
 
 export default function SchemaDetailDrawer({ asset, schema, explanation, onClose, onSaved, onDiscarded }) {
   const navigate = useNavigate();
-  const { i18n } = useTranslation();
+  const { t, i18n } = useTranslation();
   const isZh = i18n.language === 'zh';
   const tr = (en, zh) => isZh ? zh : en;
   const [form] = Form.useForm();
@@ -151,7 +152,7 @@ export default function SchemaDetailDrawer({ asset, schema, explanation, onClose
     if (field === 'description' || field === 'explanation') return <Input.TextArea rows={3} />;
     if (field === 'properties' || field === 'group_by' || field === 'preconditions') return <Select mode="tags" tokenSeparators={[',']} placeholder={tr('Type and press Enter', '输入后按回车')} />;
     if (['from', 'to', 'applicable_object_type', 'object_type'].includes(field)) return <Select options={objectTypeOptions} />;
-    if (field === 'severity') return <Select options={['critical', 'high', 'medium', 'low', 'info'].map(value => ({ value, label: value }))} />;
+    if (field === 'severity') return <Select options={['critical', 'high', 'medium', 'low', 'info'].map(value => ({ value, label: t('ruleStudio.severity.' + value, value) }))} />;
     if (field === 'aggregation') return <Select options={['count', 'sum', 'avg', 'min', 'max'].map(value => ({ value, label: value }))} />;
     if (field === 'side_effect') return <Select options={['read_only', 'external_write'].map(value => ({ value, label: value }))} />;
     if (field === 'approval_required') return <Switch />;
@@ -202,7 +203,7 @@ export default function SchemaDetailDrawer({ asset, schema, explanation, onClose
       })}
     </Form>
     {!editing && <Descriptions bordered column={1} size="small" items={fields.map(([field, title]) => ({
-      key: field, label: title, children: renderValue(definition?.[field]),
+      key: field, label: title, children: field === 'severity' ? <SeverityLabel value={definition?.[field]} /> : renderValue(definition?.[field]),
     }))} />}
   </Drawer>;
 }

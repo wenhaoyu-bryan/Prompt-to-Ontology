@@ -1,10 +1,10 @@
 .rr-page,
 .rr-evidence {
-  --rr-ink: #172a40;
-  --rr-muted: #526477;
-  --rr-surface: #f3f6f9;
-  --rr-line: #d8e2eb;
-  --rr-accent: #254f81;
+  --rr-ink: var(--pto-text);
+  --rr-muted: var(--pto-text-secondary);
+  --rr-surface: var(--pto-hover);
+  --rr-line: var(--pto-border);
+  --rr-accent: var(--pto-primary);
 }
 
 .rr-page {
@@ -13,15 +13,6 @@
   padding: clamp(12px, 3vw, 40px) 0 24px;
   color: var(--pto-text);
   font-variant-numeric: tabular-nums;
-}
-
-[data-theme="dark"] .rr-page,
-[data-theme="dark"] .rr-evidence {
-  --rr-ink: #edf3fb;
-  --rr-muted: #aebdcb;
-  --rr-surface: #222c37;
-  --rr-line: #3b4a5a;
-  --rr-accent: #a8c8f0;
 }
 
 .rr-page--comparison { padding-block-start: clamp(10px, 2vw, 24px); }
@@ -154,10 +145,8 @@
 .rr-order-label { color: var(--pto-text-secondary); font-size: 12px; }
 .rr-order-head h2 { margin: 2px 0 0; color: var(--rr-ink); font-size: 24px; font-weight: 650; letter-spacing: -.02em; line-height: 1.2; }
 .rr-status.ant-tag { align-self: flex-start; margin-inline-end: 0; padding-inline: 8px; font-weight: 550; line-height: 24px; }
-.rr-status--success.ant-tag { color: #315e43; background: #eef5ee; border-color: #d6e7d9; }
-.rr-status--warning.ant-tag { color: #7c501a; background: #fff6e8; border-color: #efdfbf; }
-[data-theme="dark"] .rr-status--success.ant-tag { color: #a3d2ae; background: #27382c; border-color: #405b48; }
-[data-theme="dark"] .rr-status--warning.ant-tag { color: #edc488; background: #3b3021; border-color: #654c2c; }
+.rr-status--success.ant-tag { color: var(--rr-ink); background: var(--pto-card-bg); border-color: var(--rr-line); }
+.rr-status--warning.ant-tag { color: var(--pto-card-bg); background: var(--rr-ink); border-color: var(--rr-ink); }
 
 .rr-order-facts {
   display: grid;
@@ -196,8 +185,7 @@
   background: var(--pto-border);
 }
 
-.rr-window-track--expired { --rr-marker: #95601a; }
-[data-theme="dark"] .rr-window-track--expired { --rr-marker: #d8a45b; }
+.rr-window-track--expired .rr-window-request::after { outline: 1px solid var(--pto-card-bg); }
 
 .rr-window-open {
   display: block;

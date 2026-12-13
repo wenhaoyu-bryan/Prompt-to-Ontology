@@ -3,7 +3,6 @@ import { App, Button, Card, Descriptions, Radio, Space, Tabs, Typography } from 
 import {
   BulbOutlined,
   GlobalOutlined,
-  BgColorsOutlined,
   InfoCircleOutlined,
   SafetyOutlined,
   ApiOutlined,
@@ -19,21 +18,12 @@ import frontendPackage from '../../package.json';
 
 const { Title, Text, Link } = Typography;
 
-const COLOR_OPTIONS = [
-  { key: 'indigo', labelKey: 'settings.colorIndigo', color: '#5667D8' },
-  { key: 'blue',   labelKey: 'settings.colorBlue',   color: '#2869D8' },
-  { key: 'cyan',   labelKey: 'settings.colorCyan',   color: '#158A9A' },
-  { key: 'green',  labelKey: 'settings.colorGreen',  color: '#28845C' },
-  { key: 'purple', labelKey: 'settings.colorPurple', color: '#7655C7' },
-  { key: 'orange', labelKey: 'settings.colorOrange', color: '#C47A2B' },
-];
-
 const API_BASE = import.meta.env.VITE_API_BASE_URL || '/api';
 
 export default function SettingsPage({ inDialog = false }) {
   const { t, i18n } = useTranslation();
   const { modal, message } = App.useApp();
-  const { mode, setMode, color, setColor } = useThemeContext();
+  const { mode, setMode } = useThemeContext();
   const [tab, setTab] = useState('preferences');
 
   const handleResetPreferences = () => {
@@ -81,27 +71,6 @@ export default function SettingsPage({ inDialog = false }) {
             </button>
           ))}
         </div>
-      </Card>
-
-      <Card size="small" title={<><BgColorsOutlined /> {t('settings.primaryColor')}</>}>
-        <div className="theme-color-options" role="group" aria-label={t('settings.primaryColor')}>
-          {COLOR_OPTIONS.map(opt => (
-            <button
-              key={opt.key}
-              type="button"
-              aria-label={t(opt.labelKey)}
-              aria-pressed={color === opt.key}
-              className={`theme-color-option ${color === opt.key ? 'is-active' : ''}`}
-              onClick={() => setColor(opt.key)}
-              style={{ '--swatch': opt.color }}
-            >
-              {color === opt.key && <CheckOutlined />}
-            </button>
-          ))}
-        </div>
-        <Text type="secondary" style={{ marginTop: 8, display: 'block' }}>
-          {t('settings.selected')}{t(COLOR_OPTIONS.find(c => c.key === color)?.labelKey || 'settings.colorIndigo')}
-        </Text>
       </Card>
 
       <Card size="small" title={<><GlobalOutlined /> {t('settings.language')}</>}>

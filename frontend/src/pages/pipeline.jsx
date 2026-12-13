@@ -7,7 +7,6 @@ import {
   ImportOutlined,
   EyeOutlined,
   SafetyCertificateOutlined,
-  InfoCircleOutlined,
   TableOutlined,
   LinkOutlined,
   LeftOutlined,
@@ -694,7 +693,7 @@ function ManualPipelinePage() {
                   <Radio.Button value="relationship"><LinkOutlined /> {t('pipeline.relationshipCSV')}</Radio.Button>
                 </Radio.Group>
               </div>
-              <Alert type="info" showIcon icon={<InfoCircleOutlined />} message={csvImportType === 'object' ? t('pipeline.objectCSVDesc') : t('pipeline.relationshipCSVDesc')} style={{ fontSize: 12 }} />
+              <p className="workspace-note">{csvImportType === 'object' ? t('pipeline.objectCSVDesc') : t('pipeline.relationshipCSVDesc')}</p>
               <Card size="small" style={{ background: `color-mix(in srgb, ${token.colorPrimary} 3%, transparent)` }}>
                 <div style={{ textAlign: 'center', padding: '12px 0' }}>
                   <Upload.Dragger
@@ -783,7 +782,12 @@ function ManualPipelinePage() {
       {step === 2 && mappings && (
         <Card title={<><SwapOutlined /> {t('pipeline.s3')}</>}>
           <Space direction="vertical" size={16} style={{ width: '100%' }}>
-            <Alert type="info" showIcon message={isZh ? '字段建议需要人工确认' : 'Field suggestions need review'} description={isZh ? `来源版本 ${mappings.source_revision_id}。生成 Import Plan 只生成候选；已确认的字段映射可从目标属性反查到来源，不能据此推断图谱已可查询。` : `Source revision ${mappings.source_revision_id}. An Import Plan contains candidates; confirmed mappings can be traced back to source fields and do not imply graph queryability.`} />
+            <div className="workspace-note">
+              <strong>{isZh ? '请确认字段映射' : 'Review the field mappings'}</strong>
+              {isZh ? '来源版本 ' : 'Source revision '}<code>{mappings.source_revision_id}</code>
+              {isZh ? '。导入计划只包含候选变更。确认后可追溯到来源字段，写入图谱后才能查询。'
+                : '. The import plan contains proposed changes. Confirmed mappings trace back to source fields. Apply the changes before querying the graph.'}
+            </div>
             {sourceMode === 'custom' && csvImportType === 'relationship' && profile && (
               <Card size="small" title={t('pipeline.targetLinkType')}>
                 <Space direction="vertical" size={12} style={{ width: '100%' }}>
@@ -927,7 +931,7 @@ function ManualPipelinePage() {
               <Col xs={12} md={8}><Card size="small"><Statistic title={t('pipeline.reviewRequired')} value={importPlan.summary?.review_required || 0} /></Card></Col>
               <Col xs={12} md={8}><Card size="small"><Statistic title={t('common.status')} value={importPlan.status} /></Card></Col>
             </Row>
-            <Alert type="info" showIcon message={t('pipeline.importNote')} />
+            <p className="workspace-note">{t('pipeline.importNote')}</p>
             {importPlan.submitted_to_review && importPlan.review_batch_id ? (
               <Alert
                 type="success"

@@ -5,8 +5,8 @@ const OntologyCatalogContext = createContext(null);
 export const REFERENCE_ONTOLOGY = "pet-food";
 
 export function ontologyName(ontology, zh) {
-  if (zh && ontology.id === "retail-returns") return "退货政策";
-  if (zh && ontology.id === REFERENCE_ONTOLOGY) return "宠物食品";
+  if (ontology.id === "retail-returns") return zh ? "退货政策" : ontology.name || "Return policies";
+  if (ontology.id === REFERENCE_ONTOLOGY) return zh ? "宠物食品" : ontology.name || "Pet Food";
   return ontology.name;
 }
 

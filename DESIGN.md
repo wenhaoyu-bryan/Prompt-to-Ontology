@@ -34,10 +34,10 @@ A fresh visit defaults to **light** in both initial HTML and React. An explicit 
 | Primary text | `#37352F` | `#EDEDEB` |
 | Secondary text | `#73726D` | `#B0AFAB` |
 | Subtle divider | `#E9E9E7` | `#343432` |
-| Functional accent | `#3267B1` | `#8BB4EA` |
+| Links and focus | `#37352F` | `#EDEDEB` |
 | Primary action fill | `#37352F` | `#E0E0DC` |
 
-Primary buttons are neutral filled controls. Use the functional accent for links, focus and active editing. Red, amber and green communicate actual error, pending/warning and confirmed-success states. Graph type colors may distinguish semantic types; do not turn every ordinary number into a colored badge. Existing optional accent preferences remain available; blue is the fresh default.
+Use warm neutrals in both modes, including links, selection, focus rings, steps, tags and graph legends. The brand diamond keeps its blue. Use text with icons or a severity scale for status. Give drafts an explicit preview label and a dashed divider. Keep field guidance next to the control. Reserve prominent icons and framed alerts for conditions that need action. Only light and dark modes are user preferences.
 
 ## Typography and spacing
 
@@ -56,7 +56,7 @@ Use a 4 px base with 8/12/16/20/24 px spacing. Controls use 4 px corners; indepe
 
 ## Shell and navigation
 
-The desktop sidebar is 224 px, collapsed 64 px. Use the platform name and “Ontology & reasoning” in the brand area; Pet Food is a reference domain, not the platform identity. The global header is 48 px with a `Prompt-to-Ontology / current page` breadcrumb. Daily tasks remain visible; governance/debug tools are grouped but available and automatically expanded on their routes. Model configuration, demo resources and settings stay discoverable in Resources.
+The desktop sidebar is 224 px, collapsed 64 px. Use the platform name and “Ontology & reasoning” in the brand area. Group tools by function, keeping governance and debugging in a single expandable menu. The 48 px header shows the current ontology or a tool's actual data source. Keep theme switching beside the account menu, agent configuration under Platform and system settings in the sidebar footer.
 
 On mobile use the navigation drawer, readable labels and reduced padding. Preserve every existing route and do not make access depend on hover alone.
 

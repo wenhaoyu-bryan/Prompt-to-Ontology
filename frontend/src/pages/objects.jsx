@@ -14,18 +14,10 @@ import { useTranslation } from 'react-i18next';
 import { api } from '../providers/dataProvider';
 import { useNavigate, useSearchParams } from 'react-router-dom';
 import { readWorkspaceContext, RETAIL_ONTOLOGY } from '../providers/workspaceContext';
+import SeverityLabel from '../components/common/SeverityLabel';
 import { WorkspaceObjects } from './workspaceExplore';
 
 const { Title, Text } = Typography;
-
-const TYPE_COLORS = {
-  PetFoodProduct: 'blue',
-  Brand: 'purple',
-  Ingredient: 'green',
-  RiskRule: 'red',
-  Species: 'cyan',
-  LifeStage: 'orange',
-};
 
 export default function ObjectsPage() {
   const [params] = useSearchParams();
@@ -44,7 +36,7 @@ function LegacyObjectsPage() {
   const [graphData, setGraphData] = useState({ nodes: [], links: [] });
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState(false);
-  const [selectedType, setSelectedType] = useState('PetFoodProduct');
+  const [selectedType, setSelectedType] = useState(null);
   const [search, setSearch] = useState('');
   const [selectedNode, setSelectedNode] = useState(null);
   const [nodeDetail, setNodeDetail] = useState(null);
@@ -83,15 +75,16 @@ function LegacyObjectsPage() {
     };
   });
 
-  const typeCounts = {};
+  const typeCounts = new Map();
   graphData.nodes.forEach(n => {
     const type = n.type || n.objectType;
-    typeCounts[type] = (typeCounts[type] || 0) + 1;
+    if (type) typeCounts.set(type, (typeCounts.get(type) || 0) + 1);
   });
 
+  const activeType = typeCounts.has(selectedType) ? selectedType : null;
   const filteredNodes = graphData.nodes.filter(n => {
     const type = n.type || n.objectType;
-    if (type !== selectedType) return false;
+    if (activeType && type !== activeType) return false;
     if (search) {
       const q = search.toLowerCase();
       return (n.label || '').toLowerCase().includes(q) || (n.id || '').toLowerCase().includes(q);
@@ -140,7 +133,7 @@ function LegacyObjectsPage() {
       title: t('common.id'),
       dataIndex: 'id',
       key: 'id',
-      width: 160,
+      width: 188,
       responsive: ['md'],
       render: (id) => <Text type="secondary" style={{ fontFamily: 'monospace', fontSize: 12 }}>{id}</Text>,
     },
@@ -149,7 +142,7 @@ function LegacyObjectsPage() {
       dataIndex: 'type',
       key: 'type',
       width: 140,
-      render: (type) => <Tag color={TYPE_COLORS[type]}>{type}</Tag>,
+      render: (type, record) => <Text type="secondary">{type || record.objectType}</Text>,
     },
     {
       title: t('objects.evidenceCount'),
@@ -168,9 +161,8 @@ function LegacyObjectsPage() {
       render: (_, record) => {
         const stats = nodeStats[record.id] || {};
         const count = stats.riskCount || 0;
-        if (count === 0) return <Tag>{t('objects.unassessed')}</Tag>;
-        if (count === 1) return <Tag color="orange">{t('objects.medium')}</Tag>;
-        return <Tag color="red">{t('objects.high')}</Tag>;
+        if (count === 0) return <Text type="secondary">{t('objects.unassessed')}</Text>;
+        return <SeverityLabel value={count === 1 ? 'medium' : 'high'} />;
       },
       sorter: (a, b) => (nodeStats[a.id]?.riskCount || 0) - (nodeStats[b.id]?.riskCount || 0),
     },
@@ -218,8 +210,13 @@ function LegacyObjectsPage() {
       <div className="workspace-toolbar">
         <div style={{ display: 'flex', alignItems: 'center', gap: 8, flexWrap: 'wrap' }}>
           <FilterOutlined style={{ color: token.colorTextSecondary }} />
-          {Object.keys(TYPE_COLORS).map(type => (
-            <Button key={type} size="small" type={selectedType === type ? "primary" : "text"} aria-pressed={selectedType === type} onClick={() => setSelectedType(type)}>{type} ({typeCounts[type] || 0})</Button>
+          <Button size="small" type={activeType ? "text" : "primary"} aria-pressed={!activeType} onClick={() => setSelectedType(null)}>
+            {t('objects.allTypes')} ({graphData.nodes.length})
+          </Button>
+          {Array.from(typeCounts, ([type, count]) => (
+            <Button key={type} size="small" type={activeType === type ? "primary" : "text"} aria-pressed={activeType === type} onClick={() => setSelectedType(type)}>
+              {type} ({count})
+            </Button>
           ))}
           <div style={{ flex: 1 }} />
           <Input
@@ -250,7 +247,7 @@ function LegacyObjectsPage() {
             rowKey="id"
             size="small"
             scroll={{ x: 800 }}
-            pagination={{ pageSize: 15, showSizeChanger: true, showTotal: (total) => `${total} ${t('objects.items', 'items')}` }}
+            pagination={{ defaultPageSize: 15, showSizeChanger: true, showTotal: (total) => `${total} ${t('objects.items', 'items')}` }}
             columns={columns}
             onRow={(record) => ({
               onClick: () => handleViewDetail(record),
@@ -265,7 +262,7 @@ function LegacyObjectsPage() {
         title={
           <Space>
             <span>{selectedNode?.label || selectedNode?.id || t('common.detail')}</span>
-            <Tag color={TYPE_COLORS[selectedNode?.type || selectedNode?.objectType]}>
+            <Tag>
               {selectedNode?.type || selectedNode?.objectType}
             </Tag>
           </Space>
@@ -285,7 +282,7 @@ function LegacyObjectsPage() {
                   <Text code>{nodeDetail.id}</Text>
                 </Descriptions.Item>
                 <Descriptions.Item label={t('common.type')}>
-                  <Tag color={TYPE_COLORS[nodeDetail.type || nodeDetail.objectType]}>
+                  <Tag>
                     {nodeDetail.type || nodeDetail.objectType}
                   </Tag>
                 </Descriptions.Item>
@@ -318,7 +315,7 @@ function LegacyObjectsPage() {
                 </Col>
                 <Col span={8}>
                   <div style={{ textAlign: 'center' }}>
-                    <div style={{ fontSize: 20, fontWeight: 600, color: 'purple' }}>
+                    <div style={{ fontSize: 20, fontWeight: 600, color: token.colorText }}>
                       {nodeDetail.properties ? Object.keys(nodeDetail.properties).length : 0}
                     </div>
                     <Text type="secondary" style={{ fontSize: 12 }}>{t('common.properties')}</Text>
@@ -331,7 +328,7 @@ function LegacyObjectsPage() {
             {riskEdges.length > 0 && (
               <Card size="small" title={<><ExclamationCircleOutlined style={{ color: token.colorError }} /> {t('common.risks')} ({riskEdges.length})</>} variant="inner">
                 {riskEdges.map((r, i) => (
-                  <Tag key={i} color="red" style={{ margin: 2 }}>
+                  <Tag key={i} style={{ margin: 2 }}>
                     {r.target?.label || r.target || t('common.risk')}
                   </Tag>
                 ))}

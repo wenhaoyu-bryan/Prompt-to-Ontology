@@ -28,20 +28,13 @@
 
 .rr-draft-policy {
   --rr-impact-neutral: color-mix(in srgb, var(--pto-hover) 64%, var(--pto-card-bg));
-  --rr-impact-blue: #eaf1fa;
-  --rr-impact-blue-strong: #dbe9f8;
-  --rr-impact-ink: #31567d;
+  --rr-impact-draft: color-mix(in srgb, var(--pto-text) 6%, var(--pto-card-bg));
+  --rr-impact-draft-strong: color-mix(in srgb, var(--pto-text) 13%, var(--pto-card-bg));
   margin-block-start: 16px;
   scroll-margin-top: 64px;
   border: 1px solid var(--pto-border);
   border-radius: 12px;
   background: var(--pto-card-bg);
-}
-
-[data-theme="dark"] .rr-draft-policy {
-  --rr-impact-blue: #223145;
-  --rr-impact-blue-strong: #2c445f;
-  --rr-impact-ink: #c1d9f5;
 }
 
 .rr-draft-header h2:focus-visible {
@@ -79,8 +72,9 @@
 }
 
 .rr-policy-control--draft {
-  color: var(--rr-impact-ink);
-  background: var(--rr-impact-blue);
+  border-inline-start: 2px dashed var(--pto-text-secondary);
+  color: var(--pto-text);
+  background: var(--rr-impact-draft);
 }
 
 .rr-policy-control label {
@@ -132,15 +126,15 @@
 .rr-impact-table th:first-child { width: 26%; }
 .rr-impact-table thead th { font-size: 12px; }
 .rr-impact-table thead .rr-impact-active { background: var(--rr-impact-neutral); }
-.rr-impact-table .rr-impact-draft { background: var(--rr-impact-blue); }
-.rr-impact-table thead .rr-impact-draft { color: var(--rr-impact-ink); }
+.rr-impact-table .rr-impact-draft { border-inline-start: 1px dashed var(--pto-text-secondary); background: var(--rr-impact-draft); }
+.rr-impact-table thead .rr-impact-draft { color: var(--pto-text); }
 .rr-impact-row--changed { background: var(--rr-impact-neutral); }
-.rr-impact-table .rr-impact-row--changed .rr-impact-draft { background: var(--rr-impact-blue-strong); }
-.rr-impact-table tbody th span, .rr-impact-cell span:not(.ant-tag) { display: block; }
+.rr-impact-table .rr-impact-row--changed .rr-impact-draft { background: var(--rr-impact-draft-strong); }
+.rr-impact-table tbody th > span, .rr-impact-cell > span:not(.ant-tag) { display: block; }
 .rr-impact-table tbody th { font-size: 13px; }
 .rr-impact-table tbody th > span { color: var(--pto-text-secondary); font-size: 11px; }
 .rr-impact-table tbody th > .rr-impact-delta { margin-top: 4px; }
-.rr-impact-row--changed th > .rr-impact-delta { color: var(--rr-impact-ink); }
+.rr-impact-row--changed th > .rr-impact-delta { font-weight: 600; color: var(--pto-text); }
 
 .rr-impact-cell {
   display: grid;
@@ -151,6 +145,8 @@
 }
 
 .rr-impact-cell .ant-tag {
+  display: inline-flex;
+  align-items: center;
   justify-self: start;
   max-width: 100%;
   white-space: normal;

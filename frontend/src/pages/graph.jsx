@@ -5,8 +5,9 @@ import { useTranslation } from 'react-i18next';
 import { useNavigate, useSearchParams } from 'react-router-dom';
 import { api } from '../providers/dataProvider';
 import { readWorkspaceContext, RETAIL_ONTOLOGY } from '../providers/workspaceContext';
-import SigmaGraph, { typeColor } from '../components/graph/SigmaGraph';
-import { EVIDENCE_TYPE_COLORS, EvidenceProperties, evidenceError, evidenceMissingObject, evidencePath, evidenceScope, evidenceTypeLabel, useRetailBrowse } from './workspaceExplore';
+import { useThemeContext } from '../providers/ThemeProvider';
+import SigmaGraph from '../components/graph/SigmaGraph';
+import { EvidenceProperties, evidenceError, evidenceMissingObject, evidencePath, evidenceScope, evidenceTypeLabel, useRetailBrowse } from './workspaceExplore';
 import './graphExplorer.css';
 
 const { Text, Title } = Typography;
@@ -50,6 +51,7 @@ function GraphView({ evidence = null }) {
   const { i18n } = useTranslation();
   const zh = i18n.language.startsWith('zh');
   const { token } = theme.useToken();
+  const { mode: themeMode } = useThemeContext();
   const [params] = useSearchParams();
   const navigate = useNavigate();
   const questionId = evidence ? null : params.get('question');
@@ -163,7 +165,13 @@ function GraphView({ evidence = null }) {
   const showInspector = !!(questionId || selectedNode || selectedEdge);
   const related = selectedNode ? graph.links.filter(edge => edge.source === selectedNode.id || edge.target === selectedNode.id) : [];
   const focusedDecision = isDecision ? graph.nodes[0]?.decision : null;
-  const palette = evidence ? EVIDENCE_TYPE_COLORS : undefined;
+  // Keep the legend and WebGL nodes in sync for any collection of object types.
+  const palette = useMemo(() => {
+    const shades = themeMode === 'dark'
+      ? ['#ededeb', '#94948f', '#c8c7c2', '#858580', '#adada8', '#dfded9']
+      : ['#37352f', '#81817c', '#595853', '#94948f', '#6c6b66', '#494844'];
+    return Object.fromEntries(types.map((type, i) => [type, shades[i % shades.length]]));
+  }, [types, themeMode]);
   const layout = evidence ? (isDecision ? EVIDENCE_LAYOUT : SNAPSHOT_LAYOUT) : undefined;
   const nodeLabel = id => evidence ? graph.nodes.find(node => node.id === id)?.label || id : id;
   const labelForType = type => evidence ? evidenceTypeLabel(type, zh) : type;
@@ -192,7 +200,7 @@ function GraphView({ evidence = null }) {
     {evidence && !loading && !error && initialLabel && !initialNode && <Alert showIcon type="warning"
       title={evidenceMissingObject(evidence.scope, zh)} />}
     <div className="graph-legend-row"><span className="graph-legend-label">{zh ? '对象类型' : 'Object types'}</span>
-      {types.map(type => <span className="graph-legend" key={type}><i style={{ background: typeColor(type, palette) }} />{labelForType(type)}</span>)}
+      {types.map(type => <span className="graph-legend" key={type}><i style={{ background: palette[type] }} />{labelForType(type)}</span>)}
     </div>
     <div className={`graph-stage${showInspector ? ' graph-stage-with-inspector' : ''}`}>
       <section className="graph-canvas" aria-label={zh ? '图谱画布' : 'Graph canvas'}>
@@ -208,7 +216,7 @@ function GraphView({ evidence = null }) {
           <Text type="secondary">{nodeLabel(selectedEdge.source)} → {nodeLabel(selectedEdge.target)}</Text>
           <Button className="graph-detail-button" onClick={() => setDrawer({ kind: 'edge', id: selectedEdge.id })}>{zh ? '查看关系详情' : 'View relationship details'}</Button>
         </> : selectedNode && <>
-          <div className="graph-inspector-kicker"><i style={{ background: typeColor(selectedNode.objectType || selectedNode.type, palette) }} />{labelForType(selectedNode.objectType || selectedNode.type)}</div>
+          <div className="graph-inspector-kicker"><i style={{ background: palette[selectedNode.objectType || selectedNode.type] }} />{labelForType(selectedNode.objectType || selectedNode.type)}</div>
           <Title level={5} className="graph-inspector-title">{selectedNode.label || selectedNode.id}</Title>
           <Text code className="graph-node-id">{evidence ? selectedNode.source.file : selectedNode.id}</Text>
           {summaryFields.length > 0 && <div className="graph-inspector-section"><div className="graph-section-title">{zh ? '对象属性' : 'Object details'}</div>

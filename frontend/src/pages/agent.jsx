@@ -428,7 +428,6 @@ export default function AgentPage() {
           </span>
         </div>
         <div className="query-page-actions">
-          <Tag>{text("Pet Food reference", "Pet Food 参考域")}</Tag>
           <Button
             onClick={() =>
               navigate(

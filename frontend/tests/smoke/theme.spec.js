@@ -1,3 +1,4 @@
+import { readFileSync } from "node:fs";
 import { test, expect } from "@playwright/test";
 
 test("a fresh visit uses light mode and can change it from the header", async ({
@@ -56,4 +57,56 @@ test("the document has a light initial background without JavaScript", async ({
     "rgb(255, 255, 255)",
   );
   await context.close();
+});
+
+const version = readFileSync(new URL("../../../VERSION", import.meta.url), "utf8").trim();
+
+test("the workspace ignores retired accents and keeps mapping help inline", async ({ page }) => {
+  await page.addInitScript(() => {
+    localStorage.setItem("pto-auth", JSON.stringify({ username: "demo", name: "Demo User" }));
+    localStorage.setItem("pto-lang", "zh");
+    localStorage.setItem("pto-theme-color", "indigo");
+  });
+  await page.goto("/pipeline?ontology=pet-food");
+  const source = page.locator(".ab-source-layout");
+  await expect(source.locator("#mapping-mode-help")).toBeVisible();
+  await expect(source.locator(".ant-alert-info")).toHaveCount(0);
+  await expect(source).not.toContainText(/Pet Food|宠物食品/);
+  await page.getByRole("menuitem", { name: /治理与调试/ }).click();
+  const menu = page.locator(".sidebar-menu");
+  await expect(menu.getByText("分析智能体", { exact: true })).toBeVisible();
+  await expect(menu).not.toContainText(/Pet Food|宠物食品/);
+  await page.locator(".sidebar-settings-button").click();
+  const settings = page.getByRole("dialog");
+  await expect(settings.locator(".theme-mode-option")).toHaveCount(2);
+  await expect(settings).not.toContainText("主色调");
+  await settings.getByRole("tab", { name: "系统信息" }).click();
+  await expect(settings.getByText(version, { exact: true })).toBeVisible();
+  await page.keyboard.press("Escape");
+  await expect(settings).toBeHidden();
+
+  await page.goto("/schema?ontology=pet-food&tab=rules");
+  const rules = page.locator(".ant-tabs-tabpane-active");
+  await expect(rules.locator(".severity-label").filter({ hasText: "严重" }).first()).toBeVisible();
+  const activeTab = page.locator(".ant-tabs-tab-active .ant-tabs-tab-btn").first();
+  for (const ink of ["rgb(55, 53, 47)", "rgb(237, 237, 235)"]) {
+    await expect(activeTab).toHaveCSS("color", ink);
+    await expect(rules.locator(".severity-label").first()).toHaveCSS("color", ink);
+    await page.locator(".workspace-theme-button").click();
+  }
+  await page.goto("/rule-studio?ontology=pet-food");
+  await expect(page.locator(".rule-summary .stat-item")).toHaveCount(4);
+  await expect(page.locator(".rule-coverage-count").first()).toHaveAccessibleName(/.+ \d+$/);
+});
+
+test("the mobile back control keeps its visible arrow and accessible name", async ({ page }) => {
+  await page.setViewportSize({ width: 390, height: 844 });
+  await page.goto("/login");
+  await page.getByRole("button", { name: "Sign In", exact: true }).click();
+  await expect(page).toHaveURL(/\/workspace$/);
+  for (const mode of ["assisted", "schema"]) {
+    await page.goto("/pipeline?mode=" + mode);
+    const back = page.getByRole("button", { name: "Previous", exact: true });
+    await expect(back.locator("svg")).toBeVisible();
+  }
 });

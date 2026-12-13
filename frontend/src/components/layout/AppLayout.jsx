@@ -43,6 +43,7 @@ import {
   readWorkspaceContext,
   RETAIL_ONTOLOGY,
   TOOL_ROUTES,
+  REFERENCE_GRAPH_TOOLS,
   workspacePath,
   workspaceReturnLocation,
 } from "../../providers/workspaceContext";
@@ -135,8 +136,9 @@ function WorkspaceLayout() {
   function labelFor(id) {
     const ontology = ontologies.find((item) => item.id === id);
     if (ontology) return ontologyName(ontology, zh);
-    if (id === RETAIL_ONTOLOGY) return zh ? "退货政策" : "Return policies";
-    if (id === REFERENCE_ONTOLOGY) return zh ? "宠物食品" : "Pet Food";
+    if (id === RETAIL_ONTOLOGY || id === REFERENCE_ONTOLOGY) {
+      return ontologyName({ id }, zh);
+    }
     return catalogLoading
       ? (zh ? "正在加载本体…" : "Loading ontology…")
       : (zh ? "未知本体" : "Unknown ontology");
@@ -199,14 +201,10 @@ function WorkspaceLayout() {
     { key: "/graph", disabled: draftNavigation, icon: <NodeIndexOutlined />, label: t("nav.graph") },
     { key: "/rule-studio", disabled: draftNavigation, icon: <ExperimentOutlined />, label: zh ? "规则与验证" : "Rules & validation" },
   ];
-  const platformTools = [
+  const tools = [
     { key: "/review", icon: <AuditOutlined />, label: t("nav.review") },
     { key: "/agent-traces", icon: <EyeOutlined />, label: t("nav.agentTrace") },
-  ];
-  const graphTools = [
     { key: "/graph-governance", icon: <SafetyOutlined />, label: t("nav.graphGovernance") },
-  ];
-  const referenceTools = [
     { key: "/dashboard", icon: <DashboardOutlined />, label: t("nav.dashboard") },
     { key: "/agent", icon: <RobotOutlined />, label: t("nav.agent") },
     { key: "/verified-qa", icon: <FileSearchOutlined />, label: t("nav.verifiedQA") },
@@ -224,11 +222,7 @@ function WorkspaceLayout() {
       key: "tools",
       icon: <SafetyOutlined />,
       label: zh ? "治理与调试" : "Governance & tools",
-      children: [
-        { type: "group", key: "platform-tools", label: t("nav.groupPlatform"), children: platformTools },
-        { type: "group", key: "graph-tools", label: zh ? "Neo4j 图谱" : "Neo4j graph", children: graphTools },
-        { type: "group", key: "reference-tools", label: labelFor(REFERENCE_ONTOLOGY), children: referenceTools },
-      ],
+      children: tools,
     },
     {
       key: "group-platform",
@@ -238,18 +232,15 @@ function WorkspaceLayout() {
     },
   ];
 
-  const currentTool = [...platformTools, ...graphTools, ...referenceTools]
-    .find((item) => item.key === currentKey);
+  const currentTool = tools.find((item) => item.key === currentKey);
   const currentLabel = currentTool?.label || {
     "/workspace": t("nav.ontologyWorkspace"),
     "/returns": t("nav.retailReturns"),
     "/settings": t("nav.settings"),
     "/models": modelsItem.label,
   }[currentKey] || workspaceItems.find((item) => item.key === currentKey)?.label || t("app.name");
-  const toolScope = graphTools.includes(currentTool) ? (zh ? "Neo4j 图谱" : "Neo4j graph")
-    : referenceTools.includes(currentTool) ? labelFor(REFERENCE_ONTOLOGY) : null;
-
-  const breadcrumbScope = toolScope ||
+  // Scope describes the data a tool actually reads, independent of the navigation tree.
+  const breadcrumbScope = REFERENCE_GRAPH_TOOLS.includes(currentKey) ? labelFor(REFERENCE_ONTOLOGY) :
     (!isMobile && ((!isReturns && !isWorkspaceHome) || sidebarCollapsed) ? t("app.name") : null);
 
   const userMenuItems = [

@@ -499,16 +499,14 @@ export default function AgentTracePage() {
   const buildToolTimeline = (toolCalls) => {
     if (!Array.isArray(toolCalls) || toolCalls.length === 0) return [];
     return toolCalls.map((call, idx) => {
-      const isLast = idx === toolCalls.length - 1;
-      const dotColor = call.error ? 'red' : (isLast ? 'blue' : 'green');
+      const failed = call.error || call.status === 'error';
       return {
-        color: dotColor,
+        icon: failed ? <CloseCircleOutlined /> : call.status === 'success' ? <CheckCircleOutlined /> : <ToolOutlined />,
         children: (
           <div>
             <Text strong style={{ fontSize: 12 }}>{call.tool_name || call.name || `${t('agentTrace.step', 'Step')} ${idx + 1}`}</Text>
             {call.status && (
               <Tag
-                color={call.status === 'success' ? 'green' : call.status === 'error' ? 'red' : 'blue'}
                 style={{ marginLeft: 8, fontSize: 12 }}
               >
                 {call.status}

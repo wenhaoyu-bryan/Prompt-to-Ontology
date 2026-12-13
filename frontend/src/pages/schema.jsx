@@ -18,6 +18,7 @@ import {
   ThunderboltOutlined,
   ReloadOutlined,
 } from "@ant-design/icons";
+import SeverityLabel from "../components/common/SeverityLabel";
 import { useTranslation } from "react-i18next";
 import { useSearchParams } from "react-router-dom";
 import { api } from "../providers/dataProvider";
@@ -36,14 +37,6 @@ const REFERENCE_TAB_KEYS = [
   "actions",
   "metrics",
 ];
-const SEVERITY_COLORS = {
-  critical: "red",
-  high: "orange",
-  medium: "gold",
-  low: "blue",
-  info: "default",
-};
-
 function legacyDefinition(category, name, draft, catalog) {
   const original =
     catalog[category === "objectTypes" ? "object_types" : "link_types"][name];
@@ -428,11 +421,7 @@ function OntologyModel({ domain }) {
             {
               title: t("common.severity"),
               dataIndex: "severity",
-              render: (value) => (
-                <Tag color={SEVERITY_COLORS[value]}>
-                  {t(`common.statusLabels.${value}`, value)}
-                </Tag>
-              ),
+              render: (value) => <SeverityLabel value={value} />,
             },
             { title: t("common.description"), dataIndex: "explanation" },
             details("rules", "assetKey"),

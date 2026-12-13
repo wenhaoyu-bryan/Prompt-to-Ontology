@@ -3,8 +3,10 @@ import { api } from "./dataProvider";
 
 export const RETAIL_ONTOLOGY = "retail-returns";
 const DATA_FIELDS = ["snapshot_id", "evaluation_version", "order_line_id", "requested_at"];
+// These tools still read the reference graph even when opened from another ontology.
+export const REFERENCE_GRAPH_TOOLS = ["/dashboard", "/agent", "/verified-qa"];
 export const TOOL_ROUTES = [
-  "/dashboard", "/agent", "/verified-qa", "/review", "/graph-governance", "/agent-traces",
+  ...REFERENCE_GRAPH_TOOLS, "/review", "/graph-governance", "/agent-traces",
 ];
 const WORK_PAGES = new Set([
   "/schema", "/workspace/sources", "/pipeline", "/objects", "/graph", "/rule-studio", "/returns",

@@ -14,12 +14,12 @@ import {
   BugOutlined,
   FileSearchOutlined,
   PlusCircleOutlined,
-  InfoCircleOutlined,
   CheckOutlined,
   UndoOutlined,
   RocketOutlined,
   ArrowRightOutlined,
 } from '@ant-design/icons';
+import SeverityLabel from '../components/common/SeverityLabel';
 import { useTranslation } from 'react-i18next';
 import { useSearchParams } from 'react-router-dom';
 import { api } from '../providers/dataProvider';
@@ -48,14 +48,6 @@ const STATUS_COLORS = {
   rejected: 'red',
   applied: 'blue',
   failed: 'volcano',
-};
-
-const SEVERITY_COLORS = {
-  critical: 'red',
-  high: 'orange',
-  medium: 'gold',
-  low: 'blue',
-  info: 'default',
 };
 
 function formatTime(ts) {
@@ -217,7 +209,6 @@ export default function ReviewQueuePage() {
   const buildTimeline = (item) => {
     const dots = [];
     dots.push({
-      color: 'blue',
       children: (
         <div>
           <Text strong>{t('review.timelineCreated')}</Text>
@@ -229,7 +220,6 @@ export default function ReviewQueuePage() {
 
     if (item.status === 'approved' || item.status === 'applied') {
       dots.push({
-        color: 'green',
         children: (
           <div>
             <Text strong>{t('review.timelineApproved')}</Text>
@@ -251,7 +241,6 @@ export default function ReviewQueuePage() {
 
     if (item.status === 'rejected') {
       dots.push({
-        color: 'red',
         children: (
           <div>
             <Text strong>{t('review.timelineRejected')}</Text>
@@ -273,7 +262,6 @@ export default function ReviewQueuePage() {
 
     if (item.status === 'applied') {
       dots.push({
-        color: 'blue',
         children: (
           <div>
             <Text strong>{t('review.timelineApplied')}</Text>
@@ -286,7 +274,6 @@ export default function ReviewQueuePage() {
 
     if (item.status === 'failed') {
       dots.push({
-        color: 'volcano',
         children: (
           <div>
             <Text strong>{t('review.timelineFailed')}</Text>
@@ -372,8 +359,8 @@ export default function ReviewQueuePage() {
       title: t('common.severity'),
       dataIndex: 'severity',
       key: 'severity',
-      width: 80,
-      render: (s) => <Tag color={SEVERITY_COLORS[s] || 'default'}>{t('ruleStudio.severity.' + s, s) || '—'}</Tag>,
+      width: 105,
+      render: (s) => <SeverityLabel value={s} />,
     },
     {
       title: t('common.status'),
@@ -452,13 +439,7 @@ export default function ReviewQueuePage() {
       </div>
 
       {/* Approve vs Apply distinction */}
-      <Alert
-        type="info"
-        showIcon
-        icon={<InfoCircleOutlined />}
-        message={t('review.approveVsApply')}
-        style={{ fontSize: 12 }}
-      />
+      <p className="workspace-note">{t('review.approveVsApply')}</p>
 
       {/* Batch summary when batch_id is present */}
       {batchIdFilter && batchDetail && (
@@ -524,7 +505,7 @@ export default function ReviewQueuePage() {
                 <Tag>{t('review.types.' + (selectedItem.type || ''), selectedItem.type?.replace(/_/g, ' ') || '')}</Tag>
               </Descriptions.Item>
               <Descriptions.Item label={t('common.severity')}>
-                <Tag color={SEVERITY_COLORS[selectedItem.severity]}>{t('ruleStudio.severity.' + (selectedItem.severity || ''), selectedItem.severity || '—')}</Tag>
+                <SeverityLabel value={selectedItem.severity} />
               </Descriptions.Item>
               <Descriptions.Item label={t('common.status')}>
                 <Tag color={STATUS_COLORS[selectedItem.status]}>{t(`common.statusLabels.${selectedItem.status}`, selectedItem.status)}</Tag>
@@ -594,7 +575,7 @@ export default function ReviewQueuePage() {
                   />
                 )}
                 {selectedItem.candidate_object.evidence && (
-                  <Alert type="info" style={{ marginTop: 8 }} message={t('review.evidence')} description={selectedItem.candidate_object.evidence} />
+                  <p className="workspace-note"><strong>{t('review.evidence')}</strong>{selectedItem.candidate_object.evidence}</p>
                 )}
               </Card>
             )}
@@ -631,7 +612,7 @@ export default function ReviewQueuePage() {
                   />
                 )}
                 {selectedItem.candidate_link.evidence && (
-                  <Alert type="info" style={{ marginTop: 8 }} message={t('review.evidence')} description={selectedItem.candidate_link.evidence} />
+                  <p className="workspace-note"><strong>{t('review.evidence')}</strong>{selectedItem.candidate_link.evidence}</p>
                 )}
               </Card>
             )}

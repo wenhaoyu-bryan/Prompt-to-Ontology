@@ -326,8 +326,8 @@ export default function AssistedBuildWorkspace() {
           </Typography.Title>
           <Typography.Text type="secondary">
             {tr(
-              "Describe your goal. Review the decisions that need you.",
-              "说明构建目标，只处理需要你判断的决定。",
+              "Map source fields to the current ontology. Only reviewed and applied changes enter the graph.",
+              "按当前本体定义映射字段。变更经审核并应用后才会写入图谱。",
             )}
           </Typography.Text>
         </div>
@@ -362,19 +362,12 @@ export default function AssistedBuildWorkspace() {
         }}
       />
       <div className="ab-progress">
-        <div className="ab-run-caption">
-          <span>
-            {run?.goal ||
-              tr("Pet Food · Assisted build", "Pet Food · 辅助构建")}
-          </span>
-          {run && (
-            <Tag
-              color={submitted ? "green" : busyRun(run) ? "processing" : "blue"}
-            >
-              {labels[run.status] || run.status}
-            </Tag>
-          )}
-        </div>
+        {run && (
+          <div className="ab-run-caption">
+            <span>{run.goal}</span>
+            <Tag>{labels[run.status] || run.status}</Tag>
+          </div>
+        )}
         <Steps
           size="small"
           responsive={false}
@@ -439,38 +432,28 @@ export default function AssistedBuildWorkspace() {
             <section className="ab-panel">
               <div className="ab-section-heading">
                 <div>
-                  <h3>
-                    {tr("What would you like to build?", "你想构建什么？")}
-                  </h3>
-                  <p>
-                    {tr(
-                      "A concrete question helps guide the mappings.",
-                      "用一个具体问题说明数据需要支持什么。",
-                    )}
+                  <h3><label htmlFor="build-goal">{tr("Build goal", "构建目标")}</label></h3>
+                  <p id="build-goal-help">
+                    {tr("Which records should be linked, and what do you want to find out?", "哪些记录需要关联？关联后，你希望能查到什么？")}
                   </p>
                 </div>
-                <Tag>Pet Food</Tag>
               </div>
-              <label className="ab-label" htmlFor="build-goal">
-                {tr("Build goal", "构建目标")}
-              </label>
               <TextArea
+                aria-describedby="build-goal-help"
                 id="build-goal"
                 value={run?.goal || goal}
                 disabled={!!run}
                 onChange={(e) => setGoal(e.target.value)}
                 rows={4}
                 maxLength={2000}
-                placeholder={tr(
-                  "Connect products to their ingredients so I can find products containing chicken.",
-                  "关联产品与成分，让我能查出哪些产品含鸡肉。",
-                )}
               />
-              <div className="ab-label">
+              <label className="ab-label" htmlFor="mapping-mode">
                 {tr("Mapping assistant", "映射助手")}
-              </div>
+              </label>
               <Select
-                aria-label="Mapping execution mode"
+                id="mapping-mode"
+                aria-label={tr("Mapping execution mode", "映射助手")}
+                aria-describedby="mapping-mode-help"
                 value={run?.execution_mode || mode}
                 disabled={!!run}
                 onChange={setMode}
@@ -478,40 +461,27 @@ export default function AssistedBuildWorkspace() {
                   {
                     value: "auto",
                     label: tr(
-                      "Use configured model · deterministic fallback",
-                      "使用已配置模型 · 不可用时确定性回退",
+                      "Automatic · use the model when available",
+                      "自动选择 · 优先使用已配置的模型",
                     ),
                   },
                   {
                     value: "deterministic",
                     label: tr(
                       "Deterministic baseline · no model call",
-                      "确定性基线 · 不调用模型",
+                      "仅按规则映射 · 不调用模型",
                     ),
                   },
                 ]}
                 style={{ width: "100%" }}
               />
-              <p className="ab-muted">
-                {catalog?.model?.configured
-                  ? `${catalog.model.provider} · ${catalog.model.model}`
-                  : tr(
-                      "No model configured. You can still map files and complete the build.",
-                      "未配置模型，仍可映射文件并完成构建。",
-                    )}
+              <p id="mapping-mode-help" className="ab-muted ab-field-hint">
+                {(run?.execution_mode || mode) === "deterministic"
+                  ? tr("Map fields using the ontology rules.", "根据本体定义和字段名匹配。")
+                  : catalog?.model?.configured
+                    ? `${catalog.model.provider} · ${catalog.model.model}`
+                    : tr("No model configured. Fields will be matched by rules.", "未配置模型，将按规则匹配字段。")}
               </p>
-              <Alert
-                type="info"
-                showIcon
-                message={tr(
-                  "Uses the existing Pet Food definitions",
-                  "使用现有 Pet Food 定义",
-                )}
-                description={tr(
-                  "The assistant prepares candidates. Changes enter the graph through Review Queue.",
-                  "助手整理候选方案，变更通过审核队列应用到图谱。",
-                )}
-              />
             </section>
             <section className="ab-panel">
               <div className="ab-section-heading">
@@ -773,14 +743,12 @@ export default function AssistedBuildWorkspace() {
               </>
             ) : (
               <>
-                <Alert
-                  showIcon
-                  type="info"
-                  message={tr(
-                    "Submission creates review items; it does not apply graph changes.",
-                    "提交会创建审核项，图谱变更仍需在审核队列应用。",
+                <p className="ab-muted">
+                  {tr(
+                    "Apply approved changes in the review queue to update the graph.",
+                    "提交后，请在审核队列中审核并应用变更。",
                   )}
-                />
+                </p>
                 <Checkbox
                   checked={reviewed}
                   onChange={(e) => setReviewed(e.target.checked)}
@@ -894,6 +862,7 @@ export default function AssistedBuildWorkspace() {
       </section>
       <footer className="ab-footer">
         <Button
+          aria-label={tr("Previous", "上一步")}
           icon={<ArrowLeftOutlined />}
           disabled={stage === 0 || locked}
           onClick={() => setStage((s) => s - 1)}

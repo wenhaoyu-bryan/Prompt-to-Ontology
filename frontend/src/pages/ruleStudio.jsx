@@ -9,7 +9,6 @@ import {
   Collapse,
   Row,
   Col,
-  Statistic,
   Select,
   InputNumber,
   Space,
@@ -29,35 +28,20 @@ import {
   EyeOutlined,
   PlayCircleOutlined,
   CheckCircleOutlined,
-  WarningOutlined,
   CloseCircleOutlined,
   MinusCircleOutlined,
   QuestionCircleOutlined,
   ThunderboltOutlined,
   InfoCircleOutlined,
 } from '@ant-design/icons';
+import SeverityLabel from '../components/common/SeverityLabel';
 import { useTranslation } from 'react-i18next';
 import { useSearchParams } from 'react-router-dom';
 import { api } from '../providers/dataProvider';
 import { readWorkspaceContext, RETAIL_ONTOLOGY } from '../providers/workspaceContext';
 import { RetailRulesWorkspace } from './retailWorkspaceCatalog';
 
-const { Title, Text, Paragraph } = Typography;
-
-const SEVERITY_COLORS = {
-  critical: 'red',
-  high: 'orange',
-  medium: 'gold',
-  low: 'blue',
-  info: 'default',
-};
-
-const STATUS_COLORS = {
-  triggered: 'red',
-  passed: 'green',
-  not_evaluable: 'orange',
-  not_applicable: 'default',
-};
+const { Title, Text } = Typography;
 
 const STATUS_ICONS = {
   triggered: <CloseCircleOutlined />,
@@ -119,12 +103,8 @@ function ReferenceRuleStudioPage() {
         return;
       }
       setRules(rulesRes.data?.rules || []);
-      if (summaryRes?.data?.summary) {
-        setSummary(summaryRes.data.summary);
-      }
-      if (summaryRes?.data?.by_rule) {
-        setByRule(summaryRes.data.by_rule);
-      }
+      setSummary(summaryRes?.data?.summary ?? null);
+      setByRule(summaryRes?.data?.by_rule ?? []);
     } catch {
       setError(true);
     } finally {
@@ -148,27 +128,22 @@ function ReferenceRuleStudioPage() {
       title: t('ruleStudio.columns.ruleName'),
       dataIndex: 'name',
       key: 'name',
-      width: 180,
-      ellipsis: true,
-      render: (text) => <Text strong ellipsis style={{ maxWidth: 160 }}>{text}</Text>,
+      width: 210,
+      render: (text) => <Text strong>{text}</Text>,
     },
     {
       title: t('ruleStudio.columns.severity'),
       dataIndex: 'severity',
       key: 'severity',
       width: 100,
-      render: (sev) => (
-        <Tag color={SEVERITY_COLORS[sev] || 'default'}>
-          {t(`ruleStudio.severity.${sev}`, sev)}
-        </Tag>
-      ),
+      render: (sev) => <SeverityLabel value={sev} />,
     },
     {
       title: t('ruleStudio.columns.targetType'),
       dataIndex: 'target_type',
       key: 'target_type',
       width: 140,
-      render: (text) => <Tag>{text}</Tag>,
+      render: (text) => <Text type="secondary">{text}</Text>,
     },
     {
       title: t('ruleStudio.columns.condition'),
@@ -192,18 +167,23 @@ function ReferenceRuleStudioPage() {
     {
       title: t('ruleStudio.columns.coverage'),
       key: 'coverage',
-      width: 140,
+      width: 164,
       render: (_, record) => {
-        const cov = coverageByRuleId[record.id];
-        if (!cov) return <Text type="secondary">-</Text>;
-        const total = (cov.triggered || 0) + (cov.passed || 0) + (cov.not_evaluable || 0) + (cov.not_applicable || 0);
+        const counts = coverageByRuleId[record.id];
+        const results = Object.keys(STATUS_ICONS).filter(key => counts?.[key] > 0);
+        if (!results.length) return <Text type="secondary">—</Text>;
         return (
-          <Space size={4} wrap>
-            {cov.triggered > 0 && <Tag color="red" style={{ fontSize: 12 }}>{cov.triggered}</Tag>}
-            {cov.passed > 0 && <Tag color="green" style={{ fontSize: 12 }}>{cov.passed}</Tag>}
-            {cov.not_evaluable > 0 && <Tag color="orange" style={{ fontSize: 12 }}>{cov.not_evaluable}</Tag>}
-            {cov.not_applicable > 0 && <Tag style={{ fontSize: 12 }}>{cov.not_applicable}</Tag>}
-            {total === 0 && <Text type="secondary" style={{ fontSize: 12 }}>-</Text>}
+          <Space size={12} wrap>
+            {results.map(key => {
+              const label = t('ruleStudio.exampleStatus.' + key);
+              return (
+                <Tooltip key={key} title={label}>
+                  <span className="rule-coverage-count" role="img" aria-label={label + ' ' + counts[key]}>
+                    {STATUS_ICONS[key]} {counts[key]}
+                  </span>
+                </Tooltip>
+              );
+            })}
           </Space>
         );
       },
@@ -269,7 +249,7 @@ function ReferenceRuleStudioPage() {
         key: 'triggered',
         label: (
           <Space size={6}>
-            <Tag color="red">{t('ruleStudio.exampleStatus.triggered')}</Tag>
+            <Tag icon={STATUS_ICONS.triggered}>{t('ruleStudio.exampleStatus.triggered')}</Tag>
             <Text type="secondary" style={{ fontSize: 12 }}>{t('ruleStudio.examples.triggeredDesc')}</Text>
           </Space>
         ),
@@ -295,7 +275,7 @@ function ReferenceRuleStudioPage() {
         key: 'passed',
         label: (
           <Space size={6}>
-            <Tag color="green">{t('ruleStudio.exampleStatus.passed')}</Tag>
+            <Tag icon={STATUS_ICONS.passed}>{t('ruleStudio.exampleStatus.passed')}</Tag>
             <Text type="secondary" style={{ fontSize: 12 }}>{t('ruleStudio.examples.passedDesc')}</Text>
           </Space>
         ),
@@ -316,7 +296,7 @@ function ReferenceRuleStudioPage() {
         key: 'not_evaluable',
         label: (
           <Space size={6}>
-            <Tag color="orange">{t('ruleStudio.exampleStatus.not_evaluable')}</Tag>
+            <Tag icon={STATUS_ICONS.not_evaluable}>{t('ruleStudio.exampleStatus.not_evaluable')}</Tag>
             <Text type="secondary" style={{ fontSize: 12 }}>{t('ruleStudio.examples.notEvaluableDesc')}</Text>
           </Space>
         ),
@@ -337,7 +317,7 @@ function ReferenceRuleStudioPage() {
         key: 'not_applicable',
         label: (
           <Space size={6}>
-            <Tag>{t('ruleStudio.exampleStatus.not_applicable')}</Tag>
+            <Tag icon={STATUS_ICONS.not_applicable}>{t('ruleStudio.exampleStatus.not_applicable')}</Tag>
             <Text type="secondary" style={{ fontSize: 12 }}>{t('ruleStudio.examples.notApplicableDesc')}</Text>
           </Space>
         ),
@@ -412,27 +392,14 @@ function ReferenceRuleStudioPage() {
     );
   }
 
-  // ── Coverage summary values ──
-  const triggeredCount = summary?.triggered || 0;
-  const passedCount = summary?.passed || 0;
-  const notEvaluableCount = summary?.not_evaluable || 0;
-  const notApplicableCount = summary?.not_applicable || 0;
-
   return (
     <Space direction="vertical" size={20} style={{ width: '100%' }}>
-      {/* Page header */}
-      <Card
-        size="small"
-        className="hero-card"
-      >
-        <Title level={3} style={{ margin: 0 }}>
-          <SafetyCertificateOutlined style={{ marginRight: 8 }} />
-          {t('ruleStudio.title')}
-        </Title>
-        <Paragraph type="secondary" style={{ margin: '8px 0 0', fontSize: 14 }}>
-          {t('ruleStudio.subtitle')}
-        </Paragraph>
-      </Card>
+      <div className="page-heading">
+        <div>
+          <Title level={3} style={{ margin: 0 }}>{t('ruleStudio.title')}</Title>
+          <Text type="secondary">{t('ruleStudio.subtitle')}</Text>
+        </div>
+      </div>
 
       {/* Section A: Rule Overview */}
       <Card
@@ -454,7 +421,7 @@ function ReferenceRuleStudioPage() {
           rowKey="id"
           size="small"
           pagination={{ pageSize: 10, showSizeChanger: true }}
-          scroll={{ x: 1050 }}
+          scroll={{ x: 1080 }}
         />
       </Card>
 
@@ -468,48 +435,14 @@ function ReferenceRuleStudioPage() {
         size="small"
       >
         <Space direction="vertical" size={16} style={{ width: '100%' }}>
-          {/* Summary stat cards */}
-          <Row gutter={[16, 16]}>
-            <Col xs={12} sm={6}>
-              <Card size="small" style={{ borderColor: `${token.colorError}4D` }}>
-                <Statistic
-                  title={t('ruleStudio.coverage.triggered')}
-                  value={triggeredCount}
-                  prefix={<CloseCircleOutlined style={{ color: token.colorError }} />}
-                  valueStyle={{ color: token.colorError }}
-                />
-              </Card>
-            </Col>
-            <Col xs={12} sm={6}>
-              <Card size="small" style={{ borderColor: `${token.colorSuccess}4D` }}>
-                <Statistic
-                  title={t('ruleStudio.coverage.passed')}
-                  value={passedCount}
-                  prefix={<CheckCircleOutlined style={{ color: token.colorSuccess }} />}
-                  valueStyle={{ color: token.colorSuccess }}
-                />
-              </Card>
-            </Col>
-            <Col xs={12} sm={6}>
-              <Card size="small" style={{ borderColor: `${token.colorWarning}4D` }}>
-                <Statistic
-                  title={t('ruleStudio.coverage.notEvaluable')}
-                  value={notEvaluableCount}
-                  prefix={<QuestionCircleOutlined style={{ color: token.colorWarning }} />}
-                  valueStyle={{ color: token.colorWarning }}
-                />
-              </Card>
-            </Col>
-            <Col xs={12} sm={6}>
-              <Card size="small" style={{ borderColor: token.colorBorderSecondary }}>
-                <Statistic
-                  title={t('ruleStudio.coverage.notApplicable')}
-                  value={notApplicableCount}
-                  prefix={<MinusCircleOutlined style={{ color: token.colorTextDisabled }} />}
-                />
-              </Card>
-            </Col>
-          </Row>
+          <div className="stat-strip rule-summary">
+            {Object.entries(STATUS_ICONS).map(([key, icon]) => (
+              <div className="stat-item" key={key}>
+                <Text type="secondary">{icon} {t('ruleStudio.exampleStatus.' + key)}</Text>
+                <strong>{summary?.[key] ?? '—'}</strong>
+              </div>
+            ))}
+          </div>
 
           {/* Per-rule coverage table */}
           <Table
@@ -530,11 +463,7 @@ function ReferenceRuleStudioPage() {
                 dataIndex: 'severity',
                 key: 'severity',
                 width: 100,
-                render: (sev) => (
-                  <Tag color={SEVERITY_COLORS[sev] || 'default'}>
-                    {t(`ruleStudio.severity.${sev}`, sev)}
-                  </Tag>
-                ),
+                render: (sev) => <SeverityLabel value={sev} />,
               },
               {
                 title: t('ruleStudio.coverage.triggered'),
@@ -542,7 +471,7 @@ function ReferenceRuleStudioPage() {
                 key: 'triggered',
                 width: 100,
                 align: 'center',
-                render: (v) => <Text style={{ color: v > 0 ? token.colorError : undefined }}>{v || 0}</Text>,
+                render: value => <Text type={value ? undefined : 'secondary'}>{value ?? '—'}</Text>,
               },
               {
                 title: t('ruleStudio.coverage.passed'),
@@ -550,7 +479,7 @@ function ReferenceRuleStudioPage() {
                 key: 'passed',
                 width: 100,
                 align: 'center',
-                render: (v) => <Text style={{ color: v > 0 ? token.colorSuccess : undefined }}>{v || 0}</Text>,
+                render: value => <Text type={value ? undefined : 'secondary'}>{value ?? '—'}</Text>,
               },
               {
                 title: t('ruleStudio.coverage.notEvaluable'),
@@ -558,7 +487,7 @@ function ReferenceRuleStudioPage() {
                 key: 'not_evaluable',
                 width: 120,
                 align: 'center',
-                render: (v) => <Text style={{ color: v > 0 ? token.colorWarning : undefined }}>{v || 0}</Text>,
+                render: value => <Text type={value ? undefined : 'secondary'}>{value ?? '—'}</Text>,
               },
               {
                 title: t('ruleStudio.coverage.notApplicable'),
@@ -566,7 +495,7 @@ function ReferenceRuleStudioPage() {
                 key: 'not_applicable',
                 width: 120,
                 align: 'center',
-                render: (v) => <Text type="secondary">{v || 0}</Text>,
+                render: (v) => <Text type="secondary">{v ?? '—'}</Text>,
               },
             ]}
           />
@@ -580,9 +509,7 @@ function ReferenceRuleStudioPage() {
             <Space>
               <SafetyCertificateOutlined />
               <span>{ruleDetail.rule.name}</span>
-              <Tag color={SEVERITY_COLORS[ruleDetail.rule.severity] || 'default'}>
-                {t(`ruleStudio.severity.${ruleDetail.rule.severity}`, ruleDetail.rule.severity)}
-              </Tag>
+              <SeverityLabel value={ruleDetail.rule.severity} />
             </Space>
           ) : (
             t('ruleStudio.detail.title')
@@ -624,23 +551,16 @@ function ReferenceRuleStudioPage() {
                 <Divider style={{ margin: '8px 0' }} />
                 <Title level={5}>{t('ruleStudio.detail.explanation')}</Title>
                 {ruleDetail.logic_explanation.plain_english && (
-                  <Alert
-                    type="info"
-                    showIcon
-                    icon={<InfoCircleOutlined />}
-                    message={t('ruleStudio.detail.plainEnglish')}
-                    description={ruleDetail.logic_explanation.plain_english}
-                    style={{ marginBottom: 8 }}
-                  />
+                  <p className="workspace-note">
+                    <strong>{t('ruleStudio.detail.plainEnglish')}</strong>
+                    {ruleDetail.logic_explanation.plain_english}
+                  </p>
                 )}
                 {ruleDetail.logic_explanation.plain_chinese && (
-                  <Alert
-                    type="info"
-                    showIcon
-                    message={t('ruleStudio.detail.plainChinese')}
-                    description={ruleDetail.logic_explanation.plain_chinese}
-                    style={{ marginBottom: 8 }}
-                  />
+                  <p className="workspace-note">
+                    <strong>{t('ruleStudio.detail.plainChinese')}</strong>
+                    {ruleDetail.logic_explanation.plain_chinese}
+                  </p>
                 )}
                 <Descriptions column={1} size="small" bordered>
                   {ruleDetail.logic_explanation.required_fields && (
@@ -650,7 +570,7 @@ function ReferenceRuleStudioPage() {
                           ? ruleDetail.logic_explanation.required_fields
                           : [ruleDetail.logic_explanation.required_fields]
                         ).map((f) => (
-                          <Tag key={f} color="blue">{f}</Tag>
+                          <Tag key={f}>{f}</Tag>
                         ))}
                       </Space>
                     </Descriptions.Item>
@@ -724,7 +644,7 @@ function ReferenceRuleStudioPage() {
                   optionFilterProp="label"
                   options={rules.map((r) => ({
                     value: r.id,
-                    label: `${r.name} (${r.severity})`,
+                    label: `${r.name} (${t('ruleStudio.severity.' + r.severity, r.severity)})`,
                   }))}
                 />
               </div>
@@ -900,28 +820,23 @@ function ReferenceRuleStudioPage() {
                         {t('ruleStudio.simulation.outputStatus')}
                       </Text>
                       <Tag
-                        color={STATUS_COLORS[simResult.status] || 'default'}
+                        icon={STATUS_ICONS[simResult.status]}
                         style={{ fontSize: 13, padding: '2px 10px' }}
                       >
-                        {t(`common.statusLabels.${simResult.status}`, simResult.status)}
+                        {t(`ruleStudio.exampleStatus.${simResult.status}`, simResult.status)}
                       </Tag>
                     </Col>
                     <Col span={8}>
                       <Text type="secondary" style={{ fontSize: 12, display: 'block' }}>
                         {t('ruleStudio.simulation.outputSeverity')}
                       </Text>
-                      <Tag
-                        color={SEVERITY_COLORS[simResult.severity] || 'default'}
-                        style={{ fontSize: 13, padding: '2px 10px' }}
-                      >
-                        {t('ruleStudio.severity.' + (simResult.severity || ''), simResult.severity || '—')}
-                      </Tag>
+                      <SeverityLabel value={simResult.severity} />
                     </Col>
                     <Col span={8}>
                       <Text type="secondary" style={{ fontSize: 12, display: 'block' }}>
                         {t('ruleStudio.simulation.outputEvidence')}
                       </Text>
-                      <Tag color={simResult.would_generate_evidence ? 'green' : 'default'}>
+                      <Tag>
                         {simResult.would_generate_evidence
                           ? t('ruleStudio.simulation.yes')
                           : t('ruleStudio.simulation.no')}
@@ -954,7 +869,7 @@ function ReferenceRuleStudioPage() {
                         </Text>
                         <Space size={4} wrap>
                           {Object.entries(simResult.input_fields).map(([key, val]) => (
-                            <Tag key={key} color="blue" style={{ fontSize: 12 }}>
+                            <Tag key={key} style={{ fontSize: 12 }}>
                               {key}: {String(val)}
                             </Tag>
                           ))}
@@ -968,7 +883,7 @@ function ReferenceRuleStudioPage() {
                         </Text>
                         <Space size={4} wrap>
                           {simMissingInputs.map((f) => (
-                            <Tag key={f} color="orange" style={{ fontSize: 12 }}>
+                            <Tag key={f} style={{ fontSize: 12 }}>
                               {f}
                             </Tag>
                           ))}

@@ -55,7 +55,7 @@
 .od-source-entry blockquote {
   margin: 12px 0;
   padding: 8px 12px;
-  border-inline-start: 3px solid var(--ant-color-primary, #3267b1);
+  border-inline-start: 3px solid var(--ant-color-primary, var(--pto-primary));
   white-space: pre-wrap;
 }
 .od-source-entry details {
