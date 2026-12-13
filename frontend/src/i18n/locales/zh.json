@@ -44,6 +44,8 @@
     "description": "描述",
     "noData": "暂无数据",
     "retry": "重试",
+    "pageLoadFailed": "页面加载失败。",
+    "reloadPage": "重新加载页面",
     "loadFailed": "数据加载失败",
     "confirm": "确认",
     "back": "返回",

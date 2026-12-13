@@ -1,10 +1,12 @@
 # <img src="frontend/public/brand/ontology-reasoning.png" width="32" height="32" alt="" /> Prompt-to-Ontology
 
-An open-source workbench for **agent-native ontology design**. Typed business objects, explicit relationships, versioned rules, and source evidence give people and agents a shared basis for checking decisions and reviewing proposed changes.
+**[Try the live demo](https://wenhaoyu-bryan.github.io/Prompt-to-Ontology/)** · No Docker, sign-in, or API key required.
 
-**Start with one example.** Two orders for the same lamp arrive on the same day. Why is one eligible for return while the other is past the deadline? If the delivery record is missing, the system returns `unknown` instead of guessing.
+Prompt-to-Ontology is an open-source workbench for **agent-native ontology design**. It connects business objects, relationships, and rules to source records so people and agents can check a decision against the same evidence.
 
-[Run locally](#quick-start) · [Connect a coding agent](#coding-agents-via-mcp) · [Tagged release v0.4.1](https://github.com/wenhaoyu-bryan/Prompt-to-Ontology/releases/tag/v0.4.1) · [中文](README.zh-CN.md)
+**Two orders for the same lamp arrived on the same day. Why is only one eligible for return?** [Compare the current 14-day policy with a 21-day draft](https://wenhaoyu-bryan.github.io/Prompt-to-Ontology/#demo) to see which decision changes, then open the delivery record behind it.
+
+[Run locally](#quick-start) · [Connect a coding agent via MCP](#coding-agents-via-mcp) · [中文](README.zh-CN.md)
 
 [![Latest release](https://img.shields.io/github/v/release/wenhaoyu-bryan/Prompt-to-Ontology?label=Latest%20release)](https://github.com/wenhaoyu-bryan/Prompt-to-Ontology/releases/latest)
 [![CI](https://github.com/wenhaoyu-bryan/Prompt-to-Ontology/actions/workflows/ci.yml/badge.svg?branch=main)](https://github.com/wenhaoyu-bryan/Prompt-to-Ontology/actions/workflows/ci.yml)
@@ -12,10 +14,10 @@ An open-source workbench for **agent-native ontology design**. Typed business ob
 
 ## Quick start
 
-With Git and Docker Compose v2 installed, run:
+Install Git and Docker Compose v2. These commands fetch the latest commit on `main`. Omit `--depth 1` for full history and other branches.
 
 ```bash
-git clone https://github.com/wenhaoyu-bryan/Prompt-to-Ontology.git
+git clone --depth 1 https://github.com/wenhaoyu-bryan/Prompt-to-Ontology.git
 cd Prompt-to-Ontology
 cp .env.example .env
 docker compose up --build
@@ -25,7 +27,7 @@ Open [Retail Returns](http://localhost:5173/returns) and sign in with `demo` / `
 
 ## Explore the Retail Returns scenario
 
-Order lines and delivery records are typed business objects. Purchase time selects the policy version, and the delivery record starts the return window. The rule evaluator determines the outcome, not the model.
+The order time determines which policy applies. The return window starts at delivery. Both return requests came 20 days after delivery. `LINE-A` qualifies under the 30-day policy. `LINE-B` misses the 14-day deadline.
 
 - **Trace the decision.** Open the applied policy, deadline, and source records. A missing delivery record yields `unknown`.
 - **Recalculate historical inputs.** A pinned link identifies the SQLite input snapshot and evaluator version. Replay requires that both are still available.
@@ -35,11 +37,11 @@ Order lines and delivery records are typed business objects. Purchase time selec
 
 ## Coding agents via MCP
 
-A coding agent can query the same return decision as the web app and open its evidence. The local, read-only MCP tool returns the result, policy version, deadline, source record IDs, and an evidence link.
+Run the app locally to let a coding agent query the same return rules as the web app. The read-only MCP tool returns the decision, policy version, deadline, source record IDs, and an evidence link. The online demo shows precomputed sample results.
 
 | Client | Verified with this project |
 | --- | --- |
-| <img src="https://raw.githubusercontent.com/lobehub/lobe-icons/9a9e08440e63dceb699a86fd0334f2fc4f0e998b/packages/static-svg/icons/codex-color.svg" width="20" height="20" alt="" /> **Codex CLI** | End-to-end tool calls on all three sample lines and regression test drafts |
+| <img src="https://raw.githubusercontent.com/lobehub/lobe-icons/9a9e08440e63dceb699a86fd0334f2fc4f0e998b/packages/static-svg/icons/codex-color.svg" width="20" height="20" alt="" /> **Codex CLI** | End-to-end tool calls on three sample order lines and regression test drafts |
 | <img src="https://raw.githubusercontent.com/lobehub/lobe-icons/9a9e08440e63dceb699a86fd0334f2fc4f0e998b/packages/static-svg/icons/codex-color.svg" width="20" height="20" alt="" /> **Codex desktop** | Local Streamable HTTP setup documented. End-to-end call pending. |
 | <img src="https://raw.githubusercontent.com/lobehub/lobe-icons/25a96c0f3212728510360f29c8ffe3ea82a1e6b8/packages/static-svg/icons/claudecode-color.svg" width="20" height="20" alt="" /> **Claude Code** | Connection and tool discovery verified. End-to-end call pending. |
 
@@ -68,9 +70,9 @@ Open **Pet Food workspace** in the sidebar. This reference workflow uses Neo4j f
 
 ## What this project is investigating
 
-This independent project began as a hands-on study of Palantir Foundry Ontology. I first built a runnable graph and review workflow, then narrowed the question: **when are shared business objects and relationships worth modeling if agents already have typed tools and access to business records?**
+This project began as a hands-on study of Palantir Foundry Ontology. After building the graph and review workflow, I wondered how much the modeling helped. **If agents can already use typed tools and read business records, which objects and relationships are worth modeling explicitly?**
 
-This is a reference implementation with sample data, not a production platform. Retail Returns exposes a read-only MCP decision tool. Pet Food can assist with drafting definitions and mappings for review; its runtime still uses configured YAML. The next experiment is whether coding agents can reduce manual modeling by proposing objects, relationships, and mappings through constrained tools while keeping provenance, validation, diffs, and approval visible. Building or applying an ontology through MCP is not a capability of the current read-only endpoint.
+This reference implementation uses sample data for local evaluation. The Retail Returns MCP tool is read-only. The Pet Food Build Agent can draft definitions and field mappings for human review. Next, I want to test whether coding agents can propose objects, relationships, and mappings via MCP while reviewers can still inspect sources, validation results, and differences before applying a change.
 
 ## Project history
 

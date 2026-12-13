@@ -8,8 +8,10 @@
 
 ## 快速启动
 
+本地体验只需下载 `main` 的最新代码。如需完整历史和其他分支，请去掉 `--depth 1`。
+
 ```bash
-git clone https://github.com/wenhaoyu-bryan/Prompt-to-Ontology.git
+git clone --depth 1 https://github.com/wenhaoyu-bryan/Prompt-to-Ontology.git
 cd Prompt-to-Ontology
 cp .env.example .env
 docker compose up --build

@@ -1,10 +1,12 @@
 # <img src="frontend/public/brand/ontology-reasoning.png" width="32" height="32" alt="" /> Prompt-to-Ontology
 
-一个探索 **Agent 原生本体设计**的开源工作台。用带类型的业务对象、明确的关系、版本化规则和可追溯的来源证据，让人和 Agent 能核对同一个业务判定，并在变更生效前审核提案。
+**[打开在线 Demo](https://wenhaoyu-bryan.github.io/Prompt-to-Ontology/zh/)** · 无需安装 Docker、登录或配置 API Key。
 
-**先看一个例子：** 同款台灯、同一天签收，为什么一笔订单能退、另一笔已超期？如果没有签收记录，系统不猜，而是返回「无法判定」。
+Prompt-to-Ontology 是一个探索 **Agent 原生本体设计** 的开源工作台。把业务对象、关系和规则关联到原始记录，让人和 Agent 能用同一组证据核对判定。
 
-[本地运行](#快速开始) · [接入 Coding Agent](#coding-agent-接入) · [已发布版本 v0.4.1](https://github.com/wenhaoyu-bryan/Prompt-to-Ontology/releases/tag/v0.4.1) · [English](README.md)
+**同款台灯，同一天签收，为什么一单能退，另一单却已超期？** [对比 14 天的现行政策和 21 天的草稿](https://wenhaoyu-bryan.github.io/Prompt-to-Ontology/zh/#demo)，看看哪笔订单的判定会变，再点开它的签收记录。
+
+[本地运行](#快速开始) · [通过 MCP 接入 Coding Agent](#coding-agent-接入) · [English](README.md)
 
 [![最新版本](https://img.shields.io/github/v/release/wenhaoyu-bryan/Prompt-to-Ontology?label=Latest%20release)](https://github.com/wenhaoyu-bryan/Prompt-to-Ontology/releases/latest)
 [![CI](https://github.com/wenhaoyu-bryan/Prompt-to-Ontology/actions/workflows/ci.yml/badge.svg?branch=main)](https://github.com/wenhaoyu-bryan/Prompt-to-Ontology/actions/workflows/ci.yml)
@@ -12,10 +14,10 @@
 
 ## 快速开始
 
-安装 Git 和 Docker Compose v2 后运行：
+先安装 Git 和 Docker Compose v2。本地体验只需下载 `main` 的最新代码。如需完整历史和其他分支，请去掉 `--depth 1`。
 
 ```bash
-git clone https://github.com/wenhaoyu-bryan/Prompt-to-Ontology.git
+git clone --depth 1 https://github.com/wenhaoyu-bryan/Prompt-to-Ontology.git
 cd Prompt-to-Ontology
 cp .env.example .env
 docker compose up --build
@@ -25,7 +27,7 @@ docker compose up --build
 
 ## 退货案例能看什么
 
-订单明细和签收记录是有明确含义的业务对象；下单时间选择政策版本，签收时间启动退货窗口。判定由规则执行，不由模型决定。
+下单时间决定适用的政策版本，退货期从签收时算起。两笔订单都在签收 20 天后申请退货。`LINE-A` 适用 30 天政策，仍可退货。`LINE-B` 适用 14 天政策，已超过期限。
 
 - **核对判定。** 查看适用政策、截止时间和实际使用的来源记录。缺签收证据时返回「无法判定」。
 - **重算历史输入。** 固定链接记录 SQLite 输入快照和判定代码版本。两者仍可用时，可以重新计算当时的结果。
@@ -35,7 +37,7 @@ docker compose up --build
 
 ## Coding Agent 接入
 
-通过本机只读 MCP，Coding Agent 可以查到和网页一致的退货判定，并打开同一份证据。工具会返回判定结果、政策版本、截止时间、来源记录 ID 和网页链接。
+在本地运行应用后，Coding Agent 可以通过只读 MCP 调用网页使用的同一套退货规则。工具会返回判定结果、政策版本、截止时间、来源记录 ID 和证据链接。在线 Demo 展示预先计算的样例结果。
 
 | 客户端 | 本项目的验证状态 |
 | --- | --- |
@@ -68,9 +70,9 @@ codex mcp add retail-returns --url http://127.0.0.1:8767/mcp
 
 ## 正在研究的问题
 
-这个独立项目始于对 Palantir Foundry Ontology 的学习。我先做了可运行的图谱和审核流程，后来把验证问题收窄：当 Agent 已经能调结构化工具、读业务记录时，**共享的业务对象与关系在哪些情况下值得单独建模？**
+这个项目始于对 Palantir Foundry Ontology 的学习。做完图谱和审核流程后，我开始思考建模的价值。**当 Agent 已经能调用结构化工具、读取业务记录时，哪些业务对象和关系还值得单独建模？**
 
-当前是使用样例数据的参考实现，不是企业生产系统。退货案例已通过只读 MCP 查询判定；Pet Food 的辅助构建会提出定义和映射，由人审核，运行时仍使用配置好的 YAML。下一步想验证的是：Coding Agent 能否经由受限工具起草对象、关系和映射，在来源依据、验证、差异与审批都可见的前提下减少手工建模。通过 MCP 构建和应用本体，不是当前只读接口已提供的能力。
+这套参考实现使用样例数据，供本地验证。退货 MCP 仅支持查询判定。Pet Food 的构建助手可以起草本体定义和字段映射，供人审核。下一步计划尝试让 Coding Agent 通过 MCP 起草对象、关系和映射，供审核者在应用变更前核对来源、校验结果和具体差异。
 
 ## 项目演进
 

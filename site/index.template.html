@@ -1,0 +1,266 @@
+<!doctype html>
+<html lang="$lang">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta name="theme-color" content="#ffffff">
+  <title>$title</title>
+  <meta name="description" content="$description">
+  <meta property="og:title" content="$title">
+  <meta property="og:description" content="$description">
+  <meta property="og:url" content="$canonical">
+  <meta property="og:type" content="website">
+  <link rel="canonical" href="$canonical">
+  <link rel="alternate" hreflang="en" href="$site_url">
+  <link rel="alternate" hreflang="zh-CN" href="${site_url}zh/">
+  <link rel="alternate" hreflang="x-default" href="$site_url">
+  <link rel="icon" href="${asset}brand.svg" type="image/svg+xml">
+  <link rel="stylesheet" href="${asset}site.css">
+  <script src="${asset}workspace.js" defer></script>
+  <script src="${asset}site.js" defer></script>
+</head>
+<body id="top">
+  <a class="skip-link" href="#main">$skip</a>
+  <svg class="symbol-library" aria-hidden="true" width="0" height="0" xmlns="http://www.w3.org/2000/svg">
+    <defs>
+      <symbol id="i-globe" viewBox="0 0 24 24"><circle cx="12" cy="12" r="9"/><ellipse cx="12" cy="12" rx="4" ry="9"/><path d="M3 12h18"/></symbol>
+      <symbol id="i-up" viewBox="0 0 24 24"><path d="M6 18 18 6M7 6h11v11"/></symbol>
+      <symbol id="i-arrow" viewBox="0 0 24 24"><path d="M4 12h16m-7-7 7 7-7 7"/></symbol>
+      <symbol id="i-down" viewBox="0 0 24 24"><path d="M12 4v16m-7-7 7 7 7-7"/></symbol>
+      <symbol id="i-terminal" viewBox="0 0 24 24"><path d="m4 6 6 6-6 6m8 0h8"/></symbol>
+      <symbol id="i-folder" viewBox="0 0 24 24"><path d="M3 18V5a1 1 0 0 1 1-1h5l3 3h6a1 1 0 0 1 1 1v2M3 19l3-9h16l-3 9z"/></symbol>
+      <symbol id="i-model" viewBox="0 0 24 24"><rect x="9" y="3" width="6" height="5" rx="1"/><rect x="2" y="16" width="6" height="5" rx="1"/><rect x="16" y="16" width="6" height="5" rx="1"/><path d="M12 8v4m-7 4v-4h14v4"/></symbol>
+      <symbol id="i-sources" viewBox="0 0 24 24"><ellipse cx="12" cy="5.5" rx="8" ry="3"/><path d="M4 5.5v13c0 4 16 4 16 0v-13M4 12c0 4 16 4 16 0"/></symbol>
+      <symbol id="i-objects" viewBox="0 0 24 24"><rect x="3" y="3" width="7" height="7" rx="1"/><rect x="14" y="3" width="7" height="7" rx="1"/><rect x="3" y="14" width="7" height="7" rx="1"/><rect x="14" y="14" width="7" height="7" rx="1"/></symbol>
+      <symbol id="i-graph" viewBox="0 0 24 24"><circle cx="6" cy="6" r="3"/><circle cx="6" cy="18" r="3"/><circle cx="18" cy="12" r="3"/><path d="m8.7 7.3 6.6 3.4m0 2.6-6.6 3.4M6 9v6"/></symbol>
+      <symbol id="i-rules" viewBox="0 0 24 24"><path d="M8 3h8m-6 0v6L4 19a1 1 0 0 0 1 2h14a1 1 0 0 0 1-2L14 9V3M7 14h10"/></symbol>
+      <symbol id="i-book" viewBox="0 0 24 24"><path d="M12 6C9 4 5 4 2 5v14c3-1 7-1 10 1 3-2 7-2 10-1V5c-3-1-7-1-10 1Zm0 0v14"/></symbol>
+      <symbol id="i-box" viewBox="0 0 24 24"><path d="m12 2 9 5v10l-9 5-9-5V7l9-5ZM3 7l9 5 9-5m-9 5v10M7.5 4.5l9 5"/></symbol>
+      <symbol id="i-close" viewBox="0 0 24 24"><path d="m6 6 12 12M18 6 6 18"/></symbol>
+      <symbol id="i-copy" viewBox="0 0 24 24"><rect x="8" y="8" width="12" height="13" rx="2"/><path d="M15 5V4a1 1 0 0 0-1-1H5a2 2 0 0 0-2 2v9c0 1 1 2 2 2"/></symbol>
+      <symbol id="i-invoice" viewBox="0 0 24 24"><path d="M5 21V3h14v18l-3.5-2-3.5 2-3.5-2L5 21Zm4-13h6m-6 5h4"/></symbol>
+      <symbol id="i-policy" viewBox="0 0 24 24"><path d="M5 3h9l5 5v13H5V3Zm9 0v6h5m-10 3h6m-6 4h4"/></symbol>
+      <symbol id="i-clock" viewBox="0 0 24 24"><circle cx="12" cy="12" r="9"/><path d="M12 6v6l4 2"/></symbol>
+      <symbol id="i-truck" viewBox="0 0 24 24"><path d="M5 17H2V5h12v12H9m5-9h4l4 5v4h-2m-4 0h-2"/><circle cx="7" cy="17" r="2"/><circle cx="18" cy="17" r="2"/></symbol>
+      <symbol id="i-done" viewBox="0 0 24 24"><circle cx="12" cy="12" r="9"/><path d="m8 12 3 3 5-6"/></symbol>
+      <symbol id="i-focus" viewBox="0 0 24 24"><circle cx="12" cy="12" r="8"/><circle cx="12" cy="12" r="3"/><path d="M12 2v2m0 16v2M2 12h2m16 0h2"/></symbol>
+      <symbol id="i-code" viewBox="0 0 24 24"><path d="M8 4H7a2 2 0 0 0-2 2v3l-2 3 2 3v3a2 2 0 0 0 2 2h1M16 4h1a2 2 0 0 1 2 2v3l2 3-2 3v3a2 2 0 0 1-2 2h-1"/></symbol>
+      <symbol id="i-menu" viewBox="0 0 24 24"><path d="M3 6h18M3 12h18M3 18h18"/></symbol>
+    </defs>
+  </svg>
+  <header class="site-header">
+    <div class="wrap header">
+      <a class="brand" href="#top">
+        <img src="${asset}brand.svg" width="32" height="32" alt="">
+        Prompt-to-Ontology
+      </a>
+      <nav id="navigation" class="header-nav" aria-label="$navigation">
+        <a href="#workbench">$nav_workbench</a>
+        <a href="#demo">$nav_demo</a>
+        <a href="#start">$nav_start</a>
+        <a href="$repo/tree/main/docs">$nav_docs <svg class="icon" aria-hidden="true"><use href="#i-up"></use></svg></a>
+      </nav>
+      <div class="header-links">
+        <a id="language-switch" class="language" href="$switch" lang="$other_lang" hreflang="$other_lang"><svg class="icon" aria-hidden="true"><use href="#i-globe"></use></svg>$language</a>
+        <a class="github" href="$repo" aria-label="GitHub">
+          <svg width="18" height="18" viewBox="0 0 24 24" fill="currentColor" aria-hidden="true"><path d="M12 .6A11.7 11.7 0 0 0 8.3 23.4c.6.1.8-.2.8-.6v-2.2c-3.3.7-4-1.4-4-1.4-.5-1.3-1.1-1.7-1.3-1.7-1.1-.8.1-.8.1-.8 1.2.1 1.8 1.3 1.8 1.3.1.2 1.2 1.5 3.5.6.1-.8.4-1.3.8-1.6-2.7-.3-5.5-1.3-5.5-5.9 0-1.3.5-2.4 1.3-3.2-.1-.3-.6-1.6.1-3.2 0 0 1.1-.3 3.3 1.3a11.4 11.4 0 0 1 6 0C17.5 4.8 18.5 5 18.5 5c.7 1.7.3 2.9.1 3.2.8.9 1.3 2 1.3 3.2 0 4.6-2.8 5.6-5.5 5.9.4.4.8 1.2.8 2.3v3.1c0 .4.2.7.8.6A11.7 11.7 0 0 0 12 .6Z"/></svg>
+          <span>GitHub</span>
+        </a>
+        <button id="menu" type="button" aria-controls="navigation" aria-label="$navigation" aria-expanded="false"><svg class="icon" aria-hidden="true"><use href="#i-menu"></use></svg></button>
+      </div>
+    </div>
+  </header>
+
+  <main id="main">
+    <section class="wrap hero" aria-labelledby="hero-heading">
+      <h1 id="hero-heading">$headline</h1>
+      <p>$description</p>
+      <div class="actions">
+        <a class="button primary" href="#demo">$try_demo <svg class="icon" aria-hidden="true"><use href="#i-down"></use></svg></a>
+        <a class="button secondary" href="#start"><svg class="icon" aria-hidden="true"><use href="#i-terminal"></use></svg> $run_locally</a>
+      </div>
+    </section>
+
+    <section class="wrap workbench" id="workbench" aria-labelledby="workspace-title" hidden>
+      <div class="workspace">
+        <div class="rail">
+          <h2 id="workspace-title"><svg class="icon" aria-hidden="true"><use href="#i-folder"></use></svg>$nav_workbench</h2>
+          <select id="mobile-view" aria-label="$nav_workbench"></select>
+          <div class="rail-links" role="group" aria-label="$nav_workbench">
+            <button type="button" data-view="model"><svg class="icon" aria-hidden="true"><use href="#i-model"></use></svg>$model</button>
+            <button type="button" data-view="sources"><svg class="icon" aria-hidden="true"><use href="#i-sources"></use></svg>$sources</button>
+            <button type="button" data-view="objects"><svg class="icon" aria-hidden="true"><use href="#i-objects"></use></svg>$objects</button>
+            <button type="button" data-view="graph" aria-pressed="true"><svg class="icon" aria-hidden="true"><use href="#i-graph"></use></svg>$graph</button>
+            <button type="button" data-view="rules"><svg class="icon" aria-hidden="true"><use href="#i-rules"></use></svg>$rules</button>
+          </div>
+          <button type="button" aria-haspopup="dialog" id="open-tour" class="tour-link"><svg class="icon" aria-hidden="true"><use href="#i-book"></use></svg> $tour_link <svg class="icon" aria-hidden="true"><use href="#i-up"></use></svg></button>
+        </div>
+        <div class="stage">
+          <div class="workspace-bar">
+            <h3><svg class="icon" aria-hidden="true"><use href="#i-box"></use></svg> $retail <span aria-hidden="true">/</span><strong id="view-title">$graph</strong></h3>
+            <div class="segmented" role="group" id="graph-scope" aria-label="$graph_scope">
+              <button type="button" data-scope="all" aria-pressed="true">$all_objects</button>
+              <button type="button" data-scope="path" aria-pressed="false"><svg class="icon" aria-hidden="true"><use href="#i-focus"></use></svg>$evidence_path</button>
+            </div>
+          </div>
+          <div class="graph-body" id="graph-body">
+            <div class="diagram">
+              <div class="network" id="network" role="group" aria-label="$diagram_label"></div>
+              <div id="network-meta" class="network-meta"></div>
+            </div>
+            <aside id="inspector" class="inspector" aria-label="$decision">
+              <div class="line-heading">
+                <label for="active-line">$order_line</label>
+                <select id="active-line"></select>
+              </div>
+              <div role="status" aria-atomic="true" class="summary">
+                <h4 id="summary-status"></h4>
+                <p id="summary-reason"></p>
+              </div>
+              <dl id="summary-facts"></dl>
+              <button class="button secondary open-evidence" type="button" id="open-evidence">$view_evidence <svg class="icon" aria-hidden="true"><use href="#i-arrow"></use></svg></button>
+            </aside>
+          </div>
+          <div class="records" id="records" hidden></div>
+        </div>
+      </div>
+      <div class="workspace-caption">
+        <span>$sample_caption</span>
+        <a class="text-link" href="$repo/blob/main/docs/product-workflow.md">$workbench_guide <svg class="icon" aria-hidden="true"><use href="#i-up"></use></svg></a>
+      </div>
+    </section>
+    <noscript><p class="wrap"><a class="text-link" href="$repo/blob/main/docs/product-workflow.md">$workbench_guide <svg class="icon" aria-hidden="true"><use href="#i-up"></use></svg></a></p></noscript>
+
+    <section id="demo" class="section demo" aria-labelledby="demo-heading">
+      <div class="wrap">
+        <p class="eyebrow"><svg class="icon" aria-hidden="true"><use href="#i-rules"></use></svg>$demo_label</p>
+        <h2 id="demo-heading">$demo_heading</h2>
+        <div class="demo-intro">
+          <p>$demo_description</p>
+          <div id="policy-controls" class="policy-controls" hidden>
+            <div id="policy-switch" class="segmented" role="group" aria-label="$window_selector" aria-describedby="preview-note">
+              <button type="button" data-policy="current" aria-pressed="true">$current_window</button>
+              <button type="button" data-policy="draft" aria-pressed="false">$draft_window</button>
+            </div>
+            <p id="preview-note">$preview_note</p>
+          </div>
+        </div>
+        <noscript><p class="script-note">$demo_noscript</p></noscript>
+        <div id="draft-impact" role="status" aria-atomic="true"></div>
+        <div id="decision-panel" class="decision-panel" hidden>
+          <div class="line-picker">
+            <p class="picker-label" id="order-selector">$order_selector</p>
+            <div id="line-options" class="line-options" role="group" aria-labelledby="order-selector"></div>
+          </div>
+          <div class="decision-detail">
+            <div class="result">
+              <div aria-live="polite" aria-atomic="true">
+                <h3 id="result-title"></h3>
+                <p id="result-explanation"></p>
+              </div>
+              <button type="button" id="result-json" class="text-button"><svg class="icon" aria-hidden="true"><use href="#i-code"></use></svg>$view_result</button>
+            </div>
+            <div id="window-chart" class="window-chart" aria-hidden="true">
+              <div class="scale"><div class="period"></div><div class="marker"></div></div>
+              <div class="scale-labels"><span id="start-day"></span><span id="end-day"></span></div>
+            </div>
+            <dl id="facts" class="facts"></dl>
+            <div class="result-foot">
+              <p id="request" class="request"></p>
+              <a id="see-graph" href="#workbench" class="text-link"><svg class="icon" aria-hidden="true"><use href="#i-graph"></use></svg>$see_graph</a>
+            </div>
+          </div>
+        </div>
+        <div class="demo-caption">
+          <p>$demo_caption</p>
+          <a class="text-link" href="$source">$view_dataset <svg class="icon" aria-hidden="true"><use href="#i-up"></use></svg></a>
+        </div>
+      </div>
+    </section>
+
+    <section id="start" class="section start" aria-labelledby="start-heading">
+      <div class="wrap split">
+        <div>
+          <p class="eyebrow"><svg class="icon" aria-hidden="true"><use href="#i-terminal"></use></svg>$start_label</p>
+          <h2 id="start-heading">$start_heading</h2>
+          <p class="section-copy">$start_description</p>
+          <a class="text-link" href="$repo/blob/main/docs/retail-returns-mcp.md">$agent_guide <svg class="icon" aria-hidden="true"><use href="#i-up"></use></svg></a>
+        </div>
+        <div class="terminal">
+          <div class="terminal-bar">
+            <div class="terminal-tabs" role="group" aria-label="$setup_selector">
+              <button type="button" data-setup="web" aria-pressed="true">$web</button>
+              <button type="button" data-setup="agent" aria-pressed="false">Codex CLI</button>
+              <button type="button" data-setup="claude" aria-pressed="false">Claude Code</button>
+            </div>
+            <button type="button" id="copy-commands" class="copy-button" aria-label="$copy"><svg class="icon" aria-hidden="true"><use href="#i-copy"></use></svg><span>$copy</span></button>
+          </div>
+          <pre id="setup-commands" tabindex="0"><code id="setup-code">git clone --depth 1 $repo.git
+cd Prompt-to-Ontology
+cp .env.example .env
+docker compose up --build --wait -d</code></pre>
+          <p id="setup-detail" class="setup-detail">$web_detail</p>
+          <p id="copy-status" class="sr-only" role="status"></p>
+        </div>
+      </div>
+    </section>
+  </main>
+
+  <footer>
+    <div class="wrap footer">
+      <a class="brand" href="$repo/blob/main/LICENSE"><img src="${asset}brand.svg" width="24" height="24" alt="">Prompt-to-Ontology <span>MIT</span></a>
+      <nav aria-label="$project_links">
+        <a href="$repo/releases/latest">$releases</a>
+        <a href="$repo/blob/main/$contributing_file">$contribute</a>
+        <a href="$repo/issues">$issues</a>
+      </nav>
+    </div>
+  </footer>
+
+  <dialog id="tour" aria-labelledby="workbench-heading">
+    <header class="dialog-heading">
+      <h2 id="workbench-heading">$workbench_label</h2>
+      <form method="dialog"><button type="submit" aria-label="$close"><svg class="icon" aria-hidden="true"><use href="#i-close"></use></svg></button></form>
+    </header>
+      <div class="tour-body">
+        <div>
+          <div id="workbench-steps" class="workbench-steps" role="group" aria-label="$workbench_label">
+            <button type="button" data-step="0" aria-pressed="true">
+              <span class="step-number" aria-hidden="true">01</span>
+              <span>$step_one <small id="step-note" class="step-note">$step_one_detail</small></span>
+              <svg class="icon" aria-hidden="true"><use href="#i-arrow"></use></svg>
+            </button>
+            <button type="button" data-step="1" aria-pressed="false">
+              <span class="step-number" aria-hidden="true">02</span><span>$step_two</span><svg class="icon" aria-hidden="true"><use href="#i-arrow"></use></svg>
+            </button>
+            <button type="button" data-step="2" aria-pressed="false">
+              <span class="step-number" aria-hidden="true">03</span><span>$step_three</span><svg class="icon" aria-hidden="true"><use href="#i-arrow"></use></svg>
+            </button>
+          </div>
+        </div>
+        <figure class="workbench-preview">
+          <a id="workbench-shot-link" href="$repo/tree/main/media" target="_blank" rel="noopener">
+            <img id="workbench-shot" data-assets="$asset" src="$asset$first_workbench_image" loading="lazy" width="1600" height="900" alt="$step_one_alt">
+          </a>
+          <figcaption>
+            <span>$archive_caption</span>
+            <a class="text-link" href="$repo/blob/main/docs/product-workflow.md">$workbench_guide <svg class="icon" aria-hidden="true"><use href="#i-up"></use></svg></a>
+          </figcaption>
+        </figure>
+      </div>
+  </dialog>
+
+  <dialog id="record-dialog" aria-labelledby="record-title">
+    <header class="dialog-heading">
+      <h2 id="record-title"></h2>
+      <form method="dialog"><button type="submit" aria-label="$close"><svg class="icon" aria-hidden="true"><use href="#i-close"></use></svg></button></form>
+    </header>
+    <div class="dialog-body">
+      <p id="record-note"></p>
+      <pre tabindex="0"><code id="record-json"></code></pre>
+      <a id="record-link" class="text-link" href="$engine" target="_blank" rel="noopener"></a>
+    </div>
+  </dialog>
+  <script type="application/json" id="site-data">$payload</script>
+</body>
+</html>
