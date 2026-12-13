@@ -26,12 +26,12 @@ python3 -m unittest discover -s site -p 'test_*.py'
 
 The builder runs the [Retail Returns evaluator](../backend/retail_returns/service.py) against the effective policy and a 21-day draft for `RET-02`. It reads the sample inputs and question timestamps from [sample-data/retail-returns](../sample-data/retail-returns/). Tests use the published answers as expectations. The graph uses the policy selected by the evaluator. Orders, order lines and events are linked by their source IDs. Rule-to-case links come from `rules.json` and `questions.json`. The browser displays precomputed results and cited records without changing the underlying policy. A visitor can use the example without Docker, a login or a model key.
 
-For a manual check, select `LINE-B`. Switching from the 14-day policy to the 21-day draft should change the decision from expired to eligible and keep the `EV-B-DEL` delivery reference. Select `LINE-C` to check that the evidence path identifies the missing delivery in both scenarios. Its shipment is visible in the overview.
+For a manual check, select `LINE-B`. Switching from the 14-day policy to the 21-day draft should change the decision from expired to eligible and keep the `EV-B-DEL` delivery reference. The impact summary above the results identifies the changed decision, and the mode switch is labeled as preview-only. Select `LINE-C` to check that the evidence path identifies the missing delivery in both scenarios. Its shipment is visible in the overview.
 
 ## Publish to GitHub Pages
 
 1. In the repository's **Settings → Pages**, select **GitHub Actions** as the build and deployment source. [GitHub Pages publishing sources](https://docs.github.com/en/pages/getting-started-with-github-pages/configuring-a-publishing-source-for-your-github-pages-site)
 2. Once this branch is accepted and merged, use the [Project website workflow](../.github/workflows/pages.yml) on `main`. A push that changes website inputs builds and deploys the site. You can also run the workflow manually on `main`. Pull requests build and validate the site.
-3. Confirm that the [English homepage](https://wenhaoyu-bryan.github.io/Prompt-to-Ontology/) and [Chinese homepage](https://wenhaoyu-bryan.github.io/Prompt-to-Ontology/zh/) open, then set that homepage URL in the repository's **About → Website** field. Both READMEs link to their matching edition.
+3. Confirm that the [English homepage](https://wenhaoyu-bryan.github.io/Prompt-to-Ontology/) and [Chinese homepage](https://wenhaoyu-bryan.github.io/Prompt-to-Ontology/zh/) open, then set that homepage URL in the repository's **About → Website** field. Add links to the two READMEs only after confirming both published URLs.
 
 The deploy job publishes `site/dist` with its two pages and selected static assets. The application and local MCP service are started separately with Docker Compose. The website is deployed independently of the application's release tags.

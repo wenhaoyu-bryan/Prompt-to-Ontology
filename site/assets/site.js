@@ -99,6 +99,15 @@ const lines = demo.cases.map((item) => {
 });
 
 const windowButtons = Array.from(byId("policy-switch").querySelectorAll("button"));
+const draftImpact = byId("draft-impact");
+const changes = demo.cases.filter(item => item.current.status !== item.draft.status);
+const changeList = new Intl.ListFormat(locale).format(changes.map(item =>
+  format(words.draft_changes.line, {
+    id: item.id, before: words.statuses[item.current.reason_code], after: words.statuses[item.draft.reason_code],
+  })));
+const draftImpactText = format(words.draft_changes[changes.length === 0 ? "none" : changes.length === 1 ? "one" : "many"], {
+  count: changes.length, changes: changeList,
+});
 const languageLink = byId("language-switch");
 const otherPage = new URL(languageLink.href);
 const smallScreen = matchMedia("(max-width: 650px)");
@@ -168,6 +177,8 @@ function updateTimeline(result) {
 }
 
 function renderDecision() {
+  const impactText = policyMode === "draft" ? draftImpactText : "";
+  if (draftImpact.textContent !== impactText) draftImpact.textContent = impactText;
   for (const button of windowButtons) {
     button.setAttribute("aria-pressed", String(policyMode === button.dataset.policy));
   }
@@ -231,7 +242,7 @@ byId("result-json").addEventListener("click", () => {
 });
 
 renderDecision();
-byId("policy-switch").hidden = false;
+byId("policy-controls").hidden = false;
 byId("decision-panel").hidden = false;
 
 byId("open-evidence").addEventListener("click", () => compare(selected.id));

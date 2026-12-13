@@ -2,7 +2,7 @@
 
 An open-source workbench for exploring how business rules, source data, and evidence produce decisions that people and coding agents can verify.
 
-[Product website and interactive demo](https://wenhaoyu-bryan.github.io/Prompt-to-Ontology/) · [Connect a coding agent](#coding-agents-via-mcp) · [Run locally](#quick-start) · [Design notes](https://github.com/wenhaoyu-bryan/Prompt-to-Ontology/wiki/Retail-Returns-Ontology-Design) · [中文](README.zh-CN.md)
+[Connect a coding agent](#coding-agents-via-mcp) · [Run locally](#quick-start) · [Design notes](https://github.com/wenhaoyu-bryan/Prompt-to-Ontology/wiki/Retail-Returns-Ontology-Design) · [中文](README.zh-CN.md)
 
 [![Latest release](https://img.shields.io/github/v/release/wenhaoyu-bryan/Prompt-to-Ontology?label=Latest%20release)](https://github.com/wenhaoyu-bryan/Prompt-to-Ontology/releases/latest)
 [![CI](https://github.com/wenhaoyu-bryan/Prompt-to-Ontology/actions/workflows/ci.yml/badge.svg?branch=main)](https://github.com/wenhaoyu-bryan/Prompt-to-Ontology/actions/workflows/ci.yml)

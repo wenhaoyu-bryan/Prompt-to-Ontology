@@ -1,6 +1,6 @@
 {
   "title": "Prompt-to-Ontology · 开源本体工作台",
-  "description": "把业务数据、规则和证据连成一张图。在开源工作台上追溯判定依据，或让 Agent 通过 MCP 查询同一组记录。",
+  "description": "用样例追溯一笔业务判定，从适用规则查到原始记录。在本地应用中，Agent 可通过只读 MCP 查询退货判定。",
   "skip": "跳到正文",
   "navigation": "主导航",
   "nav_demo": "政策试算",
@@ -9,7 +9,7 @@
   "nav_docs": "文档",
   "language": "English",
   "other_lang": "en",
-  "try_demo": "试算政策变更",
+  "try_demo": "看看这笔退货为什么超期",
   "run_locally": "本地运行",
   "order_line": "订单明细",
   "decision": "退货判定",
@@ -20,7 +20,7 @@
   "demo_noscript": "开启 JavaScript 后，可以在此比较两种政策并查看来源。",
   "order_selector": "选择订单明细",
   "view_result": "查看判定 JSON",
-  "demo_caption": "两种判定基于同一组样例数据预先计算。试算不会更改生效政策。",
+  "demo_caption": "两种判定基于同一组样例数据预先计算。",
   "view_dataset": "查看样例数据",
   "workbench_label": "宠物食品工作流导览",
   "step_one": "预览候选变更",
@@ -145,6 +145,13 @@
     "action": "操作",
     "showGraph": "在图谱中查看",
     "elapsed": "签收 {day} 天后申请",
-    "due": "退货期 · {days} 天"
-  }
+    "due": "退货期 · {days} 天",
+    "draft_changes": {
+      "none": "判定结果均不变。",
+      "one": "1 条判定发生变化：{changes}。",
+      "many": "{count} 条判定发生变化：{changes}。",
+      "line": "{id}（{before} → {after}）"
+    }
+  },
+  "preview_note": "仅试算，不更改生效政策。"
 }

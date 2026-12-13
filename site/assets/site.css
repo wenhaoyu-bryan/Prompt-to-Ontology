@@ -202,6 +202,9 @@ h1 { color: #252520; font-size: clamp(42px, 4.45vw, 61px); letter-spacing: -.037
 .eyebrow { gap: 7px; font-size: 14px; color: var(--muted); font-weight: 550; margin-bottom: 14px; }
 .demo-intro { gap: 28px; margin: 16px 0 28px; }
 .demo-intro p, .section-copy { color: var(--muted); font-size: 16px; line-height: 1.62; max-width: 64ch; }
+.policy-controls { flex: none; }
+.demo-intro .policy-controls p { margin-top: 6px; font-size: 13px; }
+#draft-impact:not(:empty) { margin: -8px 0 14px; padding-left: 10px; border-left: 2px solid var(--blue); font-size: 14px; font-weight: 560; }
 .demo-intro .segmented { flex: none; background: #eaeae7; }
 .demo-intro .segmented button { font-size: 14px; min-height: 36px; padding-inline: 16px; }
 .demo-intro .segmented button[aria-pressed=true] { color: #fff; background: var(--main); }
@@ -361,8 +364,8 @@ dialog::backdrop { background: #17161266; }
   h1 { font-size: clamp(33px, 8.4vw, 42px); }
   :lang(zh-CN) h1 { font-size: 34px; max-width: 11em; margin: auto; word-break: keep-all; }
   .hero p, :lang(zh-CN) .hero p { font-size: 15px; margin-top: 14px; text-wrap: pretty; }
-  .actions { margin-top: 20px; gap: 8px; }
-  .button { font-size: 14px; gap: 6px; padding-inline: 14px; }
+  .actions { margin-top: 20px; gap: 8px; flex-wrap: wrap; }
+  .button { font-size: 14px; gap: 6px; padding-inline: 14px; white-space: nowrap; }
   .workspace { --bar: 50px; }
   .rail { display: flex; flex-direction: row; justify-content: space-between; padding-inline: 12px; }
   .rail-links { display: none; }
@@ -410,6 +413,7 @@ dialog::backdrop { background: #17161266; }
   .section { padding: 44px 0; }
   .demo-intro { margin-bottom: 18px; }
   .demo-intro p, .section-copy { font-size: 15px; }
+  .policy-controls { align-self: stretch; }
   .demo-intro .segmented { width: 100%; }
   .demo-intro .segmented button { flex: 1; font-size: 13px; padding-inline: 3px; }
   .decision-detail { padding: 16px 14px; }

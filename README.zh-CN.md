@@ -2,7 +2,7 @@
 
 一个开源本体工作台，用来探索怎样把业务规则、来源数据和证据组织成用户与 Coding Agent 都能核对的判定。
 
-[产品官网与交互演示](https://wenhaoyu-bryan.github.io/Prompt-to-Ontology/zh/) · [接入 Coding Agent](#coding-agent-接入) · [本地运行](#快速开始) · [本体设计笔记](https://github.com/wenhaoyu-bryan/Prompt-to-Ontology/wiki/从一笔退货判定理解本体设计) · [English](README.md)
+[接入 Coding Agent](#coding-agent-接入) · [本地运行](#快速开始) · [本体设计笔记](https://github.com/wenhaoyu-bryan/Prompt-to-Ontology/wiki/从一笔退货判定理解本体设计) · [English](README.md)
 
 [![最新版本](https://img.shields.io/github/v/release/wenhaoyu-bryan/Prompt-to-Ontology?label=Latest%20release)](https://github.com/wenhaoyu-bryan/Prompt-to-Ontology/releases/latest)
 [![CI](https://github.com/wenhaoyu-bryan/Prompt-to-Ontology/actions/workflows/ci.yml/badge.svg?branch=main)](https://github.com/wenhaoyu-bryan/Prompt-to-Ontology/actions/workflows/ci.yml)

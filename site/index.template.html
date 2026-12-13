@@ -137,12 +137,16 @@
         <h2 id="demo-heading">$demo_heading</h2>
         <div class="demo-intro">
           <p>$demo_description</p>
-          <div id="policy-switch" class="segmented" role="group" aria-label="$window_selector" hidden>
-            <button type="button" data-policy="current" aria-pressed="true">$current_window</button>
-            <button type="button" data-policy="draft" aria-pressed="false">$draft_window</button>
+          <div id="policy-controls" class="policy-controls" hidden>
+            <div id="policy-switch" class="segmented" role="group" aria-label="$window_selector" aria-describedby="preview-note">
+              <button type="button" data-policy="current" aria-pressed="true">$current_window</button>
+              <button type="button" data-policy="draft" aria-pressed="false">$draft_window</button>
+            </div>
+            <p id="preview-note">$preview_note</p>
           </div>
         </div>
         <noscript><p class="script-note">$demo_noscript</p></noscript>
+        <div id="draft-impact" role="status" aria-atomic="true"></div>
         <div id="decision-panel" class="decision-panel" hidden>
           <div class="line-picker">
             <p class="picker-label" id="order-selector">$order_selector</p>

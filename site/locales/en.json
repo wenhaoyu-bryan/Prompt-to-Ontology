@@ -1,6 +1,6 @@
 {
   "title": "Prompt-to-Ontology · Open-source ontology workbench",
-  "description": "An open-source workspace for connecting business data, rules, and evidence. Trace the same decision in your browser or through MCP.",
+  "description": "Explore a sample decision, from business rules to the source records behind it. Use read-only MCP to query return decisions in the local app.",
   "skip": "Skip to content",
   "navigation": "Main navigation",
   "nav_demo": "Policy demo",
@@ -9,7 +9,7 @@
   "nav_docs": "Docs",
   "language": "中文",
   "other_lang": "zh-CN",
-  "try_demo": "Try a policy change",
+  "try_demo": "Why did this return expire?",
   "run_locally": "Run locally",
   "order_line": "Order line",
   "decision": "Return decision",
@@ -20,7 +20,7 @@
   "demo_noscript": "Enable JavaScript to compare the scenarios and read the source records here.",
   "order_selector": "Select an order line",
   "view_result": "View decision JSON",
-  "demo_caption": "Computed from the same sample records. Previewing a draft leaves the active policy unchanged.",
+  "demo_caption": "Both results are precomputed using the same sample records.",
   "view_dataset": "Explore the sample data",
   "workbench_label": "Pet Food walkthrough",
   "step_one": "Preview candidate changes",
@@ -145,6 +145,13 @@
     "action": "Action",
     "showGraph": "View in graph",
     "elapsed": "Requested on day {day}",
-    "due": "Window · {days} days"
-  }
+    "due": "Window · {days} days",
+    "draft_changes": {
+      "none": "No decisions change.",
+      "one": "1 decision changes: {changes}.",
+      "many": "{count} decisions change: {changes}.",
+      "line": "{id} ({before} → {after})"
+    }
+  },
+  "preview_note": "Preview only. The active policy stays unchanged."
 }

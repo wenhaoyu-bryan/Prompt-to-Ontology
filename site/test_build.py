@@ -100,6 +100,24 @@ class SiteBuildTest(unittest.TestCase):
         self.assertEqual(c["sources"]["shipment"]["record"]["event_id"], "EV-C-SHIP")
         self.assertNotIn("delivery", c["sources"])
 
+    def test_policy_preview_controls_and_impact_are_localized(self):
+        cta = {"": "Why did this return expire?", "zh/": "看看这笔退货为什么超期"}
+        note = {
+            "": "Preview only. The active policy stays unchanged.",
+            "zh/": "仅试算，不更改生效政策。",
+        }
+        for page, html in self.pages.items():
+            with self.subTest(page=page):
+                self.assertIn(cta[page], html)
+                self.assertIn(f'id="preview-note">{note[page]}', html)
+                self.assertIn('aria-describedby="preview-note"', html)
+                self.assertIn('id="draft-impact" role="status"', html)
+                labels = self.payload(page)["interface"]["draft_changes"]
+                self.assertEqual(set(labels), {"none", "one", "many", "line"})
+                self.assertIn("{changes}", labels["one"])
+                self.assertIn("{count}", labels["many"])
+                self.assertIn("{before} → {after}", labels["line"])
+
     def test_workspace_links_resolve_to_the_same_records_as_the_evaluator(self):
         demo = self.payload()["demo"]
         catalog = demo["catalog"]
