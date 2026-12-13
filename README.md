@@ -1,20 +1,47 @@
 # <img src="frontend/public/brand/ontology-reasoning.png" width="32" height="32" alt="" /> Prompt-to-Ontology
 
-An open-source workbench for exploring how business rules, source data, and evidence produce decisions that people and coding agents can verify.
+**[Try the live demo](https://wenhaoyu-bryan.github.io/Prompt-to-Ontology/)** · No Docker, sign-in, or API key required.
 
-[Connect a coding agent](#coding-agents-via-mcp) · [Run locally](#quick-start) · [Design notes](https://github.com/wenhaoyu-bryan/Prompt-to-Ontology/wiki/Retail-Returns-Ontology-Design) · [中文](README.zh-CN.md)
+Prompt-to-Ontology is an open-source workbench for **agent-native ontology design**. It connects business objects, relationships, and rules to source records so people and agents can check a decision against the same evidence.
+
+**Two orders for the same lamp arrived on the same day. Why is only one eligible for return?** [Compare the current 14-day policy with a 21-day draft](https://wenhaoyu-bryan.github.io/Prompt-to-Ontology/#demo) to see which decision changes, then open the delivery record behind it.
+
+[Run locally](#quick-start) · [Connect a coding agent via MCP](#coding-agents-via-mcp) · [中文](README.zh-CN.md)
 
 [![Latest release](https://img.shields.io/github/v/release/wenhaoyu-bryan/Prompt-to-Ontology?label=Latest%20release)](https://github.com/wenhaoyu-bryan/Prompt-to-Ontology/releases/latest)
 [![CI](https://github.com/wenhaoyu-bryan/Prompt-to-Ontology/actions/workflows/ci.yml/badge.svg?branch=main)](https://github.com/wenhaoyu-bryan/Prompt-to-Ontology/actions/workflows/ci.yml)
 [![License: MIT](https://img.shields.io/badge/license-MIT-blue)](LICENSE)
 
+## Quick start
+
+Install Git and Docker Compose v2. These commands fetch the latest commit on `main`. Omit `--depth 1` for full history and other branches.
+
+```bash
+git clone --depth 1 https://github.com/wenhaoyu-bryan/Prompt-to-Ontology.git
+cd Prompt-to-Ontology
+cp .env.example .env
+docker compose up --build
+```
+
+Open [Retail Returns](http://localhost:5173/returns) and sign in with `demo` / `demo`. Select **View decision evidence** on either order. Compose starts the app on port 5173, the API on 8765, and Neo4j Browser on 7474. Run it on a trusted local network. The demo login does not authenticate backend requests. [Local setup and configuration](docs/local-docker-setup.md)
+
+## Explore the Retail Returns scenario
+
+The order time determines which policy applies. The return window starts at delivery. Both return requests came 20 days after delivery. `LINE-A` qualifies under the 30-day policy. `LINE-B` misses the 14-day deadline.
+
+- **Trace the decision.** Open the applied policy, deadline, and source records. A missing delivery record yields `unknown`.
+- **Recalculate historical inputs.** A pinned link identifies the SQLite input snapshot and evaluator version. Replay requires that both are still available.
+- **Preview a draft.** Try changing `RET-02` from 14 to 21 days on the same snapshot. The active policy continues to govern eligibility queries.
+
+[Sample data](sample-data/retail-returns) · [Design notes](https://github.com/wenhaoyu-bryan/Prompt-to-Ontology/wiki/Retail-Returns-Ontology-Design)
+
 ## Coding agents via MCP
 
-A coding agent can query the same return decision as the web app and open its evidence. The local, read-only MCP tool returns the result, policy version, deadline, source record IDs, and an evidence link.
+Run the app locally to let a coding agent query the same return rules as the web app. The read-only MCP tool returns the decision, policy version, deadline, source record IDs, and an evidence link. The online demo shows precomputed sample results.
 
 | Client | Verified with this project |
 | --- | --- |
-| <img src="https://raw.githubusercontent.com/lobehub/lobe-icons/9a9e08440e63dceb699a86fd0334f2fc4f0e998b/packages/static-svg/icons/codex-color.svg" width="20" height="20" alt="" /> **Codex CLI** | End-to-end tool calls on all three sample lines and regression test drafts |
+| <img src="https://raw.githubusercontent.com/lobehub/lobe-icons/9a9e08440e63dceb699a86fd0334f2fc4f0e998b/packages/static-svg/icons/codex-color.svg" width="20" height="20" alt="" /> **Codex CLI** | End-to-end tool calls on three sample order lines and regression test drafts |
 | <img src="https://raw.githubusercontent.com/lobehub/lobe-icons/9a9e08440e63dceb699a86fd0334f2fc4f0e998b/packages/static-svg/icons/codex-color.svg" width="20" height="20" alt="" /> **Codex desktop** | Local Streamable HTTP setup documented. End-to-end call pending. |
 | <img src="https://raw.githubusercontent.com/lobehub/lobe-icons/25a96c0f3212728510360f29c8ffe3ea82a1e6b8/packages/static-svg/icons/claudecode-color.svg" width="20" height="20" alt="" /> **Claude Code** | Connection and tool discovery verified. End-to-end call pending. |
 
@@ -29,29 +56,6 @@ codex mcp add retail-returns --url http://127.0.0.1:8767/mcp
 
 The evaluator runs locally without a model API key. [Setup for each client and expected results](docs/retail-returns-mcp.md)
 
-## Quick start
-
-Install Git and Docker Compose v2. The demo uses the latest commit on `main`. Omit `--depth 1` for full history and other branches.
-
-```bash
-git clone --depth 1 https://github.com/wenhaoyu-bryan/Prompt-to-Ontology.git
-cd Prompt-to-Ontology
-cp .env.example .env
-docker compose up --build
-```
-
-Open [Retail Returns](http://localhost:5173/returns) and sign in with `demo` / `demo`. Select **View decision evidence** on either order. Compose starts the app on port 5173, the API on 8765, and Neo4j Browser on 7474. Run it on a trusted local network. The demo login does not authenticate backend requests. [Local setup and configuration](docs/local-docker-setup.md)
-
-## Explore the Retail Returns scenario
-
-**Same lamp, same delivery time. Why is one order eligible while the other is past the deadline?** The purchase time selects the policy version. The delivery record starts the return window.
-
-- **Trace the decision.** Open the applied policy, deadline, and source records. A missing delivery record yields `unknown`.
-- **Recalculate historical inputs.** A pinned link identifies the SQLite input snapshot and evaluator version. Replay requires that both are still available.
-- **Preview a draft.** Try changing `RET-02` from 14 to 21 days on the same snapshot. The active policy continues to govern eligibility queries.
-
-[Sample data](sample-data/retail-returns) · [Design notes](https://github.com/wenhaoyu-bryan/Prompt-to-Ontology/wiki/Retail-Returns-Ontology-Design)
-
 ## Explore the Pet Food workbench
 
 Open **Pet Food workspace** in the sidebar. This reference workflow uses Neo4j for graph queries and shows how to review a proposed change before applying it.
@@ -63,6 +67,12 @@ Open **Pet Food workspace** in the sidebar. This reference workflow uses Neo4j f
 | **Query and evaluate** | Explore objects and paths, run fixed reference questions, or inspect the tools and graph paths used by the Analyst Agent. Evaluations cover the configured checks on the sample data. |
 
 [Assisted build and supported inputs](docs/assisted-build.md) · [Query workbench](docs/query-workbench.md) · [Evaluation and model setup](docs/question-set-evaluation.md)
+
+## What this project is investigating
+
+This project began as a hands-on study of Palantir Foundry Ontology. After building the graph and review workflow, I wondered how much the modeling helped. **If agents can already use typed tools and read business records, which objects and relationships are worth modeling explicitly?**
+
+This reference implementation uses sample data for local evaluation. The Retail Returns MCP tool is read-only. The Pet Food Build Agent can draft definitions and field mappings for human review. Next, I want to test whether coding agents can propose objects, relationships, and mappings via MCP while reviewers can still inspect sources, validation results, and differences before applying a change.
 
 ## Project history
 

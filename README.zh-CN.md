@@ -1,16 +1,43 @@
 # <img src="frontend/public/brand/ontology-reasoning.png" width="32" height="32" alt="" /> Prompt-to-Ontology
 
-一个开源本体工作台，用来探索怎样把业务规则、来源数据和证据组织成用户与 Coding Agent 都能核对的判定。
+**[打开在线 Demo](https://wenhaoyu-bryan.github.io/Prompt-to-Ontology/zh/)** · 无需安装 Docker、登录或配置 API Key。
 
-[接入 Coding Agent](#coding-agent-接入) · [本地运行](#快速开始) · [本体设计笔记](https://github.com/wenhaoyu-bryan/Prompt-to-Ontology/wiki/从一笔退货判定理解本体设计) · [English](README.md)
+Prompt-to-Ontology 是一个探索 **Agent 原生本体设计** 的开源工作台。把业务对象、关系和规则关联到原始记录，让人和 Agent 能用同一组证据核对判定。
+
+**同款台灯，同一天签收，为什么一单能退，另一单却已超期？** [对比 14 天的现行政策和 21 天的草稿](https://wenhaoyu-bryan.github.io/Prompt-to-Ontology/zh/#demo)，看看哪笔订单的判定会变，再点开它的签收记录。
+
+[本地运行](#快速开始) · [通过 MCP 接入 Coding Agent](#coding-agent-接入) · [English](README.md)
 
 [![最新版本](https://img.shields.io/github/v/release/wenhaoyu-bryan/Prompt-to-Ontology?label=Latest%20release)](https://github.com/wenhaoyu-bryan/Prompt-to-Ontology/releases/latest)
 [![CI](https://github.com/wenhaoyu-bryan/Prompt-to-Ontology/actions/workflows/ci.yml/badge.svg?branch=main)](https://github.com/wenhaoyu-bryan/Prompt-to-Ontology/actions/workflows/ci.yml)
 [![License: MIT](https://img.shields.io/badge/license-MIT-blue)](LICENSE)
 
+## 快速开始
+
+先安装 Git 和 Docker Compose v2。本地体验只需下载 `main` 的最新代码。如需完整历史和其他分支，请去掉 `--depth 1`。
+
+```bash
+git clone --depth 1 https://github.com/wenhaoyu-bryan/Prompt-to-Ontology.git
+cd Prompt-to-Ontology
+cp .env.example .env
+docker compose up --build
+```
+
+打开[电商退货](http://localhost:5173/returns)，用 `demo` / `demo` 登录。任选一笔订单，点击**查看判定依据**。Compose 默认使用 5173、8765、7474 分别提供网页、后端 API 和 Neo4j Browser。请在可信的本地网络运行。演示登录仅用于前端体验，后端 API 没有接入身份认证。 [本地安装和配置](docs/local-docker-setup.md)
+
+## 退货案例能看什么
+
+下单时间决定适用的政策版本，退货期从签收时算起。两笔订单都在签收 20 天后申请退货。`LINE-A` 适用 30 天政策，仍可退货。`LINE-B` 适用 14 天政策，已超过期限。
+
+- **核对判定。** 查看适用政策、截止时间和实际使用的来源记录。缺签收证据时返回「无法判定」。
+- **重算历史输入。** 固定链接记录 SQLite 输入快照和判定代码版本。两者仍可用时，可以重新计算当时的结果。
+- **试算草稿政策。** 在同一快照上把 `RET-02` 的退货窗口从 14 天改为 21 天，查看会影响哪些判定。试算期间，现行政策继续生效。
+
+[样例数据](sample-data/retail-returns) · [本体设计笔记](https://github.com/wenhaoyu-bryan/Prompt-to-Ontology/wiki/从一笔退货判定理解本体设计)
+
 ## Coding Agent 接入
 
-通过本机只读 MCP，Coding Agent 可以查到和网页一致的退货判定，并打开同一份证据。工具会返回判定结果、政策版本、截止时间、来源记录 ID 和网页链接。
+在本地运行应用后，Coding Agent 可以通过只读 MCP 调用网页使用的同一套退货规则。工具会返回判定结果、政策版本、截止时间、来源记录 ID 和证据链接。在线 Demo 展示预先计算的样例结果。
 
 | 客户端 | 本项目的验证状态 |
 | --- | --- |
@@ -29,29 +56,6 @@ codex mcp add retail-returns --url http://127.0.0.1:8767/mcp
 
 判定在本地执行，无需模型 API Key。 [各客户端配置与预期结果](docs/retail-returns-mcp.md)
 
-## 快速开始
-
-先安装 Git 和 Docker Compose v2。本地体验只需下载 `main` 的最新代码。如需完整历史和其他分支，请去掉 `--depth 1`。
-
-```bash
-git clone --depth 1 https://github.com/wenhaoyu-bryan/Prompt-to-Ontology.git
-cd Prompt-to-Ontology
-cp .env.example .env
-docker compose up --build
-```
-
-打开[电商退货](http://localhost:5173/returns)，用 `demo` / `demo` 登录。任选一笔订单，点击**查看判定依据**。Compose 默认使用 5173、8765、7474 分别提供网页、后端 API 和 Neo4j Browser。请在可信的本地网络运行。演示登录仅用于前端体验，后端 API 没有接入身份认证。 [本地安装和配置](docs/local-docker-setup.md)
-
-## 退货案例能看什么
-
-**同款台灯、同一时间签收，为什么一单能退，另一单已经超期？** 下单时间决定适用的政策版本，签收时间启动退货窗口。
-
-- **核对判定。** 查看适用政策、截止时间和实际使用的来源记录。缺签收证据时返回「无法判定」。
-- **重算历史输入。** 固定链接记录 SQLite 输入快照和判定代码版本。两者仍可用时，可以重新计算当时的结果。
-- **试算草稿政策。** 在同一快照上把 `RET-02` 的退货窗口从 14 天改为 21 天，查看会影响哪些判定。试算期间，现行政策继续生效。
-
-[样例数据](sample-data/retail-returns) · [本体设计笔记](https://github.com/wenhaoyu-bryan/Prompt-to-Ontology/wiki/从一笔退货判定理解本体设计)
-
 ## Pet Food 工作台能做什么
 
 从侧栏进入**宠物食品工作区**。这个参考案例用 Neo4j 查询图谱，展示候选改动如何经过人工审核再应用。
@@ -63,6 +67,12 @@ docker compose up --build
 | **问答和评测** | 可以浏览对象和关系路径，运行固定参考题，或核对 Analyst Agent 的工具调用和图谱路径。评测覆盖样例数据上已配置的检查。 |
 
 [辅助构建与支持的输入](docs/assisted-build.md) · [问答工作台](docs/query-workbench.md) · [评测与模型配置](docs/question-set-evaluation.md)
+
+## 正在研究的问题
+
+这个项目始于对 Palantir Foundry Ontology 的学习。做完图谱和审核流程后，我开始思考建模的价值。**当 Agent 已经能调用结构化工具、读取业务记录时，哪些业务对象和关系还值得单独建模？**
+
+这套参考实现使用样例数据，供本地验证。退货 MCP 仅支持查询判定。Pet Food 的构建助手可以起草本体定义和字段映射，供人审核。下一步计划尝试让 Coding Agent 通过 MCP 起草对象、关系和映射，供审核者在应用变更前核对来源、校验结果和具体差异。
 
 ## 项目演进
 
