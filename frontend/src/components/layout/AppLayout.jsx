@@ -1,5 +1,6 @@
-import { useState, useEffect } from "react";
+import { Suspense, useState, useEffect } from "react";
 import {
+  Alert,
   Layout,
   Menu,
   Dropdown,
@@ -407,7 +408,25 @@ export default function AppLayout() {
             background: token.colorBgLayout,
           }}
         >
-          <Outlet />
+          <Alert.ErrorBoundary
+            key={location.pathname}
+            title={t("common.pageLoadFailed")}
+            description={
+              <Button size="small" onClick={() => window.location.reload()}>
+                {t("common.reloadPage")}
+              </Button>
+            }
+          >
+            <Suspense
+              fallback={
+                <div role="status" style={{ color: token.colorTextSecondary }}>
+                  {t("common.loading")}
+                </div>
+              }
+            >
+              <Outlet />
+            </Suspense>
+          </Alert.ErrorBoundary>
         </Content>
       </Layout>
     </Layout>
