@@ -1,0 +1,195 @@
+<!doctype html>
+<html lang="$lang">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta name="theme-color" content="#fafaf8">
+  <title>$title</title>
+  <meta name="description" content="$description">
+  <meta property="og:title" content="$title">
+  <meta property="og:description" content="$description">
+  <meta property="og:url" content="$canonical">
+  <meta property="og:type" content="website">
+  <link rel="canonical" href="$canonical">
+  <link rel="alternate" hreflang="en" href="$site_url">
+  <link rel="alternate" hreflang="zh-CN" href="${site_url}zh/">
+  <link rel="alternate" hreflang="x-default" href="$site_url">
+  <link rel="icon" href="${asset}brand.svg" type="image/svg+xml">
+  <link rel="stylesheet" href="${asset}site.css">
+  <script src="${asset}site.js" defer></script>
+</head>
+<body id="top">
+  <a class="skip-link" href="#main">$skip</a>
+  <header class="site-header">
+    <div class="wrap header">
+      <a class="brand" href="#top">
+        <img src="${asset}brand.svg" width="32" height="32" alt="">
+        <span>Prompt-to-Ontology</span>
+      </a>
+      <nav class="header-nav" aria-label="$navigation">
+        <a href="#demo">$nav_demo</a>
+        <a href="#workbench">$nav_workbench</a>
+        <a href="#start">$nav_start</a>
+        <a class="header-docs" href="$repo/tree/main/docs">$nav_docs</a>
+      </nav>
+      <div class="header-links">
+        <a id="language-switch" class="language" href="$switch" lang="$other_lang" hreflang="$other_lang">$language</a>
+        <a class="github" href="$repo" aria-label="GitHub">
+          <svg width="18" height="18" viewBox="0 0 24 24" fill="currentColor" aria-hidden="true"><path d="M12 .6A11.7 11.7 0 0 0 8.3 23.4c.6.1.8-.2.8-.6v-2.2c-3.3.7-4-1.4-4-1.4-.5-1.3-1.1-1.7-1.3-1.7-1.1-.8.1-.8.1-.8 1.2.1 1.8 1.3 1.8 1.3.1.2 1.2 1.5 3.5.6.1-.8.4-1.3.8-1.6-2.7-.3-5.5-1.3-5.5-5.9 0-1.3.5-2.4 1.3-3.2-.1-.3-.6-1.6.1-3.2 0 0 1.1-.3 3.3 1.3a11.4 11.4 0 0 1 6 0C17.5 4.8 18.5 5 18.5 5c.7 1.7.3 2.9.1 3.2.8.9 1.3 2 1.3 3.2 0 4.6-2.8 5.6-5.5 5.9.4.4.8 1.2.8 2.3v3.1c0 .4.2.7.8.6A11.7 11.7 0 0 0 12 .6Z"/></svg>
+          <span>GitHub</span>
+        </a>
+      </div>
+    </div>
+  </header>
+
+  <main id="main">
+    <section class="wrap hero" aria-labelledby="hero-heading">
+      <div>
+        <p class="eyebrow">$hero_label</p>
+        <h1 id="hero-heading">$hero_line_one<br>$hero_line_two<span>$hero_period</span></h1>
+        <p class="hero-intro">$description</p>
+        <div class="actions">
+          <a class="button primary" href="#demo">$try_demo <span aria-hidden="true">↓</span></a>
+          <a class="button secondary" href="#start">$run_locally <span aria-hidden="true">↗</span></a>
+        </div>
+      </div>
+      <figure class="trail" aria-label="$hero_figure">
+        <div class="trail-paths" aria-hidden="true">
+          <span></span><span></span><span></span>
+        </div>
+        <img class="lamp" src="${asset}arc-desk-lamp.webp" width="720" height="900" alt="" fetchpriority="high">
+        <div class="trail-node order">
+          <span>$order_line</span><b>$hero_line</b>
+        </div>
+        <div class="trail-node delivery">
+          <span>$delivery</span><b>$hero_delivery</b>
+        </div>
+        <div class="trail-node policy">
+          <span id="trail-policy-label">$policy</span>
+          <b>$hero_policy · <span id="trail-window">$hero_window</span></b>
+        </div>
+        <div class="trail-node decision">
+          <span>$decision</span><b id="trail-decision">$hero_result</b>
+        </div>
+      </figure>
+    </section>
+
+    <section id="demo" class="section demo" aria-labelledby="demo-heading">
+      <div class="wrap">
+        <p class="eyebrow">$demo_label</p>
+        <h2 id="demo-heading">$demo_heading</h2>
+        <div class="demo-intro">
+          <p>$demo_description</p>
+          <div id="policy-switch" class="segmented" role="group" aria-label="$window_selector" hidden>
+            <button type="button" data-policy="current" aria-pressed="true">$current_window</button>
+            <button type="button" data-policy="draft" aria-pressed="false">$draft_window</button>
+          </div>
+        </div>
+        <noscript><p class="script-note">$demo_noscript</p></noscript>
+        <div id="decision-panel" class="decision-panel" hidden>
+          <div class="line-picker">
+            <p class="picker-label" id="order-selector">$order_selector</p>
+            <div id="line-options" class="line-options" role="group" aria-labelledby="order-selector"></div>
+          </div>
+          <div class="decision-detail">
+            <div class="result">
+              <div aria-live="polite" aria-atomic="true">
+                <h3 id="result-title"></h3>
+                <p id="result-explanation"></p>
+              </div>
+              <button type="button" id="result-json" class="text-button">$view_result</button>
+            </div>
+            <dl id="facts" class="facts"></dl>
+            <p id="request" class="request"></p>
+          </div>
+        </div>
+        <div class="demo-caption">
+          <p>$demo_caption</p>
+          <a class="text-link" href="$source">$view_dataset <span aria-hidden="true">↗</span></a>
+        </div>
+      </div>
+    </section>
+
+    <section id="workbench" class="section" aria-labelledby="workbench-heading">
+      <div class="wrap split">
+        <div>
+          <p class="eyebrow">$workbench_label</p>
+          <h2 id="workbench-heading">$workbench_heading</h2>
+          <div id="workbench-steps" class="workbench-steps" role="group" aria-label="$workbench_heading">
+            <button type="button" data-step="0" aria-pressed="true">
+              <span class="step-number" aria-hidden="true">01</span>
+              <span>$step_one <small id="step-note" class="step-note">$step_one_detail</small></span>
+              <span aria-hidden="true">→</span>
+            </button>
+            <button type="button" data-step="1" aria-pressed="false">
+              <span class="step-number" aria-hidden="true">02</span><span>$step_two</span><span aria-hidden="true">→</span>
+            </button>
+            <button type="button" data-step="2" aria-pressed="false">
+              <span class="step-number" aria-hidden="true">03</span><span>$step_three</span><span aria-hidden="true">→</span>
+            </button>
+          </div>
+        </div>
+        <figure class="workbench-preview">
+          <a id="workbench-shot-link" href="$repo/tree/main/media" target="_blank" rel="noopener">
+            <img id="workbench-shot" data-assets="$asset" src="$asset$first_workbench_image" loading="lazy" width="1600" height="900" alt="$step_one_alt">
+          </a>
+          <figcaption>
+            <span>$archive_caption</span>
+            <a class="text-link" href="$repo/blob/main/docs/product-workflow.md">$workbench_guide <span aria-hidden="true">↗</span></a>
+          </figcaption>
+        </figure>
+      </div>
+    </section>
+
+    <section id="start" class="section start" aria-labelledby="start-heading">
+      <div class="wrap split">
+        <div>
+          <p class="eyebrow">$start_label</p>
+          <h2 id="start-heading">$start_heading</h2>
+          <p class="section-copy">$start_description</p>
+          <a class="text-link" href="$repo/blob/main/docs/retail-returns-mcp.md">$agent_guide <span aria-hidden="true">↗</span></a>
+        </div>
+        <div class="terminal">
+          <div class="terminal-bar">
+            <div class="terminal-tabs" role="group" aria-label="$setup_selector">
+              <button type="button" data-setup="web" aria-pressed="true">Web</button>
+              <button type="button" data-setup="agent" aria-pressed="false">Codex CLI + MCP</button>
+            </div>
+            <button type="button" id="copy-commands" class="copy-button">$copy</button>
+          </div>
+          <pre id="setup-commands" tabindex="0"><code id="setup-code">git clone $repo.git
+cd Prompt-to-Ontology
+cp .env.example .env
+docker compose up --build --wait -d</code></pre>
+          <p id="setup-detail" class="setup-detail">$web_detail</p>
+          <p id="copy-status" class="sr-only" role="status"></p>
+        </div>
+      </div>
+    </section>
+  </main>
+
+  <footer>
+    <div class="wrap footer">
+      <a href="$repo/blob/main/LICENSE">Prompt-to-Ontology <span aria-hidden="true">·</span> MIT</a>
+      <nav aria-label="$project_links">
+        <a href="$repo/releases/latest">$releases</a>
+        <a href="$repo/blob/main/$contributing_file">$contribute</a>
+        <a href="$repo/issues">$issues</a>
+      </nav>
+    </div>
+  </footer>
+
+  <dialog id="record-dialog" aria-labelledby="record-title">
+    <header class="dialog-heading">
+      <h2 id="record-title"></h2>
+      <form method="dialog"><button type="submit" class="button secondary">$close</button></form>
+    </header>
+    <div class="dialog-body">
+      <p id="record-note"></p>
+      <pre tabindex="0"><code id="record-json"></code></pre>
+      <a id="record-link" class="text-link" href="$engine" target="_blank" rel="noopener"></a>
+    </div>
+  </dialog>
+  <script type="application/json" id="site-data">$payload</script>
+</body>
+</html>
