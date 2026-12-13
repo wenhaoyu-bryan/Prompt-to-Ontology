@@ -23,9 +23,15 @@ from retail_returns.service import (  # noqa: E402
     ORDER_LINES,
     ORDERS,
     POLICIES,
+    Dataset,
+    FulfillmentEvent,
+    Order,
+    OrderLine,
+    PolicyVersion,
     UtcTimestamp,
     build_snapshot,
     evaluate,
+    policy_at_purchase,
     read_dataset,
 )
 
@@ -44,7 +50,7 @@ def source_revision(ref: str) -> str:
         cwd=ROOT,
         text=True,
     ).strip()
-    inputs = [SAMPLE / name for name in (*CSV_IDS, POLICIES, "questions.json")]
+    inputs = [SAMPLE / name for name in (*CSV_IDS, POLICIES, "questions.json", "rules.json")]
     inputs.extend(ROOT / "backend" / "retail_returns" / name for name in ("service.py", "snapshots.py"))
     for path in inputs:
         tracked = subprocess.check_output(
@@ -77,6 +83,40 @@ def source_records(revision: str) -> dict:
         line = next(i for i, row in enumerate(policy_text.splitlines(), 1) if marker in row)
         records[POLICIES][policy_id] = document(POLICIES, line, policy)
     return records
+
+
+def workspace_catalog(records: dict, dataset: Dataset) -> list:
+    """Project the bundled sources into the four columns of the read-only graph."""
+    columns = []
+    for kind, model, filename, key in (
+        ("policy", PolicyVersion, POLICIES, "policy_id"),
+        ("order", Order, ORDERS, "order_id"),
+        ("order_line", OrderLine, ORDER_LINES, "order_line_id"),
+        ("event", FulfillmentEvent, EVENTS, "event_id"),
+    ):
+        fields = model.model_json_schema()["properties"]
+        objects = []
+        for identifier, source in records[filename].items():
+            parent = None
+            if kind == "order":
+                order = dataset.orders[identifier]
+                parent = policy_at_purchase(dataset.policies.versions, order.ordered_at).policy_id
+            elif columns:
+                parent = source["record"][columns[-1]["key"]]
+            if columns and parent not in records[columns[-1]["file"]]:
+                raise ValueError(f"Unresolved relationship for {identifier}")
+            objects.append({"id": identifier, "parent": parent, "source": source})
+        columns.append({
+            "kind": kind,
+            "key": key,
+            "file": filename,
+            "fields": {
+                name: "enum" if "enum" in field else field.get("format", field["type"])
+                for name, field in fields.items()
+            },
+            "objects": objects,
+        })
+    return columns
 
 
 def demo_data(revision: str) -> dict:
@@ -119,6 +159,7 @@ def demo_data(revision: str) -> dict:
             preview_json["input_snapshot_id"] = current.snapshot_id
             cases.append({
                 "id": line_id,
+                "question": question["id"],
                 "current": current.model_dump(mode="json", exclude={"web_path"}),
                 "draft": preview_json,
                 "sources": sources,
@@ -131,13 +172,14 @@ def demo_data(revision: str) -> dict:
         "draftDays": DRAFT_DAYS,
         "policyEffectiveFrom": policy.effective_from.isoformat(),
         "cases": cases,
+        "catalog": workspace_catalog(records, dataset),
+        "rules": json.loads((SAMPLE / "rules.json").read_bytes())["rules"],
         "workbenchImages": ARCHIVE_IMAGES,
     }
 
 
 def render(output: Path, demo: dict, revision: str) -> None:
     template = Template((SITE / "index.template.html").read_text(encoding="utf-8"))
-    featured = next(case["current"] for case in demo["cases"] if case["id"] == demo["featured"])
     effective = datetime.fromisoformat(demo["policyEffectiveFrom"])
     for lang, page, prefix, switch in (("en", "", "./", "./zh/"), ("zh-CN", "zh/", "../", "../")):
         translation = json.loads((SITE / "locales" / f"{lang}.json").read_bytes())
@@ -148,6 +190,7 @@ def render(output: Path, demo: dict, revision: str) -> None:
             effective.strftime("%b ") + str(effective.day)
             if lang == "en" else f"{effective.month} 月 {effective.day} 日"
         )
+        translation["demo_heading"] = translation["demo_heading"].format(draft=demo["draftDays"])
         translation["demo_description"] = translation["demo_description"].format(
             date=policy_date, current=demo["currentDays"], draft=demo["draftDays"]
         )
@@ -160,12 +203,7 @@ def render(output: Path, demo: dict, revision: str) -> None:
             "site_url": SITE_URL,
             "repo": REPOSITORY,
             "source": f"{REPOSITORY}/tree/{revision}/sample-data/retail-returns",
-            "engine": f"{REPOSITORY}/tree/{revision}/backend/retail_returns",
-            "hero_line": featured["order_line_id"],
-            "hero_delivery": featured["evidence"]["delivery"]["record_id"],
-            "hero_policy": featured["policy"]["policy_id"],
-            "hero_window": interface["days"].format(days=featured["policy"]["return_window_days"]),
-            "hero_result": interface["statuses"][featured["reason_code"]],
+            "engine": f"{REPOSITORY}/blob/{revision}/backend/retail_returns/service.py",
             "current_window": current_label,
             "draft_window": draft_label,
             "first_workbench_image": ARCHIVE_IMAGES[0],
@@ -185,7 +223,7 @@ def build(output: Path, ref: str) -> None:
     render(output, demo_data(revision), revision)
     assets = output / "assets"
     assets.mkdir(exist_ok=True)
-    for name in ("site.css", "site.js", "arc-desk-lamp.webp"):
+    for name in ("site.css", "site.js", "workspace.js"):
         shutil.copyfile(SITE / "assets" / name, assets / name)
     shutil.copyfile(ROOT / "frontend" / "public" / "brand" / "favicon.svg", assets / "brand.svg")
     for name in ARCHIVE_IMAGES:

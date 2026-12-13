@@ -21,6 +21,23 @@ const timestamp = (value) => {
 };
 const windowText = (days) => format(words.days, { days });
 
+const menu = byId("menu");
+const nav = byId("navigation");
+function showMenu(open) {
+  menu.setAttribute("aria-expanded", String(open));
+  nav.classList.toggle("expanded", open);
+}
+menu.addEventListener("click", () => showMenu(menu.getAttribute("aria-expanded") !== "true"));
+document.addEventListener("click", event => {
+  if (!menu.contains(event.target)) showMenu(false);
+});
+document.addEventListener("keydown", event => {
+  if (event.key === "Escape" && nav.classList.contains("expanded")) {
+    showMenu(false);
+    menu.focus();
+  }
+});
+
 const dialog = byId("record-dialog");
 const recordLink = byId("record-link");
 const evaluatorUrl = recordLink.href;
@@ -32,6 +49,11 @@ function showRecord(title, note, record, url, linkText) {
   recordLink.href = url;
   recordLink.textContent = linkText;
   dialog.showModal();
+  dialog.scrollTop = 0;
+}
+
+function showSource(source, note = words.rawSource) {
+  showRecord(source.file + " · L" + source.line, note, source.record, source.url, words.sourceLink);
 }
 
 const facts = byId("facts");
@@ -50,9 +72,7 @@ function addFact(label, value, source, recordId, note = words.rawSource) {
     button.className = "source";
     button.textContent = recordId;
     button.setAttribute("aria-label", format(words.sourceAction, { field: label, id: recordId }));
-    button.addEventListener("click", () => {
-      showRecord(source.file + " · L" + source.line, note, source.record, source.url, words.sourceLink);
-    });
+    button.addEventListener("click", () => showSource(source, note));
     detail.append(button);
   }
   row.append(term, detail);
@@ -67,9 +87,7 @@ const lines = demo.cases.map((item) => {
   name.className = "line-name";
   const id = document.createElement("b");
   id.textContent = item.id;
-  const product = document.createElement("small");
-  product.textContent = item.current.product_name;
-  name.append(id, product);
+  name.append(id);
   const status = document.createElement("span");
   button.append(name, status);
   button.addEventListener("click", () => {
@@ -83,14 +101,71 @@ const lines = demo.cases.map((item) => {
 const windowButtons = Array.from(byId("policy-switch").querySelectorAll("button"));
 const languageLink = byId("language-switch");
 const otherPage = new URL(languageLink.href);
-function updateLanguageLink() {
-  const url = new URL(otherPage);
-  if (selected.id !== featured.id) url.searchParams.set("line", selected.id);
-  if (policyMode === "draft") url.searchParams.set("policy", "draft");
-  url.hash = location.hash;
-  languageLink.href = url;
+const smallScreen = matchMedia("(max-width: 650px)");
+let setupMode = ["agent", "claude"].includes(query.get("setup")) ? query.get("setup") : "web";
+let currentView;
+let graphScope;
+
+function syncNavigation() {
+  const page = new URL(location.href);
+  for (const [key, value, initial] of [
+    ["line", selected.id, featured.id],
+    ["policy", policyMode, "current"],
+    ["view", currentView, "graph"],
+    ["scope", graphScope, smallScreen.matches ? "path" : "all"],
+    ["setup", setupMode, "web"],
+  ]) {
+    if (value === initial) page.searchParams.delete(key);
+    else page.searchParams.set(key, value);
+  }
+  if (page.href !== location.href) history.replaceState(null, "", page);
+  otherPage.search = page.search;
+  otherPage.hash = page.hash;
+  languageLink.href = otherPage;
 }
-window.addEventListener("hashchange", updateLanguageLink);
+
+function chooseLine(id) {
+  selected = demo.cases.find(item => item.id === id);
+  renderDecision();
+}
+
+function compare(id) {
+  chooseLine(id);
+  location.hash = "demo";
+  windowButtons.find(button => button.getAttribute("aria-pressed") === "true").focus({ preventScroll: true });
+}
+
+const workspace = createWorkspace({
+  demo, words,
+  initialView: query.get("view"),
+  initialScope: query.get("scope") ?? (smallScreen.matches ? "path" : "all"),
+  onLine: chooseLine,
+  onCompare: compare,
+  onSource(source) {
+    const draft = policyMode === "draft" && source.record.policy_id === demo.policyId;
+    showSource(source, draft ? format(words.draftSource, { days: demo.draftDays }) : words.rawSource);
+  },
+  onChange(view, scope) {
+    currentView = view;
+    graphScope = scope;
+    syncNavigation();
+  },
+});
+byId("see-graph").addEventListener("click", () => workspace.showView("graph"));
+window.addEventListener("hashchange", syncNavigation);
+
+const maxWindow = Math.max(...demo.cases.flatMap(item =>
+  [item.current.policy.return_window_days, item.draft.policy.return_window_days, item.current.elapsed_days]));
+function updateTimeline(result) {
+  const chart = byId("window-chart");
+  chart.hidden = result.elapsed_days == null || result.reason_code === "final_sale";
+  if (chart.hidden) return;
+  const days = result.policy.return_window_days;
+  chart.style.setProperty("--window", days / maxWindow * 100 + "%");
+  chart.style.setProperty("--request", result.elapsed_days / maxWindow * 100 + "%");
+  byId("start-day").textContent = format(words.due, { days });
+  byId("end-day").textContent = format(words.elapsed, { day: number.format(result.elapsed_days) });
+}
 
 function renderDecision() {
   for (const button of windowButtons) {
@@ -133,11 +208,9 @@ function renderDecision() {
   addFact(field.deadline, result.deadline_at ? timestamp(result.deadline_at) : "—");
   byId("request").textContent = field.requested + " · " + timestamp(result.requested_at) + " UTC";
 
-  const illustrated = featured[policyMode];
-  byId("trail-policy-label").textContent = policyMode === "draft" ? words.draftPolicy : words.activePolicy;
-  byId("trail-window").textContent = windowText(illustrated.policy.return_window_days);
-  byId("trail-decision").textContent = words.statuses[illustrated.reason_code];
-  updateLanguageLink();
+  updateTimeline(result);
+  workspace.update(selected, policyMode, byId("result-explanation").textContent);
+  syncNavigation();
 }
 
 for (const button of windowButtons) {
@@ -161,6 +234,8 @@ renderDecision();
 byId("policy-switch").hidden = false;
 byId("decision-panel").hidden = false;
 
+byId("open-evidence").addEventListener("click", () => compare(selected.id));
+byId("open-tour").addEventListener("click", () => byId("tour").showModal());
 const steps = Array.from(byId("workbench-steps").querySelectorAll("button"));
 const shot = byId("workbench-shot");
 const stepNote = byId("step-note");
@@ -184,24 +259,34 @@ const webCommands = setupCode.textContent;
 const webDetail = setupDetail.textContent;
 const copyButton = byId("copy-commands");
 const copyStatus = byId("copy-status");
-const copyLabel = copyButton.textContent;
+const copyText = copyButton.querySelector("span");
+const copyLabel = copyText.textContent;
 let copyTimer;
 
 function renderSetup(mode) {
+  setupMode = mode;
+  syncNavigation();
   setupTabs.forEach((tab) => tab.setAttribute("aria-pressed", String(tab.dataset.setup === mode)));
-  if (mode === "agent") {
+  if (mode !== "web") {
+    const command = mode === "agent"
+      ? "codex mcp add retail-returns --url http://127.0.0.1:8767/mcp"
+      : "claude mcp add --transport http --scope local retail-returns http://127.0.0.1:8767/mcp";
     setupCode.textContent = webCommands.replace(
       "docker compose up",
       "docker compose --profile mcp up",
-    ) + "\ncodex mcp add retail-returns --url http://127.0.0.1:8767/mcp";
+    ) + "\n" + command;
     setupDetail.textContent = format(words.agent_detail, { requested: featured.current.requested_at });
   } else {
     setupCode.textContent = webCommands;
     setupDetail.textContent = webDetail;
   }
-  copyButton.textContent = copyLabel;
+  copyButton.querySelector("use").setAttribute("href", "#i-copy");
+  copyText.textContent = copyLabel;
+  copyStatus.textContent = "";
+  setupCode.parentElement.scrollLeft = 0;
 }
 
+renderSetup(setupMode);
 for (const tab of setupTabs) {
   tab.addEventListener("click", () => renderSetup(tab.dataset.setup));
 }
@@ -217,11 +302,13 @@ copyButton.addEventListener("click", async () => {
     selection.addRange(range);
     status = words.selected;
   }
-  copyButton.textContent = status;
+  copyButton.querySelector("use").setAttribute("href", status === words.copied ? "#i-done" : "#i-copy");
+  copyText.textContent = status;
   copyStatus.textContent = status;
   clearTimeout(copyTimer);
   copyTimer = setTimeout(() => {
-    copyButton.textContent = copyLabel;
+    copyButton.querySelector("use").setAttribute("href", "#i-copy");
+    copyText.textContent = copyLabel;
     copyStatus.textContent = "";
   }, 2200);
 });

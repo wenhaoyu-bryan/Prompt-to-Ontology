@@ -100,6 +100,61 @@ class SiteBuildTest(unittest.TestCase):
         self.assertEqual(c["sources"]["shipment"]["record"]["event_id"], "EV-C-SHIP")
         self.assertNotIn("delivery", c["sources"])
 
+    def test_workspace_links_resolve_to_the_same_records_as_the_evaluator(self):
+        demo = self.payload()["demo"]
+        catalog = demo["catalog"]
+        self.assertEqual([group["kind"] for group in catalog], ["policy", "order", "order_line", "event"])
+        revision = source_revision("HEAD")
+        graph = {}
+        parents = set()
+        for group in catalog:
+            rows = {row["id"]: row for row in group["objects"]}
+            self.assertEqual(len(rows), len(group["objects"]))
+            graph[group["kind"]] = rows
+            for identifier, row in rows.items():
+                source = row["source"]
+                self.assertEqual(source["record"][group["key"]], identifier)
+                self.assertEqual(set(source["record"]), set(group["fields"]))
+                self.assertIn(f'/blob/{revision}/sample-data/retail-returns/{group["file"]}#L', source["url"])
+                if parents:
+                    self.assertIn(row["parent"], parents)
+            parents = set(rows)
+
+        self.assertEqual(set(graph["order_line"]), {case["id"] for case in demo["cases"]})
+        for case in demo["cases"]:
+            for decision in (case["current"], case["draft"]):
+                order = graph["order"][decision["order_id"]]
+                self.assertEqual(order["parent"], decision["policy"]["policy_id"])
+                self.assertEqual(graph["order_line"][case["id"]]["parent"], order["id"])
+                delivery = decision["evidence"]["delivery"]
+                if delivery:
+                    event = graph["event"][delivery["record_id"]]
+                    self.assertEqual(event["parent"], case["id"])
+                    self.assertEqual(event["source"]["record"]["event_type"], "delivered")
+                else:
+                    events = [
+                        row["source"]["record"]["event_type"] for row in graph["event"].values()
+                        if row["parent"] == case["id"]
+                    ]
+                    self.assertNotIn("delivered", events)
+        self.assertEqual(graph["event"]["EV-C-SHIP"]["parent"], "LINE-C")
+
+    def test_rule_shortcuts_open_existing_cases_in_both_languages(self):
+        demo = self.payload()["demo"]
+        case_ids = {case["question"] for case in demo["cases"]}
+        for rule in demo["rules"]:
+            self.assertTrue(rule["question_ids"])
+            self.assertTrue(set(rule["question_ids"]) <= case_ids)
+            for lang in ("en", "zh"):
+                self.assertTrue(rule[f"title_{lang}"])
+                self.assertTrue(rule[f"rationale_{lang}"])
+        rules = {rule["id"]: rule for rule in demo["rules"]}
+        missing = next(case for case in demo["cases"] if case["id"] == "LINE-C")
+        self.assertIn(missing["question"], rules["RET-R03"]["question_ids"])
+        for page in self.pages:
+            self.assertEqual(set(self.payload(page)["interface"]["types"]),
+                             {column["kind"] for column in demo["catalog"]})
+
     def test_source_links_pin_the_build_input(self):
         revision = source_revision("HEAD")
         for case in self.payload()["demo"]["cases"]:

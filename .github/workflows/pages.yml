@@ -50,6 +50,7 @@ jobs:
       - name: Validate the two pages and the demo data
         run: |
           node --check site/assets/site.js
+          node --check site/assets/workspace.js
           python -m unittest discover -s site -p 'test_*.py'
           python site/build.py
 
