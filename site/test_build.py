@@ -8,7 +8,7 @@ from html.parser import HTMLParser
 from pathlib import Path
 from urllib.parse import urljoin, urlsplit
 
-from build import SAMPLE, build, source_revision
+from build import REPOSITORY, SAMPLE, build, source_revision
 
 
 class Document(HTMLParser):
@@ -52,6 +52,7 @@ class SiteBuildTest(unittest.TestCase):
             with self.subTest(page=page):
                 document = Document(self.pages[page])
                 self.assertEqual(document.language, lang)
+                self.assertIn(f"git clone --depth 1 {REPOSITORY}.git", self.pages[page])
                 self.assertIn(switch, document.targets)
                 for target in document.targets:
                     if urlsplit(target).scheme:

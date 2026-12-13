@@ -195,7 +195,7 @@
             </div>
             <button type="button" id="copy-commands" class="copy-button" aria-label="$copy"><svg class="icon" aria-hidden="true"><use href="#i-copy"></use></svg><span>$copy</span></button>
           </div>
-          <pre id="setup-commands" tabindex="0"><code id="setup-code">git clone $repo.git
+          <pre id="setup-commands" tabindex="0"><code id="setup-code">git clone --depth 1 $repo.git
 cd Prompt-to-Ontology
 cp .env.example .env
 docker compose up --build --wait -d</code></pre>
