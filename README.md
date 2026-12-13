@@ -1,12 +1,37 @@
 # <img src="frontend/public/brand/ontology-reasoning.png" width="32" height="32" alt="" /> Prompt-to-Ontology
 
-An open-source workbench for exploring how business rules, source data, and evidence produce decisions that people and coding agents can verify.
+An open-source workbench for **agent-native ontology design**. Typed business objects, explicit relationships, versioned rules, and source evidence give people and agents a shared basis for checking decisions and reviewing proposed changes.
 
-[Connect a coding agent](#coding-agents-via-mcp) · [Run locally](#quick-start) · [Design notes](https://github.com/wenhaoyu-bryan/Prompt-to-Ontology/wiki/Retail-Returns-Ontology-Design) · [中文](README.zh-CN.md)
+**Start with one example.** Two orders for the same lamp arrive on the same day. Why is one eligible for return while the other is past the deadline? If the delivery record is missing, the system returns `unknown` instead of guessing.
+
+[Run locally](#quick-start) · [Connect a coding agent](#coding-agents-via-mcp) · [Tagged release v0.4.1](https://github.com/wenhaoyu-bryan/Prompt-to-Ontology/releases/tag/v0.4.1) · [中文](README.zh-CN.md)
 
 [![Latest release](https://img.shields.io/github/v/release/wenhaoyu-bryan/Prompt-to-Ontology?label=Latest%20release)](https://github.com/wenhaoyu-bryan/Prompt-to-Ontology/releases/latest)
 [![CI](https://github.com/wenhaoyu-bryan/Prompt-to-Ontology/actions/workflows/ci.yml/badge.svg?branch=main)](https://github.com/wenhaoyu-bryan/Prompt-to-Ontology/actions/workflows/ci.yml)
 [![License: MIT](https://img.shields.io/badge/license-MIT-blue)](LICENSE)
+
+## Quick start
+
+With Git and Docker Compose v2 installed, run:
+
+```bash
+git clone https://github.com/wenhaoyu-bryan/Prompt-to-Ontology.git
+cd Prompt-to-Ontology
+cp .env.example .env
+docker compose up --build
+```
+
+Open [Retail Returns](http://localhost:5173/returns) and sign in with `demo` / `demo`. Select **View decision evidence** on either order. Compose starts the app on port 5173, the API on 8765, and Neo4j Browser on 7474. Run it on a trusted local network. The demo login does not authenticate backend requests. [Local setup and configuration](docs/local-docker-setup.md)
+
+## Explore the Retail Returns scenario
+
+Order lines and delivery records are typed business objects. Purchase time selects the policy version, and the delivery record starts the return window. The rule evaluator determines the outcome, not the model.
+
+- **Trace the decision.** Open the applied policy, deadline, and source records. A missing delivery record yields `unknown`.
+- **Recalculate historical inputs.** A pinned link identifies the SQLite input snapshot and evaluator version. Replay requires that both are still available.
+- **Preview a draft.** Try changing `RET-02` from 14 to 21 days on the same snapshot. The active policy continues to govern eligibility queries.
+
+[Sample data](sample-data/retail-returns) · [Design notes](https://github.com/wenhaoyu-bryan/Prompt-to-Ontology/wiki/Retail-Returns-Ontology-Design)
 
 ## Coding agents via MCP
 
@@ -29,29 +54,6 @@ codex mcp add retail-returns --url http://127.0.0.1:8767/mcp
 
 The evaluator runs locally without a model API key. [Setup for each client and expected results](docs/retail-returns-mcp.md)
 
-## Quick start
-
-With Git and Docker Compose v2 installed, run:
-
-```bash
-git clone https://github.com/wenhaoyu-bryan/Prompt-to-Ontology.git
-cd Prompt-to-Ontology
-cp .env.example .env
-docker compose up --build
-```
-
-Open [Retail Returns](http://localhost:5173/returns) and sign in with `demo` / `demo`. Select **View decision evidence** on either order. Compose starts the app on port 5173, the API on 8765, and Neo4j Browser on 7474. Run it on a trusted local network. The demo login does not authenticate backend requests. [Local setup and configuration](docs/local-docker-setup.md)
-
-## Explore the Retail Returns scenario
-
-**Same lamp, same delivery time. Why is one order eligible while the other is past the deadline?** The purchase time selects the policy version. The delivery record starts the return window.
-
-- **Trace the decision.** Open the applied policy, deadline, and source records. A missing delivery record yields `unknown`.
-- **Recalculate historical inputs.** A pinned link identifies the SQLite input snapshot and evaluator version. Replay requires that both are still available.
-- **Preview a draft.** Try changing `RET-02` from 14 to 21 days on the same snapshot. The active policy continues to govern eligibility queries.
-
-[Sample data](sample-data/retail-returns) · [Design notes](https://github.com/wenhaoyu-bryan/Prompt-to-Ontology/wiki/Retail-Returns-Ontology-Design)
-
 ## Explore the Pet Food workbench
 
 Open **Pet Food workspace** in the sidebar. This reference workflow uses Neo4j for graph queries and shows how to review a proposed change before applying it.
@@ -63,6 +65,12 @@ Open **Pet Food workspace** in the sidebar. This reference workflow uses Neo4j f
 | **Query and evaluate** | Explore objects and paths, run fixed reference questions, or inspect the tools and graph paths used by the Analyst Agent. Evaluations cover the configured checks on the sample data. |
 
 [Assisted build and supported inputs](docs/assisted-build.md) · [Query workbench](docs/query-workbench.md) · [Evaluation and model setup](docs/question-set-evaluation.md)
+
+## What this project is investigating
+
+This independent project began as a hands-on study of Palantir Foundry Ontology. I first built a runnable graph and review workflow, then narrowed the question: **when are shared business objects and relationships worth modeling if agents already have typed tools and access to business records?**
+
+This is a reference implementation with sample data, not a production platform. Retail Returns exposes a read-only MCP decision tool. Pet Food can assist with drafting definitions and mappings for review; its runtime still uses configured YAML. The next experiment is whether coding agents can reduce manual modeling by proposing objects, relationships, and mappings through constrained tools while keeping provenance, validation, diffs, and approval visible. Building or applying an ontology through MCP is not a capability of the current read-only endpoint.
 
 ## Project history
 
