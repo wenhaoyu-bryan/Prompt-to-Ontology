@@ -11,6 +11,11 @@ on:
         description: 'Version without v prefix (must match VERSION and frontend package files)'
         required: true
         type: string
+      confirm_version_reset:
+        description: 'Approve the one-time v0.4.0 release after the original tag and Release are archived'
+        required: true
+        default: false
+        type: boolean
       prerelease:
         description: 'Mark versions with a suffix such as -alpha.1 as prereleases'
         required: true
@@ -36,6 +41,7 @@ jobs:
       RELEASE_SHA: ${{ github.event_name == 'workflow_run' && github.event.workflow_run.head_sha || github.sha }}
       INPUT_VERSION: ${{ inputs.version }}
       INPUT_PRERELEASE: ${{ inputs.prerelease }}
+      INPUT_CONFIRM_VERSION_RESET: ${{ inputs.confirm_version_reset }}
     steps:
       - name: Check out exact main commit and tags
         uses: actions/checkout@v7
@@ -57,15 +63,26 @@ jobs:
           else
             version=$(cat VERSION)
             prerelease=false
-            if git rev-parse -q --verify "refs/tags/v$version" >/dev/null; then
-              gh release view "v$version" >/dev/null || {
-                echo "Tag v$version exists without a GitHub Release; inspect before retrying." >&2
-                exit 1
-              }
-              echo "v$version is already released; no new version files on this commit."
-              echo 'needed=false' >> "$GITHUB_OUTPUT"
-              exit 0
-            fi
+          fi
+          tag_status=$(python scripts/release_version.py "$version" --tag-status)
+          if [[ "$tag_status" == 'active' && "$GITHUB_EVENT_NAME" != 'workflow_dispatch' ]]; then
+            gh release view "v$version" >/dev/null || {
+              echo "Tag v$version exists without a GitHub Release; inspect before retrying." >&2
+              exit 1
+            }
+            echo "v$version is already released; no new version files on this commit."
+            echo 'needed=false' >> "$GITHUB_OUTPUT"
+            exit 0
+          fi
+          if [[ "$version" == '0.4.0' && "$INPUT_CONFIRM_VERSION_RESET" != 'true' ]]; then
+            echo "The initial v0.4.0 release awaits manual migration confirmation."
+            echo 'needed=false' >> "$GITHUB_OUTPUT"
+            exit 0
+          fi
+          if [[ "$tag_status" == 'legacy' && "$GITHUB_EVENT_NAME" != 'workflow_dispatch' ]]; then
+            echo "The historical v$version tag is still in use; await explicit migration."
+            echo 'needed=false' >> "$GITHUB_OUTPUT"
+            exit 0
           fi
           echo "version=$version" >> "$GITHUB_OUTPUT"
           echo "prerelease=$prerelease" >> "$GITHUB_OUTPUT"
@@ -107,10 +124,21 @@ jobs:
             echo 'Main advanced before publication; let its newer CI run publish.' >&2
             exit 1
           fi
-          flags=(--target "$RELEASE_SHA" --title "Prompt-to-Ontology v$RELEASE_VERSION" --generate-notes --fail-on-no-commits)
-          previous=$(git tag --list 'v*' --sort=-version:refname | head -n 1)
-          if [[ -n "$previous" ]]; then
-            flags+=(--notes-start-tag "$previous")
+          flags=(--target "$RELEASE_SHA" --title "Prompt-to-Ontology v$RELEASE_VERSION")
+          if [[ "$RELEASE_VERSION" == '0.4.0' ]]; then
+            published_tags=$(gh api --paginate "repos/$GITHUB_REPOSITORY/releases?per_page=100" \
+              --jq '.[] | select(.draft == false) | .tag_name')
+            if ! grep -Fxq 'archive/v0.4.0' <<< "$published_tags" || grep -Fxq 'v0.4.0' <<< "$published_tags"; then
+              echo 'Move the original v0.4.0 GitHub Release to archive/v0.4.0 before publication.' >&2
+              exit 1
+            fi
+            flags+=(--notes-file docs/releases/v0.4.0.md)
+          else
+            previous=$(python scripts/release_version.py "$RELEASE_VERSION" --previous-tag)
+            flags+=(--generate-notes --fail-on-no-commits)
+            if [[ -n "$previous" ]]; then
+              flags+=(--notes-start-tag "$previous")
+            fi
           fi
           if [[ "$RELEASE_PRERELEASE" == "true" ]]; then
             flags+=(--prerelease --latest=false)

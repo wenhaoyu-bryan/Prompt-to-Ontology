@@ -2,51 +2,55 @@
 
 [中文指南](CONTRIBUTING.zh-CN.md)
 
-This guide covers changes to the runnable Pet Food reference implementation. Start with an [issue](https://github.com/wenhaoyu-bryan/Prompt-to-Ontology/issues) for a larger feature or an unclear behavior. For a small fix, open a focused pull request (PR) directly.
+Start with an [issue](https://github.com/wenhaoyu-bryan/Prompt-to-Ontology/issues) for a larger feature or an unclear behavior. For a small fix, open a focused pull request (PR).
 
-## Run the demo
+## Repository map
 
-Install Git and Docker with Compose v2. Clone the repository, then start the stack:
+| Path | Responsibility |
+| --- | --- |
+| `frontend/` | React and Vite app. Compose routes in `src/pages/`, put feature UI in `src/components/`, and use the existing API clients and providers. Shared product copy lives in `src/i18n/locales/`. |
+| `backend/` | FastAPI, ontology workflows, storage, and MCP. Use a capability module for new business logic and register its router in `main.py`. |
+| `ontology/` and `sample-data/` | Runtime ontology definitions and public inputs or acceptance cases. Keep SQLite files, Neo4j data, and generated state in the local runtime. |
+| `docs/`, `media/`, and `scripts/` | Product and developer documentation, public recording assets, and repository-wide automation. |
+
+Retail Returns stores versioned inputs in SQLite. Its MCP server is a separate Compose process from the same backend image and calls the FastAPI eligibility endpoint. The Pet Food workbench reads its YAML definitions from `ontology/pet_food/` and uses Neo4j for graph instances. See the [MCP contract](docs/retail-returns-mcp.md#tool-contract) and [ontology kernel](docs/ontology-kernel.md).
+
+## Run locally
+
+With Git and Docker Compose v2, run these commands from the repository root.
 
 ```bash
-git clone https://github.com/wenhaoyu-bryan/Prompt-to-Ontology.git
-cd Prompt-to-Ontology
 cp .env.example .env
 docker compose up --build --wait -d
 ```
 
-Open <http://localhost:5173> and sign in with `demo` / `demo`. The backend API is at <http://localhost:8765>. The Pet Food sample loads on first startup. You do not need an LLM key for the deterministic demo path. For port or startup issues, use the [Docker setup guide](docs/local-docker-setup.md).
+Open <http://localhost:5173> and sign in with `demo` / `demo`. The API runs at <http://localhost:8765>. Pet Food seeds on first startup by default, and the bundled flows are available without an LLM key. Run `docker compose down` to stop the stack and retain local data. [Docker setup](docs/local-docker-setup.md)
 
-Stop the containers with `docker compose down`. This keeps the named data volumes for your next run.
+For frontend hot reload, start only the dependencies with `docker compose up --build --wait -d neo4j backend`. If the Compose frontend is already running, stop it with `docker compose stop frontend`. Then run `npm ci` and `npm run dev` in `frontend/` with Node.js 20. The Vite proxy defaults to the local API port 8765. For a custom backend port, set `VITE_API_TARGET` when starting Vite.
 
-## Check your change
+## Plan a change
 
-Run backend unit tests against the local Compose container:
+Start from the latest `origin/main`. Keep a PR small enough to review and revert independently. Use a descriptive branch such as `codex/refactor-rule-studio-router` and a commit subject such as `refactor(backend): extract Rule Studio router`. These are conventions. CI checks the release impact selection in the PR body. Reviewers decide whether it fits the change.
 
-```bash
-docker compose exec -T backend python -m unittest discover -s tests
-```
+For an API refactor, move one route group per PR. Keep handlers in the capability's `api.py` and register its router in `main.py` before the server starts. Keep business logic in the service. If you discover a bug, reproduce it in a test and fix it in a separate PR.
 
-For frontend changes, use Node.js 20, install dependencies, and run the build and browser smoke tests. Keep the demo stack running while Playwright tests execute:
+## Verify changes
 
-```bash
-cd frontend
-npm ci
-npm run build
-npx playwright install chromium
-npm run test:smoke -- --workers=1
-```
+| Change | Check |
+| --- | --- |
+| Backend logic or API | Add focused coverage in `backend/tests/` when behavior changes. With Compose running, use `docker compose exec -T backend python -m unittest discover -s tests`. CI uses Python 3.11 and also runs scenario checks in `backend/scripts/`. |
+| Router extraction | Compare OpenAPI and actual HTTP responses on the full app. Check paths, match order, parameter defaults, status codes, response bodies and errors. Confirm `python main.py` and `uvicorn main:app` from `backend/` register the same routes. Check Web and MCP against the full app for current and pinned Retail Returns inputs. |
+| Graph writes, mappings, or rules | Run the relevant Neo4j integration check on disposable data. Report the source records, expected objects or relationships, and actual result. |
+| Retail Returns, evidence, or MCP | Verify the bundled dataset with `python3 sample-data/retail-returns/verify.py`. When the contract changes, check that Web and MCP agree on decision, evidence, snapshot ID, and evaluation version. Cover missing evidence and historical inputs where relevant. |
+| Frontend | In `frontend/`, use Node.js 20, then run `npm ci`, `npm run build`, `npx playwright install chromium`, and `npm run test:smoke -- --workers=1`. Keep the app running for Playwright. Set `PLAYWRIGHT_BASE_URL` if the frontend port differs from 5173. |
 
-The browser tests use <http://localhost:5173> by default. If you changed `FRONTEND_PORT`, set `PLAYWRIGHT_BASE_URL` to the matching URL. For backend module or Neo4j integration changes, add focused tests; the PR pipeline runs the full checks in a disposable environment.
+Use public or synthetic fixtures. Keep keys, private material, and local runtime state out of Git. New public files in `docs/` may need an explicit exception in `.gitignore`. [CI configuration](.github/workflows/ci.yml)
 
 ## Open a pull request
 
-1. Create a branch from the latest `main` and keep the PR focused on one change.
-2. Explain the behavior, how you checked it, and any limitation. Include a screenshot or short recording for visible UI changes.
-3. Update the English and Chinese text together when you change shared product wording.
-4. Select exactly one **release impact** checkbox in the PR template: None for docs/tests/internal work, Patch for compatible fixes, or Minor for new capabilities and `0.x` compatibility changes. Explain migrations when behavior or data contracts change.
-5. Wait for **Backend module checks**, **Neo4j integration checks**, **Frontend build**, and **Playwright UI smoke**. All four must pass on the current PR revision, and the branch must be up to date with `main` before merging.
+1. Describe the user impact, your verification and any migration for existing clients or stored data. For changes to accepted inputs or error responses, cite the released contract and give a before-and-after example.
+2. For UI changes, follow the [design system](DESIGN.md), update shared English and Chinese copy together, and attach a screenshot or short recording of the affected flow.
+3. Keep all three [release impact](docs/releasing.md#version-policy) checkboxes and select exactly one. Choose **None** for unchanged behavior, **Patch** for a compatible fix, or **Minor** for new capabilities, significant workflow changes or changes to supported contracts in `0.x`.
+4. Before merging, bring the branch up to date with `main` and verify all four checks on the latest PR revision (Backend module checks, Neo4j integration checks, Frontend build and Playwright UI smoke).
 
-Do not change `VERSION` or frontend package versions in a feature PR. After feature PRs merge, automation proposes a separate version PR based on the highest release impact since the latest tag. See the [release process](docs/releasing.md).
-
-Keep sample data public or synthetic. Do not commit API keys, `.env`, private company material, or claims of production readiness that the tests do not establish. This repository validates the Pet Food reference workflow; contributions should state the evidence for any broader claim.
+Only the release PR updates the version files. Maintainers can combine several changes in one release by reviewing and merging `codex/release-next` when the scope is ready. [Release process](docs/releasing.md)

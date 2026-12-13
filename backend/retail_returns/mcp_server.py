@@ -7,9 +7,8 @@ import httpx
 from mcp.server import MCPServer
 from mcp.server.mcpserver.exceptions import ToolError
 from mcp.types import ToolAnnotations
-from pydantic import ValidationError
 
-from .service import Eligibility, Key, UtcTimestamp
+from .service import ORDER_LINE_NOT_FOUND, Eligibility, Key, UtcTimestamp
 
 
 logger = logging.getLogger(__name__)
@@ -56,7 +55,8 @@ async def check_return_eligibility(
                 f"{api_base_url}/api/retail-returns/eligibility",
                 params=params,
             )
-        if response.status_code == 404:
+        # An unregistered API route can also return 404.
+        if response.status_code == 404 and response.json() == {"detail": ORDER_LINE_NOT_FOUND}:
             raise ToolError("Order line not found in the retail returns dataset.")
         if response.status_code == 409:
             raise ToolError("The selected evaluation version is unavailable. Use a request without versions to check current data.")
@@ -66,7 +66,7 @@ async def check_return_eligibility(
             raise ToolError("Use a UTC request timestamp on or after the order was placed.")
         response.raise_for_status()
         eligibility = Eligibility.model_validate_json(response.content)
-    except (httpx.HTTPError, ValidationError):
+    except (httpx.HTTPError, ValueError):
         logger.exception("Unable to read the retail returns eligibility API")
         raise ToolError("Retail returns eligibility is temporarily unavailable.") from None
 

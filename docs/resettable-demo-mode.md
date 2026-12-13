@@ -51,6 +51,8 @@ This demonstrates the full Build Ontology path: data enters the graph only after
 
 ## How to use
 
+Use a disposable local stack. For Docker Compose, set `ENABLE_LEGACY_DEMO_WRITES=true` in the local `.env` and run `docker compose up -d --force-recreate backend`. Keep direct demo writes disabled in shared deployments.
+
 ### From the Settings page
 
 1. Open **Settings** from the sidebar
@@ -84,16 +86,9 @@ curl -X POST http://localhost:8765/api/demo/reset \
 
 ## Safety guard
 
-Reset endpoints are protected by the `DEMO_ADMIN_ENABLED` environment variable.
+Demo reset, seed, and clear require both `ENABLE_LEGACY_DEMO_WRITES=true` and `DEMO_ADMIN_ENABLED=true` in the backend process. If either is disabled, these writes return HTTP 403. Once enabled, each write requires `"confirm": true` in the JSON request body and returns HTTP 400 without it. `GET /api/demo/state` remains available for inspection.
 
-| Value | Behavior |
-|---|---|
-| `true` (default) | Reset endpoints are available |
-| `false` or unset | Reset endpoints return HTTP 403 |
-
-All reset actions require `"confirm": true` in the request body. Without it, the endpoint returns HTTP 400.
-
-> **Warning:** Never enable `DEMO_ADMIN_ENABLED` in production. These endpoints delete all graph data and review queue state.
+A reset clears the configured Neo4j graph, review queue, and import pipeline state before applying the requested mode.
 
 ---
 
@@ -101,7 +96,8 @@ All reset actions require `"confirm": true` in the request body. Without it, the
 
 | Variable | Default | Description |
 |---|---|---|
-| `DEMO_ADMIN_ENABLED` | `true` | Enable demo reset endpoints |
+| `ENABLE_LEGACY_DEMO_WRITES` | `false` | Opt in to direct demo writes in a local stack |
+| `DEMO_ADMIN_ENABLED` | `true` | Allow demo administration when direct demo writes are enabled. Compose uses the backend default. |
 | `AUTO_SEED_DEMO_DATA` | `true` | Auto-seed Pet Food data on startup if graph is empty |
 
 Set `AUTO_SEED_DEMO_DATA=false` to start with an empty graph on first launch (Clean Build Mode by default).

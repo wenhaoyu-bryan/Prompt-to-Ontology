@@ -4,9 +4,11 @@ import json
 import tempfile
 import unittest
 from pathlib import Path
+from unittest.mock import patch
 
 from fastapi.testclient import TestClient
 from main import app
+from verified_qa import api
 from verified_qa.evaluation import VerifiedEvaluator
 from verified_qa.service import VerifiedQAService
 
@@ -66,17 +68,48 @@ class VerifiedEvaluationTests(unittest.TestCase):
         self.assertEqual(gold_path.read_bytes(), before)
         self.assertEqual(len(self.evaluator.list_drafts()), 1)
 
+    def test_router_uses_existing_catalog_and_runtime_paths(self):
+        runtime = ROOT / "backend" / ".runtime"
+        self.assertEqual(api.verified_qa_service.root, ROOT)
+        self.assertEqual(api.verified_evaluator.root, ROOT)
+        self.assertEqual(api.verified_evaluator.store_path, runtime / "verified-evaluations.json")
+        self.assertEqual(api.verified_evaluator.draft_path, runtime / "verified-question-drafts.json")
+
     def test_api_exposes_run_compare_and_feedback(self):
+        self.enterContext(patch.object(api, "verified_evaluator", self.evaluator))
         client = TestClient(app)
+        self.addCleanup(client.close)
         run = client.post("/api/verified-qa/evaluations", json={"changed_assets": ["rules.yaml:RR004"]})
         self.assertEqual(run.status_code, 200)
         self.assertEqual(list(run.json()["results"]), ["Q01"])
         run_id = run.json()["run_id"]
-        self.assertEqual(client.get(f"/api/verified-qa/evaluations/{run_id}").status_code, 200)
+        self.assertEqual(client.get("/api/verified-qa/evaluations").json()["runs"][0]["run_id"], run_id)
+        self.assertEqual(client.get(f"/api/verified-qa/evaluations/{run_id}").json(), run.json())
         comparison = client.get(f"/api/verified-qa/evaluations/compare?before={run_id}&after={run_id}")
         self.assertEqual(comparison.status_code, 200)
         self.assertFalse(comparison.json()["questions"]["Q01"]["changed"])
-        self.assertEqual(client.post("/api/verified-qa/feedback", json={"question": "What is PF011's supplier?", "reason": "Source gap"}).json()["status"], "draft")
+        feedback = client.post("/api/verified-qa/feedback", json={
+            "question": "What is PF011's supplier?", "reason": "Source gap",
+        })
+        self.assertEqual(feedback.status_code, 200)
+        self.assertEqual(feedback.json()["status"], "draft")
+
+        reopened = VerifiedEvaluator(ROOT, self.evaluator.store_path)
+        self.assertEqual(reopened.get(run_id), run.json())
+        self.assertEqual(reopened.list_drafts(), [feedback.json()])
+
+    def test_api_keeps_compare_route_and_validation_errors(self):
+        self.enterContext(patch.object(api, "verified_evaluator", self.evaluator))
+        client = TestClient(app)
+        self.addCleanup(client.close)
+        base = "/api/verified-qa"
+        # /compare must match the route requiring query parameters, never a run named "compare".
+        self.assertEqual(client.get(f"{base}/evaluations/compare").status_code, 422)
+        self.assertEqual(client.get(f"{base}/evaluations/missing").status_code, 404)
+        self.assertEqual(client.post(f"{base}/evaluations", json={"changed_assets": []}).status_code, 400)
+        self.assertEqual(client.post(f"{base}/feedback", json={}).status_code, 400)
+        self.assertEqual(self.evaluator.list_runs(), [])
+        self.assertEqual(self.evaluator.list_drafts(), [])
 
 
 if __name__ == "__main__":

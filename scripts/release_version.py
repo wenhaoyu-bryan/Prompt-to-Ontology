@@ -10,6 +10,7 @@ from pathlib import Path
 
 ROOT = Path(__file__).resolve().parents[1]
 TAG_PREFIX = "v"
+RESET_VERSION = "0.4.0"
 SEMVER = re.compile(
     r"^(0|[1-9]\d*)\.(0|[1-9]\d*)\.(0|[1-9]\d*)"
     r"(?:-([0-9A-Za-z-]+(?:\.[0-9A-Za-z-]+)*))?$"
@@ -46,6 +47,87 @@ def compare_versions(left, right):
     return (len(left_pre) > len(right_pre)) - (len(left_pre) < len(right_pre))
 
 
+def release_tags():
+    """Read exact tag objects so a republished version can differ from its archive."""
+    refs = subprocess.check_output(
+        [
+            "git", "for-each-ref", "--format=%(refname) %(objectname)",
+            "refs/tags/v*", "refs/tags/archive/v*",
+        ],
+        cwd=ROOT,
+        text=True,
+    )
+    return {
+        ref.removeprefix("refs/tags/"): sha
+        for ref, sha in (line.split() for line in refs.splitlines())
+    }
+
+
+def legacy_release_tags():
+    path = ROOT / "scripts/legacy-release-tags.json"
+    return json.loads(path.read_text())
+
+
+def tag_status(version, tags, legacy_tags):
+    parse_version(version)
+    tag = f"{TAG_PREFIX}{version}"
+    if tag not in tags:
+        return "missing"
+    return "legacy" if tags[tag] == legacy_tags.get(tag) else "active"
+
+
+def active_versions(tags, legacy_tags):
+    for tag in tags:
+        if not tag.startswith(TAG_PREFIX):
+            continue
+        version = tag[len(TAG_PREFIX):]
+        try:
+            status = tag_status(version, tags, legacy_tags)
+        except ValueError:
+            continue
+        if status == "active":
+            yield version
+
+
+def previous_tag(version, tags, legacy_tags):
+    parse_version(version)
+    earlier = (
+        candidate for candidate in active_versions(tags, legacy_tags)
+        if compare_versions(candidate, version) < 0
+    )
+    previous = max(earlier, key=cmp_to_key(compare_versions), default=None)
+    return f"{TAG_PREFIX}{previous}" if previous is not None else ""
+
+
+def require_archives(tags, legacy_tags):
+    missing = [tag for tag, sha in legacy_tags.items() if tags.get(f"archive/{tag}") != sha]
+    if missing:
+        raise ValueError(f"Missing or mismatched archive tags: {', '.join(missing)}")
+
+
+def validate_tag(version, tags, legacy_tags):
+    tag = f"{TAG_PREFIX}{version}"
+    status = tag_status(version, tags, legacy_tags)
+    if status != "missing":
+        raise ValueError(f"Release tag {tag} already exists ({status})")
+
+    reset_tag = f"{TAG_PREFIX}{RESET_VERSION}"
+    if reset_tag not in legacy_tags:
+        raise ValueError(f"Legacy release manifest is missing {reset_tag}")
+
+    latest = max(active_versions(tags, legacy_tags), key=cmp_to_key(compare_versions), default=None)
+    if latest is None and version == RESET_VERSION:
+        require_archives(tags, legacy_tags)
+        return
+
+    if tag_status(RESET_VERSION, tags, legacy_tags) != "active":
+        raise ValueError(f"Publish the reset release {reset_tag} before any other version")
+    if compare_versions(version, latest) <= 0:
+        raise ValueError(f"{tag} must be newer than existing tag {TAG_PREFIX}{latest}")
+    if tag in legacy_tags:
+        require_archives(tags, {tag: legacy_tags[tag]})
+
+
 def validate(version, prerelease, files_only=False):
     _, identifiers = parse_version(version)
     if not files_only and bool(identifiers) != prerelease:
@@ -68,18 +150,7 @@ def validate(version, prerelease, files_only=False):
         print(f"Version files agree on {version}")
         return
 
-    tags = subprocess.check_output(["git", "tag", "--list", f"{TAG_PREFIX}*"], cwd=ROOT, text=True).splitlines()
-    existing = []
-    for tag in tags:
-        try:
-            parse_version(tag[len(TAG_PREFIX):])
-        except ValueError:
-            continue
-        existing.append(tag[len(TAG_PREFIX):])
-    if existing:
-        latest = max(existing, key=cmp_to_key(compare_versions))
-        if compare_versions(version, latest) <= 0:
-            raise ValueError(f"{TAG_PREFIX}{version} must be newer than existing tag {TAG_PREFIX}{latest}")
+    validate_tag(version, release_tags(), legacy_release_tags())
     print(f"Release version {TAG_PREFIX}{version} is valid")
 
 
@@ -87,6 +158,14 @@ if __name__ == "__main__":
     parser = argparse.ArgumentParser()
     parser.add_argument("version", help="SemVer without the v prefix")
     parser.add_argument("--prerelease", action="store_true")
-    parser.add_argument("--files-only", action="store_true", help="Check version files without requiring an unissued tag")
+    mode = parser.add_mutually_exclusive_group()
+    mode.add_argument("--files-only", action="store_true", help="Check version files without requiring an unissued tag")
+    mode.add_argument("--tag-status", action="store_true", help="Print legacy, active, or missing for the exact tag")
+    mode.add_argument("--previous-tag", action="store_true", help="Print the previous active release tag, if any")
     args = parser.parse_args()
-    validate(args.version, args.prerelease, files_only=args.files_only)
+    if args.tag_status:
+        print(tag_status(args.version, release_tags(), legacy_release_tags()))
+    elif args.previous_tag:
+        print(previous_tag(args.version, release_tags(), legacy_release_tags()))
+    else:
+        validate(args.version, args.prerelease, files_only=args.files_only)
