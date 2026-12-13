@@ -9,11 +9,11 @@ import { test, expect } from '@playwright/test';
 const MOBILE_VIEWPORT = { width: 390, height: 844 };
 
 const MOBILE_ROUTES = [
-  '/models',
-  '/dashboard',
-  '/pipeline',
-  '/graph',
-  '/settings',
+  ['/models', 'Model configuration'],
+  ['/dashboard', 'Dashboard'],
+  ['/pipeline', 'Build with your data'],
+  ['/graph', 'Graph Explorer'],
+  ['/settings', 'Settings'],
 ];
 
 test.beforeEach(async ({ page }) => {
@@ -26,7 +26,7 @@ test.beforeEach(async ({ page }) => {
 });
 
 test.describe('Responsive Smoke (390 × 844)', () => {
-  for (const route of MOBILE_ROUTES) {
+  for (const [route, title] of MOBILE_ROUTES) {
     test(`${route} has no horizontal overflow on mobile`, async ({ page }) => {
       await page.setViewportSize(MOBILE_VIEWPORT);
 
@@ -34,7 +34,10 @@ test.describe('Responsive Smoke (390 × 844)', () => {
       page.on('pageerror', (err) => errors.push(err.message));
 
       await page.goto(route, { waitUntil: 'domcontentloaded', timeout: 20000 });
-      await expect(page.locator('main')).toBeVisible();
+      // The shell is visible before the route bundle has loaded.
+      const main = page.getByRole('main');
+      await expect(main).toBeVisible();
+      await expect(main).toContainText(title);
 
       // No uncaught errors
       expect(errors.filter(e => !e.includes('ResizeObserver'))).toEqual([]);

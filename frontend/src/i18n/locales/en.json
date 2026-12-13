@@ -44,6 +44,8 @@
     "description": "Description",
     "noData": "No data",
     "retry": "Retry",
+    "pageLoadFailed": "This page could not be loaded.",
+    "reloadPage": "Reload page",
     "loadFailed": "Failed to load data",
     "confirm": "Confirm",
     "back": "Back",
