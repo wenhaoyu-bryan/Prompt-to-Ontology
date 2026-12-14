@@ -13,7 +13,7 @@ import dataProvider from "./providers/dataProvider";
 
 import AppLayout from "./components/layout/AppLayout";
 import LoginPage from "./pages/login";
-import RetailReturnsPage from "./pages/retailReturns";
+import WorkspaceHome, { WorkspaceSources } from "./pages/workspace";
 
 import "./i18n";
 
@@ -30,7 +30,7 @@ const PipelinePage = lazy(() => import("./pages/pipeline"));
 const GraphGovernancePage = lazy(() => import("./pages/graphGovernance"));
 const RuleStudioPage = lazy(() => import("./pages/ruleStudio"));
 const AgentTracePage = lazy(() => import("./pages/agentTrace"));
-const DemoCenterPage = lazy(() => import("./pages/demoCenter"));
+const RetailReturnsPage = lazy(() => import("./pages/retailReturns"));
 const VerifiedQAPage = lazy(() => import("./pages/verifiedQA"));
 
 function ProtectedLayout() {
@@ -70,8 +70,10 @@ function AppInner() {
       <Routes>
         <Route path="/login" element={<LoginPage />} />
         <Route element={<ProtectedLayout />}>
-          <Route index element={<Navigate to="/returns" replace />} />
+          <Route index element={<Navigate to="/workspace" replace />} />
           <Route path="/returns" element={<RetailReturnsPage />} />
+          <Route path="/workspace" element={<WorkspaceHome />} />
+          <Route path="/workspace/sources" element={<WorkspaceSources />} />
           <Route path="/dashboard" element={<DashboardPage />} />
           <Route path="/objects" element={<ObjectsPage />} />
           <Route path="/graph" element={<GraphPage />} />
@@ -85,8 +87,8 @@ function AppInner() {
           <Route path="/graph-governance" element={<GraphGovernancePage />} />
           <Route path="/rule-studio" element={<RuleStudioPage />} />
           <Route path="/agent-traces" element={<AgentTracePage />} />
-          <Route path="/demo-center" element={<DemoCenterPage />} />
-          <Route path="*" element={<Navigate to="/returns" replace />} />
+          <Route path="/demo-center" element={<Navigate to="/workspace" replace />} />
+          <Route path="*" element={<Navigate to="/workspace" replace />} />
         </Route>
       </Routes>
     </Refine>

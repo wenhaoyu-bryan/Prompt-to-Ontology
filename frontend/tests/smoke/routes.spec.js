@@ -12,7 +12,7 @@ import { test, expect } from '@playwright/test';
 const ROUTES = [
   { path: '/models', titleKey: null, fallback: 'Model configuration' },
   { path: '/dashboard',          titleKey: 'title',         fallback: 'Dashboard' },
-  { path: '/demo-center',        titleKey: null,            fallback: 'Demo Center' },
+  { path: '/workspace',         titleKey: null,            fallback: 'Ontology workspace' },
   { path: '/pipeline',           titleKey: null,            fallback: 'Build with your data' },
   { path: '/schema',             titleKey: null,            fallback: 'Ontology Manager' },
   { path: '/review',             titleKey: null,            fallback: 'Review Queue' },
@@ -37,6 +37,12 @@ test.beforeEach(async ({ page }) => {
 });
 
 test.describe('Route Smoke Tests', () => {
+  test('legacy demo route opens the ontology workspace', async ({ page }) => {
+    await page.goto('/demo-center');
+    await expect(page).toHaveURL(/\/workspace$/);
+    await expect(page.getByRole('heading', { name: 'Ontology workspace' })).toBeVisible();
+  });
+
   for (const route of ROUTES) {
     test(`${route.path} loads without crash`, async ({ page }) => {
       const errors = [];
@@ -75,8 +81,8 @@ test('the graph loads on first use and the workspace stays navigable while it lo
   try {
     await graph.click();
     await expect(page.getByRole('main').getByRole('status')).toHaveText('Loading...');
-    await page.getByRole('menuitem', { name: /Retail returns/ }).click();
-    await expect(order).toBeVisible();
+    await page.getByRole('menuitem', { name: /Ontology workspace/ }).click();
+    await expect(page.getByRole('heading', { name: 'Ontology workspace' })).toBeVisible();
   } finally {
     release();
   }
@@ -84,14 +90,14 @@ test('the graph loads on first use and the workspace stays navigable while it lo
   await page.goBack();
   await expect(page.getByTestId('sigma-graph').locator('canvas').first()).toBeVisible();
   await page.goForward();
-  await expect(order).toBeVisible();
+  await expect(page.getByRole('heading', { name: 'Ontology workspace' })).toBeVisible();
 });
 
 test('a failed graph download can be reloaded at the original evidence link', async ({ page }) => {
   await page.route(graphModule, route => route.abort(), { times: 1 });
   await page.goto('/graph?question=Q03');
   await expect(page.getByRole('main')).toContainText('This page could not be loaded.');
-  await expect(page.getByRole('menuitem', { name: /Retail returns/ })).toBeVisible();
+  await expect(page.getByRole('menuitem', { name: /Ontology workspace/ })).toBeVisible();
   await page.getByRole('button', { name: 'Reload page' }).click();
   await expect(page.getByTestId('graph-evidence-panel')).toContainText('WhiskerPro Adult Chicken Formula');
   await expect(page).toHaveURL(/\/graph\?question=Q03/);

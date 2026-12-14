@@ -356,10 +356,7 @@
   gap: 28px;
   padding: 24px 0;
 }
-.ab-review .ant-alert {
-  text-align: left;
-  margin: 20px 0;
-}
+.ab-review > .ab-muted { margin-bottom: 16px; }
 .ab-review .ant-checkbox-wrapper {
   text-align: left;
   font-size: 13px;
@@ -542,7 +539,7 @@
     width: 36px;
     padding: 0;
   }
-  .ab-footer > .ant-btn > span:not(.anticon) {
+  .ab-footer > .ant-btn > span:not(.ant-btn-icon) {
     display: none;
   }
   .ab-footer > div {
@@ -562,15 +559,16 @@
 .ab-page-header .ant-typography { font-size: 23px; }
 .ab-progress { border: 0; border-bottom: 1px solid var(--ab-border); border-radius: 0; padding: 8px 0 14px; background: transparent; }
 .ab-run-caption { margin-bottom: 10px; font-size: 12px; }
-.ab-stage { background: var(--ab-bg); border: 1px solid var(--ab-border); border-radius: 6px; padding: 20px; }
+.ab-stage { background: var(--ab-bg); padding: 12px 0; }
 .ab-panel { border: 0; border-radius: 0; padding: 0; background: transparent; margin-bottom: 20px; }
 .ab-panel + .ab-panel { border-top: 1px solid var(--ab-border); padding-top: 18px; }
 .ab-source-layout > .ab-panel + .ab-panel { border-top: 0; border-left: 1px solid var(--ab-border); padding-top: 0; padding-left: 24px; }
 .ab-section-heading { margin-bottom: 14px; }
 .ab-section-heading h3, .ab-panel > h3 { font-size: 14px; }
 .ab-label { margin-top: 18px; }
+.ab-field-hint { margin-top: 6px; font-size: 12px; line-height: 1.6; }
 .ab-footer { border: 0; border-top: 1px solid var(--ab-border); border-radius: 0; padding: 10px 0 0; background: transparent; }
 @media (max-width: 760px) {
- .ab-stage { padding: 14px; }
+ .ab-stage { padding: 6px 0; }
  .ab-source-layout > .ab-panel + .ab-panel { border-left: 0; border-top: 1px solid var(--ab-border); padding: 18px 0 0; }
 }

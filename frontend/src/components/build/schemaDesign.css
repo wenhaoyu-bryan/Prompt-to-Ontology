@@ -1,9 +1,6 @@
 .schema-design .ab-progress .ant-steps {
   min-width: 620px;
 }
-.sd-explanation {
-  margin-top: 12px;
-}
 .sd-reference-documents {
   margin-top: 20px;
   padding-top: 16px;
@@ -38,7 +35,7 @@
   position: relative;
   max-height: min(52vh, 440px);
   overflow: auto;
-  border: 1px solid var(--ant-color-border-secondary, #9ba8bc44);
+  border: 1px solid var(--ant-color-border-secondary, var(--pto-border));
   border-radius: 6px;
 }
 .sd-source-line {
@@ -48,7 +45,7 @@
   padding: 3px 10px;
 }
 .sd-source-line span {
-  color: var(--ant-color-text-tertiary, #788296);
+  color: var(--ant-color-text-tertiary, var(--pto-text-secondary));
   text-align: right;
   user-select: none;
 }
@@ -57,30 +54,8 @@
   overflow-wrap: anywhere;
 }
 .sd-source-line-cited {
-  background: var(--ant-color-primary-bg, #3574ee22);
-  box-shadow: inset 3px 0 var(--ant-color-primary, #3574ee);
-}
-.sd-boundary {
-  display: flex;
-  gap: 14px;
-  padding: 18px;
-  margin-top: 28px;
-  background: var(--ab-tint);
-  border-radius: 4px;
-}
-.sd-boundary > span {
-  color: var(--ab-accent);
-  font-size: 22px;
-}
-.sd-boundary b {
-  font-size: 13px;
-  font-weight: 600;
-}
-.sd-boundary p {
-  margin: 6px 0 0;
-  font-size: 12px;
-  color: var(--ab-muted);
-  line-height: 1.7;
+  background: var(--ant-color-primary-bg, var(--pto-hover));
+  box-shadow: inset 3px 0 var(--ant-color-primary, var(--pto-text));
 }
 .sd-calibration-heading {
   display: flex;
@@ -170,7 +145,7 @@
   display: flex;
   align-items: start;
   gap: 12px;
-  border: 1px solid var(--ant-color-border-secondary, #9ba8bc44);
+  border: 1px solid var(--ant-color-border-secondary, var(--pto-border));
   padding: 12px;
   border-radius: 8px;
 }
@@ -270,7 +245,7 @@
   display: flex;
   gap: 14px;
   align-items: start;
-  border-bottom: 1px solid var(--ant-color-border-secondary, #9ba8bc44);
+  border-bottom: 1px solid var(--ant-color-border-secondary, var(--pto-border));
 }
 .sd-history > div:first-child {
   flex: 1;

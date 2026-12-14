@@ -1,20 +1,21 @@
-import { Suspense, useState, useEffect } from "react";
+import { Suspense, useEffect, useRef, useState } from "react";
 import {
   Alert,
   Layout,
   Menu,
+  Modal,
   Dropdown,
-  Space,
-  Tag,
   Button,
   Drawer,
+  Empty,
+  Spin,
   Grid,
   Avatar,
   theme,
 } from "antd";
 import {
   DashboardOutlined,
-  SwapOutlined,
+  DownOutlined,
   AppstoreOutlined,
   NodeIndexOutlined,
   ApartmentOutlined,
@@ -27,182 +28,248 @@ import {
   SunOutlined,
   LeftOutlined,
   RightOutlined,
-  GlobalOutlined,
   ApiOutlined,
   SafetyOutlined,
   ExperimentOutlined,
   EyeOutlined,
-  RocketOutlined,
   FileSearchOutlined,
+  FolderOpenOutlined,
   MenuOutlined,
-  ControlOutlined,
 } from "@ant-design/icons";
 import { useNavigate, useLocation, Outlet } from "react-router-dom";
 import { useTranslation } from "react-i18next";
 import { useThemeContext } from "../../providers/ThemeProvider";
+import {
+  readWorkspaceContext,
+  RETAIL_ONTOLOGY,
+  TOOL_ROUTES,
+  workspacePath,
+  workspaceReturnLocation,
+} from "../../providers/workspaceContext";
+import { OntologyCatalogProvider, REFERENCE_ONTOLOGY, ontologyName, useOntologyCatalog } from "../../providers/ontologyCatalog";
 import AppLogo from "../common/AppLogo";
+import SettingsPage from "../../pages/settings";
 
 const { Sider, Header, Content } = Layout;
 const { useBreakpoint } = Grid;
-const TOOL_ROUTES = [
-  "/review",
-  "/graph-governance",
+const WORKSPACE_ROUTES = [
+  "/schema",
+  "/workspace/sources",
+  "/objects",
+  "/graph",
   "/rule-studio",
-  "/agent-traces",
 ];
 
+function defaultOpenKeys(route) {
+  const keys = [];
+  if (TOOL_ROUTES.includes(route)) keys.push("tools");
+  return keys;
+}
+
 export default function AppLayout() {
+  return <OntologyCatalogProvider><WorkspaceLayout /></OntologyCatalogProvider>;
+}
+
+function WorkspaceLayout() {
   const [collapsed, setCollapsed] = useState(false);
   const [drawerOpen, setDrawerOpen] = useState(false);
+  const [settingsOpen, setSettingsOpen] = useState(false);
+  const openSettingsAfterDrawer = useRef(false);
+  const mobileMenuTrigger = useRef(null);
   const navigate = useNavigate();
   const location = useLocation();
-  const [openKeys, setOpenKeys] = useState(
-    TOOL_ROUTES.includes(location.pathname) ? ["tools"] : [],
-  );
+  const currentKey = location.pathname.replace(/\/+$/, "") || "/workspace";
+  const isReturns = currentKey === "/returns";
+  const isWorkspaceHome = currentKey === "/workspace";
+  const isWorkspacePage = WORKSPACE_ROUTES.includes(currentKey) || currentKey === "/pipeline";
+  const currentSearch = new URLSearchParams(location.search);
+  const currentContext = readWorkspaceContext(currentSearch);
+  const returnLocation = workspaceReturnLocation(location);
+  const navSearch = returnLocation ? new URLSearchParams(returnLocation.search) : currentSearch;
+  const navContext = readWorkspaceContext(navSearch);
+  const isRetail = navContext.ontology === RETAIL_ONTOLOGY || returnLocation?.pathname === "/returns";
+  const { ontologies, loading: catalogLoading, error: catalogError, reload: reloadCatalog } = useOntologyCatalog();
+  const selectedOntology = ontologies.find(({ id }) => id === currentContext.ontology);
+  const navigationOntology = ontologies.find(({ id }) => id === navContext.ontology);
+  const requiresCatalog = currentContext.ontology !== null &&
+    currentContext.ontology !== RETAIL_ONTOLOGY && currentContext.ontology !== REFERENCE_ONTOLOGY &&
+    !selectedOntology;
+  const unknownOntology = requiresCatalog && !catalogLoading && !catalogError;
+  const referenceToolsAvailable = !isRetail && (navContext.ontology === null || navContext.ontology === REFERENCE_ONTOLOGY);
+  const draftNavigation = navigationOntology?.kind === "draft";
+  const selectedDraft = selectedOntology?.kind === "draft";
+  const hasDecisionScope = [
+    currentContext.snapshot_id,
+    currentContext.evaluation_version,
+    currentContext.order_line_id,
+    currentContext.requested_at,
+  ].some((value) => value !== null);
+  const unsupportedScope =
+    (isReturns && currentContext.ontology !== null && currentContext.ontology !== RETAIL_ONTOLOGY) ||
+    (currentContext.ontology === RETAIL_ONTOLOGY && !WORKSPACE_ROUTES.includes(currentKey) && !isReturns) ||
+    (!isReturns && currentContext.ontology !== RETAIL_ONTOLOGY && hasDecisionScope) ||
+    (selectedDraft && currentKey !== "/schema");
+  const navPage = TOOL_ROUTES.includes(currentKey) ? currentKey : returnLocation?.pathname || currentKey;
+  const [openKeys, setOpenKeys] = useState(() => defaultOpenKeys(navPage));
   const { t, i18n } = useTranslation();
+  const zh = i18n.language.startsWith("zh");
   const { mode, setMode } = useThemeContext();
+  const themeAction = t(mode === "dark" ? "settings.switchToLight" : "settings.switchToDark");
   const { token } = theme.useToken();
 
   const screens = useBreakpoint();
-  const isMobile = !screens.md;
-  const isTablet = screens.md && !screens.lg;
+  // The observer publishes after the first render. Read the viewport until it has a value.
+  const atLeastMedium = screens.md ?? window.matchMedia(`(min-width: ${token.screenMD}px)`).matches;
+  const atLeastLarge = screens.lg ?? window.matchMedia(`(min-width: ${token.screenLG}px)`).matches;
+  const isMobile = !atLeastMedium;
+  const isTablet = atLeastMedium && !atLeastLarge;
   const sidebarCollapsed = !isMobile && (isTablet || collapsed);
 
-  // Close drawer on navigation
+  // Expose the destination's section on navigation, including direct links.
   useEffect(() => {
     setDrawerOpen(false);
-    setOpenKeys(TOOL_ROUTES.includes(location.pathname) ? ["tools"] : []);
-  }, [location.pathname]);
+  }, [currentKey, currentContext.ontology]);
 
+  useEffect(() => {
+    setOpenKeys(defaultOpenKeys(navPage));
+  }, [navPage, navContext.ontology]);
+
+  function labelFor(id) {
+    const ontology = ontologies.find((item) => item.id === id);
+    if (ontology) return ontologyName(ontology, zh);
+    if (id === RETAIL_ONTOLOGY || id === REFERENCE_ONTOLOGY) {
+      return ontologyName({ id }, zh);
+    }
+    return catalogLoading
+      ? (zh ? "正在加载本体…" : "Loading ontology…")
+      : (zh ? "未知本体" : "Unknown ontology");
+  }
+
+  const activeOntologyId = currentContext.ontology ?? REFERENCE_ONTOLOGY;
+  const ontologyLabel = labelFor(activeOntologyId);
+  const ontologyOptions = {
+    selectedKeys: unknownOntology ? [] : [activeOntologyId],
+    items: ontologies.map((ontology) => ({ key: ontology.id, label: ontologyName(ontology, zh) })),
+    onClick: ({ key }) => {
+      if (key === activeOntologyId && !unsupportedScope) return;
+      const destination = ontologies.find((ontology) => ontology.id === key);
+      if (!destination) return;
+      const isSources = currentKey === "/workspace/sources" || currentKey === "/pipeline";
+      const path = destination.kind === "draft" ? "/schema"
+        : isSources ? (destination.kind === "retail" ? "/workspace/sources" : "/pipeline") : currentKey;
+      navigate(workspacePath(path, { ontology: key }));
+    },
+  };
+
+  function openSettings() {
+    if (currentKey === "/settings") return;
+    if (isMobile && drawerOpen) {
+      openSettingsAfterDrawer.current = true;
+      setDrawerOpen(false);
+    } else {
+      setSettingsOpen(true);
+    }
+  }
+
+  function navigateMenu({ key }) {
+    setDrawerOpen(false);
+    if (key === currentKey) return;
+    if (TOOL_ROUTES.includes(key) && !referenceToolsAvailable) return;
+    if (key === "/workspace" || key === "/models" || TOOL_ROUTES.includes(key)) {
+      navigate(key, { state: { workspaceReturn: returnLocation } });
+      return;
+    }
+    if (WORKSPACE_ROUTES.includes(key) || key === "/pipeline") {
+      navigate(workspacePath(
+        key,
+        isRetail ? { ...navContext, ontology: RETAIL_ONTOLOGY } : navContext,
+      ));
+      return;
+    }
+    navigate(key);
+  }
+
+  const workspaceItems = [
+    { key: "/schema", icon: <ApartmentOutlined />, label: zh ? "模型" : "Model" },
+    {
+      key: isRetail || currentKey === "/workspace/sources" ? "/workspace/sources" : "/pipeline",
+      disabled: draftNavigation,
+      icon: <ApiOutlined />,
+      label: zh ? "数据源与映射" : "Sources & mappings",
+    },
+    { key: "/objects", disabled: draftNavigation, icon: <AppstoreOutlined />, label: t("nav.objects") },
+    { key: "/graph", disabled: draftNavigation, icon: <NodeIndexOutlined />, label: t("nav.graph") },
+    { key: "/rule-studio", disabled: draftNavigation, icon: <ExperimentOutlined />, label: zh ? "规则与验证" : "Rules & validation" },
+  ];
+  const tools = [
+    { key: "/review", icon: <AuditOutlined />, label: t("nav.review") },
+    { key: "/agent-traces", icon: <EyeOutlined />, label: t("nav.agentTrace") },
+    { key: "/graph-governance", icon: <SafetyOutlined />, label: t("nav.graphGovernance") },
+    { key: "/dashboard", icon: <DashboardOutlined />, label: t("nav.dashboard") },
+    { key: "/agent", icon: <RobotOutlined />, label: t("nav.agent") },
+    { key: "/verified-qa", icon: <FileSearchOutlined />, label: t("nav.verifiedQA") },
+  ];
+  const modelsItem = { key: "/models", icon: <RobotOutlined />, label: t("nav.agentModels") };
   const menuItems = [
     {
-      key: "group-demo",
-      type: "group",
-      label: sidebarCollapsed ? null : t("nav.groupDemo"),
-      children: [
-        { key: "/returns", icon: <SwapOutlined />, label: t("nav.retailReturns") },
-      ],
+      key: "/workspace",
+      icon: <FolderOpenOutlined />,
+      label: t("nav.ontologyWorkspace"),
     },
-    {
-      key: "group-workspace",
-      type: "group",
-      label: sidebarCollapsed ? null : t("nav.petFoodWorkspace"),
-      children: [
-        {
-          key: "/dashboard",
-          icon: <DashboardOutlined />,
-          label: t("nav.dashboard"),
-        },
-        { key: "/pipeline", icon: <ApiOutlined />, label: t("nav.pipeline") },
-        { key: "/schema", icon: <ApartmentOutlined />, label: t("nav.schema") },
-        {
-          key: "/objects",
-          icon: <AppstoreOutlined />,
-          label: t("nav.objects"),
-        },
-        { key: "/graph", icon: <NodeIndexOutlined />, label: t("nav.graph") },
-        { key: "/agent", icon: <RobotOutlined />, label: t("nav.agent") },
-        {
-          key: "/verified-qa",
-          icon: <FileSearchOutlined />,
-          label: t("nav.verifiedQA"),
-        },
-      ],
-    },
+    { key: "workspace-divider", type: "divider" },
+    ...workspaceItems,
     {
       key: "tools",
       icon: <SafetyOutlined />,
-      label: i18n.language.startsWith("zh")
-        ? "治理与调试"
-        : "Governance & tools",
-      children: [
-        { key: "/review", icon: <AuditOutlined />, label: t("nav.review") },
-        {
-          key: "/graph-governance",
-          icon: <SafetyOutlined />,
-          label: t("nav.graphGovernance"),
-        },
-        {
-          key: "/rule-studio",
-          icon: <ExperimentOutlined />,
-          label: t("nav.ruleStudio"),
-        },
-        {
-          key: "/agent-traces",
-          icon: <EyeOutlined />,
-          label: t("nav.agentTrace"),
-        },
-      ],
+      label: zh ? "治理与调试" : "Governance & tools",
+      children: referenceToolsAvailable ? tools : tools.map((tool) => ({
+        ...tool, disabled: true,
+        title: zh ? "此工具仅适用于宠物食品本体" : "This tool is only available for Pet Food",
+      })),
     },
     {
-      key: "group-resources",
+      key: "group-platform",
       type: "group",
-      label: !sidebarCollapsed
-        ? i18n.language.startsWith("zh")
-          ? "资源"
-          : "Resources"
-        : null,
-      children: [
-        {
-          key: "/models",
-          icon: <ControlOutlined />,
-          label: i18n.language.startsWith("zh")
-            ? "模型配置"
-            : "Model configuration",
-        },
-        {
-          key: "/demo-center",
-          icon: <RocketOutlined />,
-          label: t("nav.demoCenter"),
-        },
-        {
-          key: "/settings",
-          icon: <SettingOutlined />,
-          label: t("nav.settings"),
-        },
-      ],
+      label: sidebarCollapsed ? null : t("nav.groupPlatform"),
+      children: [modelsItem],
     },
   ];
 
-  const currentKey = "/" + (location.pathname.split("/")[1] || "returns");
-  const currentItem = menuItems
-    .flatMap((item) => item.children || [])
-    .find((item) => item.key === currentKey);
+  const currentTool = tools.find((item) => item.key === currentKey);
+  const currentLabel = currentTool?.label || {
+    "/workspace": t("nav.ontologyWorkspace"),
+    "/returns": t("nav.retailReturns"),
+    "/settings": t("nav.settings"),
+    "/models": modelsItem.label,
+  }[currentKey] || workspaceItems.find((item) => item.key === currentKey)?.label || t("app.name");
+  // Scope describes the data a tool actually reads, independent of the navigation tree.
+  const breadcrumbScope = TOOL_ROUTES.includes(currentKey) && !unsupportedScope && !unknownOntology ? labelFor(REFERENCE_ONTOLOGY) :
+    (!isMobile && ((!isReturns && !isWorkspaceHome) || sidebarCollapsed) ? t("app.name") : null);
 
   const userMenuItems = [
     {
-      key: "theme",
-      icon: mode === "dark" ? <SunOutlined /> : <MoonOutlined />,
-      label: mode === "dark" ? t("settings.lightMode") : t("settings.darkMode"),
-      onClick: () => setMode(mode === "dark" ? "light" : "dark"),
-    },
-    {
-      key: "lang",
-      icon: <GlobalOutlined />,
-      label: i18n.language === "en" ? t("settings.chinese") : "English",
-      onClick: () => {
-        const next = i18n.language === "en" ? "zh" : "en";
-        i18n.changeLanguage(next);
-        localStorage.setItem("pto-lang", next);
-      },
-    },
-    { type: "divider" },
-    {
-      key: "logout",
-      icon: <LogoutOutlined />,
-      label: t("auth.logout"),
-      danger: true,
-      onClick: () => {
-        localStorage.removeItem("pto-auth");
-        window.location.href = "/login";
-      },
+      key: "account",
+      type: "group",
+      label: t("auth.demoUser"),
+      children: [{
+        key: "logout",
+        icon: <LogoutOutlined />,
+        label: t("auth.logout"),
+        onClick: () => {
+          localStorage.removeItem("pto-auth");
+          window.location.href = "/login";
+        },
+      }],
     },
   ];
 
   const sidebarContent = (
     <div className="sidebar-shell">
-      <div
+      <Button
+        type="text"
         className="sidebar-brand"
+        aria-label={t("nav.ontologyWorkspace")}
+        onClick={() => navigateMenu({ key: "/workspace" })}
         style={{
           height: 56,
           display: "flex",
@@ -211,6 +278,9 @@ export default function AppLayout() {
           padding: sidebarCollapsed ? "0" : "0 18px",
           gap: 10,
           borderBottom: `1px solid ${token.colorBorderSecondary}`,
+          borderRadius: 0,
+          width: "100%",
+          textAlign: "left",
         }}
       >
         <AppLogo size={30} decorative />
@@ -240,16 +310,19 @@ export default function AppLayout() {
             </div>
           </div>
         )}
-      </div>
+      </Button>
 
       <Menu
         className="sidebar-menu"
         mode="inline"
+        inlineCollapsed={sidebarCollapsed}
         selectedKeys={[currentKey]}
         openKeys={sidebarCollapsed ? undefined : openKeys}
-        onOpenChange={setOpenKeys}
+        onOpenChange={sidebarCollapsed ? undefined : setOpenKeys}
+        triggerSubMenuAction="click"
+        inlineIndent={16}
         items={menuItems}
-        onClick={({ key }) => navigate(key)}
+        onClick={navigateMenu}
         style={{ border: "none" }}
       />
 
@@ -259,24 +332,14 @@ export default function AppLayout() {
       >
         <Button
           type="text"
-          className="sidebar-theme-button"
-          icon={mode === "dark" ? <SunOutlined /> : <MoonOutlined />}
-          aria-label={
-            mode === "dark"
-              ? t("settings.switchToLight")
-              : t("settings.switchToDark")
-          }
-          title={
-            mode === "dark"
-              ? t("settings.switchToLight")
-              : t("settings.switchToDark")
-          }
-          onClick={() => setMode(mode === "dark" ? "light" : "dark")}
+          className="sidebar-settings-button"
+          icon={<SettingOutlined aria-hidden="true" />}
+          aria-label={t("nav.settings")}
+          title={t("nav.settings")}
+          aria-haspopup="dialog"
+          onClick={openSettings}
         >
-          {!sidebarCollapsed &&
-            (mode === "dark"
-              ? t("settings.lightMode")
-              : t("settings.darkMode"))}
+          {!sidebarCollapsed && t("nav.settings")}
         </Button>
         {!isMobile && !isTablet && (
           <Button
@@ -329,6 +392,12 @@ export default function AppLayout() {
           placement="left"
           open={drawerOpen}
           onClose={() => setDrawerOpen(false)}
+          afterOpenChange={(open) => {
+            if (!open && openSettingsAfterDrawer.current) {
+              openSettingsAfterDrawer.current = false;
+              setSettingsOpen(true);
+            }
+          }}
           size={248}
           styles={{ body: { padding: 0 } }}
           closable={false}
@@ -342,7 +411,7 @@ export default function AppLayout() {
       >
         <Header
           style={{
-            padding: "0 24px",
+            padding: isMobile ? "0 12px" : "0 24px",
             display: "flex",
             alignItems: "center",
             justifyContent: "space-between",
@@ -355,11 +424,12 @@ export default function AppLayout() {
             zIndex: 10,
           }}
         >
-          <Space size={12}>
+          <div className="workspace-header-start">
             {isMobile && (
               <Button
                 type="text"
                 icon={<MenuOutlined />}
+                ref={mobileMenuTrigger}
                 aria-label={
                   i18n.language.startsWith("zh")
                     ? "打开导航"
@@ -370,36 +440,55 @@ export default function AppLayout() {
               />
             )}
             <span className="workspace-breadcrumb">
-              <span>{t("app.name")}</span>
-              <span aria-hidden="true">/</span>
-              <strong>{currentItem?.label || t("app.name")}</strong>
+              {isWorkspacePage ? (
+                <>
+                  <Dropdown menu={ontologyOptions} trigger={["click"]}>
+                    <Button
+                      type="text"
+                      size="small"
+                      aria-label={zh ? `选择本体，当前为 ${ontologyLabel}` : `Select ontology, current ${ontologyLabel}`}
+                      style={{ paddingInline: 4, maxWidth: isMobile ? 150 : 220 }}
+                    >
+                      <span style={{ overflow: "hidden", textOverflow: "ellipsis", whiteSpace: "nowrap" }}>{ontologyLabel}</span>
+                      <DownOutlined style={{ fontSize: 10 }} />
+                    </Button>
+                  </Dropdown>
+                  <span aria-hidden="true">/</span>
+                </>
+              ) : breadcrumbScope ? (
+                <>
+                  <span className="workspace-heading-scope">{breadcrumbScope}</span>
+                  <span aria-hidden="true">/</span>
+                </>
+              ) : null}
+              <strong>{currentLabel}</strong>
+              {isRetail && isWorkspacePage && !isMobile && currentContext.snapshot_id && (
+                <span title={currentContext.snapshot_id} style={{ whiteSpace: "nowrap" }}>{zh ? "快照链接" : "Snapshot link"}</span>
+              )}
             </span>
-          </Space>
+          </div>
 
-          <Space size={16}>
-            <Dropdown menu={{ items: userMenuItems }} placement="bottomRight">
-              <Button
-                type="text"
-                size="small"
-                aria-label={t("auth.demoUser")}
-                style={{ display: "flex", alignItems: "center", gap: 6 }}
-              >
-                <Space size={6}>
-                  <Avatar
-                    size={24}
-                    icon={<UserOutlined />}
-                    style={{
-                      backgroundColor: token.colorFillAlter,
-                      color: token.colorTextSecondary,
-                    }}
-                  />
-                  {!isMobile && (
-                    <span style={{ fontSize: 14 }}>{t("auth.demoUser")}</span>
-                  )}
-                </Space>
-              </Button>
+          <div className="workspace-header-actions">
+            <Button
+              type="text"
+              className="workspace-theme-button"
+              icon={mode === "dark" ? <SunOutlined aria-hidden="true" /> : <MoonOutlined aria-hidden="true" />}
+              aria-label={themeAction}
+              title={themeAction}
+              onClick={() => setMode(mode === "dark" ? "light" : "dark")}
+            />
+            <Dropdown menu={{ items: userMenuItems }} trigger={["click"]} placement="bottomRight">
+              <Button type="text" aria-label={t("auth.accountMenu")} title={t("auth.accountMenu")}
+                style={{ width: 36, height: 36, padding: 0, borderRadius: "50%" }}
+                icon={
+                  <Avatar size={26} icon={<UserOutlined />} style={{
+                    backgroundColor: token.colorFillAlter,
+                    color: token.colorTextSecondary,
+                  }} />
+                }
+              />
             </Dropdown>
-          </Space>
+          </div>
         </Header>
 
         <Content
@@ -408,27 +497,53 @@ export default function AppLayout() {
             background: token.colorBgLayout,
           }}
         >
-          <Alert.ErrorBoundary
-            key={location.pathname}
-            title={t("common.pageLoadFailed")}
-            description={
-              <Button size="small" onClick={() => window.location.reload()}>
-                {t("common.reloadPage")}
-              </Button>
-            }
-          >
-            <Suspense
-              fallback={
-                <div role="status" style={{ color: token.colorTextSecondary }}>
-                  {t("common.loading")}
-                </div>
+          {requiresCatalog && catalogLoading ? <Spin /> : requiresCatalog && catalogError ? (
+            <Alert type="error" showIcon
+              title={zh ? "无法加载本体目录。" : "The ontology catalog could not be loaded."}
+              action={<Button onClick={reloadCatalog}>{t("common.retry")}</Button>} />
+          ) : unknownOntology || unsupportedScope ? (
+            <Empty description={unknownOntology
+              ? (zh ? "找不到此本体。" : "This ontology could not be found.")
+              : (zh ? "当前页面不支持此本体的快照或查询。" : "This view does not support this ontology or its snapshot.")}>
+              <Button onClick={() => navigate("/workspace")}>{t("nav.ontologyWorkspace")}</Button>
+            </Empty>
+          ) : (
+            <Alert.ErrorBoundary
+              key={location.pathname}
+              title={t("common.pageLoadFailed")}
+              description={
+                <Button size="small" onClick={() => window.location.reload()}>
+                  {t("common.reloadPage")}
+                </Button>
               }
             >
-              <Outlet />
-            </Suspense>
-          </Alert.ErrorBoundary>
+              <Suspense
+                fallback={
+                  <div role="status" style={{ color: token.colorTextSecondary }}>
+                    {t("common.loading")}
+                  </div>
+                }
+              >
+                <Outlet />
+              </Suspense>
+            </Alert.ErrorBoundary>
+          )}
         </Content>
       </Layout>
+      <Modal
+        title={t("settings.title")}
+        open={settingsOpen}
+        onCancel={() => setSettingsOpen(false)}
+        afterClose={() => { if (isMobile) mobileMenuTrigger.current?.focus(); }}
+        width={720}
+        centered
+        footer={null}
+        mask={{ closable: false }}
+        destroyOnHidden
+        styles={{ body: { height: "min(66dvh, 560px)", overflow: "hidden" } }}
+      >
+        <SettingsPage inDialog />
+      </Modal>
     </Layout>
   );
 }

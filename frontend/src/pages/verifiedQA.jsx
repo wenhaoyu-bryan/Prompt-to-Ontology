@@ -150,7 +150,7 @@ function VerifiedReferencePage() {
             { title: 'ID', dataIndex: 'id', width: 80 },
             { title: zh ? '状态' : 'Status', render: (_, row) => row.answer.status },
             { title: zh ? '结论' : 'Conclusion', render: (_, row) => row.answer.conclusion },
-            { title: zh ? '四项评分' : 'Four scores', render: (_, row) => Object.entries(row.scores).map(([key, passed]) => <Tag key={key} color={passed ? 'green' : 'red'}>{key}</Tag>) },
+            { title: zh ? '四项评分' : 'Four scores', render: (_, row) => Object.entries(row.scores).map(([key, passed]) => <Tag key={key}>{key} · {passed ? (zh ? '通过' : 'Passed') : (zh ? '未通过' : 'Failed')}</Tag>) },
           ]} />
         </>}
         {comparison && <Card size="small" title={zh ? '逐题前后对比' : 'Per-question before / after'}>
@@ -159,7 +159,7 @@ function VerifiedReferencePage() {
             { title: zh ? '变化' : 'Changed', dataIndex: 'changed', render: changed => <Tag color={changed ? 'orange' : 'green'}>{changed ? 'yes' : 'no'}</Tag> },
             { title: zh ? '前结论' : 'Before', render: (_, row) => row.conclusion.before || '—' },
             { title: zh ? '后结论' : 'After', render: (_, row) => row.conclusion.after },
-            { title: zh ? '证据 / 路径 / 未知' : 'Evidence / path / unknown', render: (_, row) => ['evidence', 'path', 'unknown_reasons'].map(key => <Tag key={key} color={JSON.stringify(row[key].before) === JSON.stringify(row[key].after) ? 'green' : 'orange'}>{key}</Tag>) },
+            { title: zh ? '证据 / 路径 / 未知' : 'Evidence / path / unknown', render: (_, row) => ['evidence', 'path', 'unknown_reasons'].map(key => <Tag key={key}>{key} · {JSON.stringify(row[key].before) === JSON.stringify(row[key].after) ? (zh ? '不变' : 'Unchanged') : (zh ? '变化' : 'Changed')}</Tag>) },
           ]} />
         </Card>}
         <Card size="small" title={zh ? '建议新增问题（仅存草稿）' : 'Suggest a question (draft only)'}>

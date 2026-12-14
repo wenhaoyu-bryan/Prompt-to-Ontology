@@ -567,25 +567,17 @@ export default function SchemaDesignWorkspace() {
             <section className="ab-panel">
               <div className="ab-section-heading">
                 <div>
-                  <h3>
+                  <h3><label htmlFor="schema-goal">{tr("Design goal", "设计目标")}</label></h3>
+                  <p id="schema-goal-help">
                     {tr(
-                      "What should the ontology describe?",
-                      "本体需要表达什么？",
-                    )}
-                  </h3>
-                  <p>
-                    {tr(
-                      "Describe the concepts and questions your sources should support.",
-                      "说明数据中的概念，以及你希望它支持的问题。",
+                      "Saving a draft leaves active definitions and graph data unchanged.",
+                      "保存草稿不会改变生效中的定义和图谱数据。",
                     )}
                   </p>
                 </div>
-                <Tag>Pet Food</Tag>
               </div>
-              <label className="ab-label" htmlFor="schema-goal">
-                {tr("Design goal", "设计目标")}
-              </label>
               <Input.TextArea
+                aria-describedby="schema-goal-help"
                 id="schema-goal"
                 rows={4}
                 value={run?.goal || goal}
@@ -593,8 +585,8 @@ export default function SchemaDesignWorkspace() {
                 maxLength={2000}
                 onChange={(e) => setGoal(e.target.value)}
                 placeholder={tr(
-                  "Describe suppliers and production batches, including who supplied each batch.",
-                  "定义供应商与生产批次，表达每个批次由谁供应。",
+                  "Which objects and relationships should the ontology describe?",
+                  "本体需要描述哪些对象和关系？",
                 )}
               />
               <label className="ab-label" htmlFor="schema-mode">
@@ -615,19 +607,19 @@ export default function SchemaDesignWorkspace() {
                       ? tr("Build Agent · semantic suggestions", "Build Agent · 语义建议")
                       : tr(
                           "Configured model · deterministic fallback",
-                          "已配置模型 · 不可用时确定性回退",
+                          "自动选择 · 优先使用已配置的模型",
                         ),
                   },
                   {
                     value: "deterministic",
                     label: tr(
                       "Deterministic baseline · no model call",
-                      "确定性基线 · 不调用模型",
+                      "仅按规则生成 · 不调用模型",
                     ),
                   },
                 ]}
               />
-              <p id="schema-mode-explanation" className="ab-muted sd-explanation">
+              <p id="schema-mode-explanation" className="ab-muted ab-field-hint">
                 {ddlMode
                   ? tr(
                       "DDL determines types, keys, and relationships. If selected, the configured Build Agent receives your goal and selected schema metadata, including comments, and suggests only labels and descriptions. Review every definition before saving.",
@@ -635,26 +627,9 @@ export default function SchemaDesignWorkspace() {
                     )
                   : tr(
                       "The baseline proposes structure from actual fields. Every definition needs your confirmation.",
-                      "基线从真实字段提出结构。每项定义都需要你确认。",
+                      "根据来源字段生成草稿，保存前请逐项确认。",
                     )}
               </p>
-              <div className="sd-boundary">
-                <ApartmentOutlined />
-                <div>
-                  <b>
-                    {tr(
-                      "Design first, activate separately",
-                      "先设计，再决定生效",
-                    )}
-                  </b>
-                  <p>
-                    {tr(
-                      "Save and export a definition draft. Existing runtime definitions and graph data stay unchanged.",
-                      "保存并导出定义草稿。当前生效定义和图谱数据保持不变。",
-                    )}
-                  </p>
-                </div>
-              </div>
             </section>
             <section className="ab-panel">
               <div className="ab-section-heading">

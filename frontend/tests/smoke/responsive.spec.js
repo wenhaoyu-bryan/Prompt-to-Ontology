@@ -78,3 +78,54 @@ for (const viewport of [{ width: 1280, height: 800 }, MOBILE_VIEWPORT]) {
     await expect(stepper.getByText('Profile Data', { exact: true }).first()).toBeVisible();
   });
 }
+
+test("desktop reload never mounts the mobile navigation trigger", async ({ page }) => {
+  await page.setViewportSize({ width: 1280, height: 800 });
+  await page.addInitScript(() => {
+    const selector = 'button[aria-label="Open navigation"]';
+    new MutationObserver((records) => {
+      for (const { addedNodes, removedNodes } of records) {
+        for (const node of [...addedNodes, ...removedNodes]) {
+          if (node instanceof Element && (node.matches(selector) || node.querySelector(selector))) {
+            document.documentElement.setAttribute("data-mobile-nav-mounted", "true");
+          }
+        }
+      }
+    }).observe(document, { childList: true, subtree: true });
+  });
+  await page.goto("/workspace");
+  await page.reload();
+  await expect(page.locator(".app-sider")).toBeVisible();
+  await expect(page.getByRole("menuitem", { name: /Ontology workspace/ })).toBeVisible();
+  await expect(page.locator("html")).not.toHaveAttribute("data-mobile-nav-mounted", "true");
+});
+
+test("the tablet rail and mobile drawer stay usable across reload", async ({ page }) => {
+  await page.emulateMedia({ reducedMotion: "reduce" });
+  await page.setViewportSize({ width: 900, height: 800 });
+  await page.goto("/workspace");
+  await page.reload();
+  await expect(page.locator(".app-sider")).toHaveCSS("width", "64px");
+  await expect(page.getByRole("menuitem", { name: /Ontology workspace/ })).toBeVisible();
+  await expect(page.locator(".sidebar-footer").getByRole("button", { name: "System settings" })).toBeVisible();
+
+  await page.setViewportSize(MOBILE_VIEWPORT);
+  await page.reload();
+  await expect(page.locator(".app-sider")).toHaveCount(0);
+  const header = page.getByRole("banner");
+  await expect(header.getByRole("button", { name: "Switch to dark mode" })).toBeInViewport();
+  await expect(header.getByRole("button", { name: "Account menu" })).toBeInViewport();
+  const trigger = page.getByRole("button", { name: "Open navigation" });
+  await trigger.click();
+  await expect(page.getByRole("menuitem", { name: /Ontology workspace/ })).toBeVisible();
+  await page.locator(".sidebar-footer").getByRole("button", { name: "System settings" }).click();
+  const dialog = page.getByRole("dialog", { name: "System Settings" });
+  await expect(dialog).toBeVisible();
+  const dialogHeight = await dialog.evaluate((element) => element.offsetHeight);
+  await dialog.getByRole("tab", { name: "System", exact: true }).click();
+  await expect(dialog.getByRole("tabpanel", { name: "System", exact: true })).toBeVisible();
+  expect(await dialog.evaluate((element) => element.offsetHeight)).toBe(dialogHeight);
+  await page.keyboard.press("Escape");
+  await expect(dialog).toBeHidden();
+  await expect(trigger).toBeFocused();
+});
