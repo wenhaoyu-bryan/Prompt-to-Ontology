@@ -7,6 +7,8 @@ from pathlib import Path
 import sqlite3
 from typing import Callable, Iterator
 
+from . import lookup
+
 
 @dataclass(frozen=True)
 class SnapshotRecord:
@@ -79,7 +81,7 @@ class SnapshotStore:
         return snapshot
 
     @classmethod
-    def _activate(cls, connection: sqlite3.Connection, snapshot: SnapshotRecord, review: str | None = None) -> None:
+    def save_record(cls, connection: sqlite3.Connection, snapshot: SnapshotRecord) -> None:
         connection.execute(
             """INSERT INTO snapshots (snapshot_id, mapping_version, payload) VALUES (?, ?, ?)
             ON CONFLICT (snapshot_id) DO NOTHING""",
@@ -87,6 +89,11 @@ class SnapshotStore:
         )
         if cls._read(connection, snapshot.snapshot_id) != snapshot:
             raise ValueError("Retail Returns snapshot conflicts with stored content")
+        lookup.rebuild(connection, snapshot.snapshot_id, snapshot.payload)
+
+    @classmethod
+    def _activate(cls, connection: sqlite3.Connection, snapshot: SnapshotRecord, review: str | None = None) -> None:
+        cls.save_record(connection, snapshot)
         # Optional review material can change independently of the immutable inputs.
         # This additive table leaves existing v1 databases readable without a write.
         connection.execute(
@@ -120,6 +127,13 @@ class SnapshotStore:
             if not self._schema_exists(connection):
                 return None
             return self._read(connection, snapshot_id)
+
+    def decision_inputs(self, record: SnapshotRecord, line_ids: tuple[str, ...]):
+        if not line_ids or len(line_ids) > lookup.MAX_LINES or len(record.payload) < lookup.MIN_CHARS:
+            return None
+        uri = f"{self.path.resolve().as_uri()}?mode=ro"
+        with closing(sqlite3.connect(uri, uri=True)) as connection:
+            return lookup.select(connection, record.snapshot_id, record.payload, line_ids)
 
     def read_review(self, snapshot_id: str) -> str | None:
         try:

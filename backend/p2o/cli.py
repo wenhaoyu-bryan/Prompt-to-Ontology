@@ -87,7 +87,7 @@ def run(args):
     def resolve(snapshot_id):
         if args.data is not None:
             return build_snapshot(read_dataset(args.data))
-        return read_snapshot(SnapshotStore(args.db), snapshot_id)
+        return read_snapshot(SnapshotStore(args.db), snapshot_id, line_ids=request.subject_ids)
 
     return check_returns(request, resolve)
 

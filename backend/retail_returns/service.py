@@ -376,12 +376,21 @@ def _evaluate(
     )
 
 
-def read_snapshot(store: SnapshotStore, snapshot_id: str | None) -> StoredSnapshot:
+def load_inputs(store: SnapshotStore, record: SnapshotRecord, line_ids: tuple[str, ...]) -> StoredSnapshot:
+    # Always verify the full snapshot ID before consulting the optional decision index.
+    subset = store.decision_inputs(record, line_ids)
+    dataset = Dataset.model_validate_json(record.payload) if subset is None else Dataset.model_validate(subset)
+    return StoredSnapshot(record, dataset)
+
+
+def read_snapshot(
+    store: SnapshotStore, snapshot_id: str | None, *, line_ids: tuple[str, ...] = (),
+) -> StoredSnapshot:
     """Read only an existing active or pinned snapshot, even on an empty installation."""
     record = store.read(snapshot_id)
     if record is None:
         raise SnapshotUnavailableError("This Retail Returns snapshot is unavailable")
-    return StoredSnapshot(record, Dataset.model_validate_json(record.payload))
+    return load_inputs(store, record, line_ids)
 
 
 def check_returns(
@@ -452,11 +461,11 @@ class RetailReturnsService:
             raise EvaluationVersionUnavailableError("This evaluation version is no longer available")
         return self._resolve(snapshot_id)
 
-    def _resolve(self, snapshot_id: str | None) -> StoredSnapshot:
+    def _resolve(self, snapshot_id: str | None, *, line_ids: tuple[str, ...] = ()) -> StoredSnapshot:
         if snapshot_id is not None:
-            return read_snapshot(self.store, snapshot_id)
+            return read_snapshot(self.store, snapshot_id, line_ids=line_ids)
         record = self.store.load_active(self._initial_snapshot)
-        return StoredSnapshot(record, Dataset.model_validate_json(record.payload))
+        return load_inputs(self.store, record, line_ids)
 
     def load(self) -> Dataset:
         return self.load_snapshot().dataset
@@ -490,7 +499,7 @@ class RetailReturnsService:
         request = ExecutionRequest(
             RETURN_ELIGIBILITY, (order_line_id,), requested_at, snapshot_id, evaluation_version,
         )
-        return check_returns(request, self._resolve).decisions[0]
+        return check_returns(request, partial(self._resolve, line_ids=request.subject_ids)).decisions[0]
 
     def comparison(
         self, *, node: str | None = None, node_type: str | None = None, requested_at: datetime | None = None,

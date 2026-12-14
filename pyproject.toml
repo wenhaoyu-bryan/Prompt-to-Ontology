@@ -23,6 +23,7 @@ only-include = [
   "backend/retail_returns/__init__.py",
   "backend/retail_returns/examples.py",
   "backend/retail_returns/fields.py",
+  "backend/retail_returns/lookup.py",
   "backend/retail_returns/service.py",
   "backend/retail_returns/snapshots.py",
 ]

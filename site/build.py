@@ -52,7 +52,7 @@ def source_revision(ref: str) -> str:
         text=True,
     ).strip()
     inputs = [SAMPLE / name for name in (*CSV_IDS, POLICIES, "questions.json", "rules.json")]
-    inputs.extend(ROOT / "backend" / "retail_returns" / name for name in ("service.py", "snapshots.py", "fields.py", "examples.py"))
+    inputs.extend(ROOT / "backend" / "retail_returns" / name for name in ("service.py", "snapshots.py", "fields.py", "examples.py", "lookup.py"))
     inputs.append(ROOT / "backend" / "p2o" / "execution.py")
     for path in inputs:
         tracked = subprocess.check_output(
