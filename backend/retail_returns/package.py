@@ -1,36 +1,26 @@
 """The Retail Returns business package contains data and tests, never executable code."""
 
 from dataclasses import dataclass
-import json
 from pathlib import Path
 from typing import Literal
 
 from pydantic import BaseModel, ConfigDict, Field
 
-from p2o.execution import ExecutionRequest, Scope
-from p2o.workspace import Revision, Workspace, WorkspaceError
+from p2o.packages import Manifest as BaseManifest, PackageWorkspace, acceptance_report, canonical, check_files
+from p2o.workspace import Revision, WorkspaceError
 
 from .examples import ReviewInputs, read_examples
 from .service import (
     EVALUATION_VERSION, EVENTS, MAPPING_VERSION, ORDERS, ORDER_LINES, POLICIES, RETURN_ELIGIBILITY,
     Eligibility, FulfillmentEvent, Order, OrderLine, OrderLineNotFoundError, PolicyBook, PolicyVersion,
     ReturnBeforeOrderError, StoredSnapshot, bind_returns,
-    build_snapshot, check_returns, load_inputs, read_dataset,
+    build_snapshot, load_inputs, read_dataset,
 )
 from .snapshots import SnapshotStore
 
 
-class AcceptanceError(ValueError):
-    def __init__(self, failures):
-        super().__init__(f"{len(failures)} acceptance mismatch(es)")
-        self.failures = failures
-
-
-class Manifest(BaseModel):
-    model_config = ConfigDict(extra="forbid")
-    format: Literal["p2o.package.v1"]
+class Manifest(BaseManifest):
     name: Literal["retail-returns"]
-    version: str = Field(pattern=r"^(0|[1-9][0-9]*)\.(0|[1-9][0-9]*)\.(0|[1-9][0-9]*)$")
     capability: Literal["return-eligibility"]
     mapping_version: Literal[MAPPING_VERSION]
     evaluation_version: Literal[EVALUATION_VERSION]
@@ -51,9 +41,6 @@ class Material(BaseModel):
     manifest: Manifest
     review: ReviewInputs
     gold: Answers | None
-
-    def serialize(self):
-        return json.dumps(self.model_dump(mode="json"), sort_keys=True, ensure_ascii=False, separators=(",", ":"))
 
 
 def _actual(row: Eligibility):
@@ -85,15 +72,27 @@ class Package:
 
     @property
     def revision(self):
-        return Revision(self.snapshot.snapshot_id, self.material.serialize())
+        return Revision(self.snapshot.snapshot_id, canonical(self.material))
+
+    @property
+    def record(self):
+        return self.snapshot.record
+
+    def bind(self):
+        provenance = self.snapshot.provenance()
+        return provenance, bind_returns(self.snapshot.dataset, provenance)
+
+    @classmethod
+    def restore(cls, record, metadata, store, db, subject_ids):
+        material = Material.model_validate_json(metadata)
+        if record.mapping_version != material.manifest.mapping_version:
+            raise WorkspaceError("Incompatible input mapping")
+        return cls(load_inputs(store, record, subject_ids, connection=db), material)
 
     @classmethod
     def read(cls, directory: Path):
         files = ("p2o.json", ORDERS, ORDER_LINES, EVENTS, POLICIES, "questions.json", "rules.json", "gold.json")
-        for name in files:
-            path = directory / name
-            if path.is_symlink() or (path.exists() and not path.is_file()):
-                raise ValueError(f"Expected an ordinary package file: {name}")
+        check_files(directory, files)
         manifest = Manifest.model_validate_json((directory / "p2o.json").read_bytes())
         snapshot = build_snapshot(read_dataset(directory))
         review = read_examples(directory, strict=True)
@@ -139,12 +138,7 @@ class Package:
                                     if k not in actual or k not in lines[i] or actual[k] != lines[i][k])
                     if fields:
                         failures.append({**case, "fields": fields, "actual": actual})
-        if failures:
-            raise AcceptanceError(failures)
-        return {
-            "status": "passed" if gold else "validation_only",
-            "questions": len(questions), "lines_checked": total, "asserted": total if gold else 0,
-        }
+        return acceptance_report(len(questions), total, total if gold else 0, failures)
 
     def describe(self):
         return {
@@ -157,54 +151,8 @@ class Package:
         }
 
 
-class ReturnsWorkspace:
-    def __init__(self, name: str):
-        self.workspace = Workspace(name)
-        self.store = SnapshotStore(self.workspace.path)
-        self.scope = Scope(name, RETURN_ELIGIBILITY.capability, RETURN_ELIGIBILITY.subject_type)
-
-    def publish(self, directory: Path, *, install: bool):
-        if install and self.workspace.path.exists():
-            raise WorkspaceError("Workspace already exists. Use package replace")
-        if not install and not self.workspace.path.is_file():
-            raise WorkspaceError("Install this workspace before replacing its package")
-        package = Package.read(directory)
-        tests = package.test()
-        revision = package.revision
-        with self.workspace.destination(install) as path, SnapshotStore(path).writer() as db:
-            if not install:
-                self.workspace.active(db)
-            self.store.save_record(db, package.snapshot.record)
-            self.workspace.activate(db, revision, install=install)
-        return {**package.describe(), "tests": tests}
-
-    def _load(self, db, *, revision=None, snapshot_id=None, line_ids=()):
-        ref = self.workspace.resolve(db, revision=revision, snapshot_id=snapshot_id)
-        material = Material.model_validate_json(ref.metadata)
-        record = self.store.read_record(db, ref.snapshot_id)
-        if record is None or record.mapping_version != material.manifest.mapping_version:
-            raise WorkspaceError("Installed package inputs are missing or incompatible")
-        return Package(load_inputs(self.store, record, line_ids, connection=db), material)
-
-    def inspect(self, *, test: bool):
-        with self.workspace.reader() as db:
-            package = self._load(db)
-            if test:
-                return {**package.describe(), "tests": package.test()}
-            return {**package.describe(), "history": self.workspace.history(db)}
-
-    def rollback(self, revision: str):
-        if not self.workspace.path.is_file():
-            raise WorkspaceError("Workspace is not installed")
-        with self.store.writer() as db:
-            package = self._load(db, revision=revision)
-            tests = package.test()
-            self.workspace.activate(db, package.revision)
-        return {**package.describe(), "tests": tests}
-
-    def check(self, request: ExecutionRequest):
-        def resolve(pin):
-            with self.workspace.reader() as db:
-                return self._load(db, snapshot_id=pin, line_ids=request.subject_ids).snapshot
-
-        return check_returns(request, resolve, scope=self.scope)
+class ReturnsWorkspace(PackageWorkspace):
+    domain = RETURN_ELIGIBILITY
+    evaluation_version = EVALUATION_VERSION
+    package_type = Package
+    store_type = SnapshotStore

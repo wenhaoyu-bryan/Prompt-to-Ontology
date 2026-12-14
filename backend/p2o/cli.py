@@ -19,7 +19,8 @@ from p2o.execution import (
     SnapshotUnavailableError,
 )
 from p2o.workspace import WorkspaceError
-from retail_returns.package import AcceptanceError, Package, ReturnsWorkspace
+from p2o.packages import AcceptanceError
+from retail_returns.package import Package, ReturnsWorkspace
 from retail_returns.service import (
     RETURN_ELIGIBILITY,
     OrderLineNotFoundError,

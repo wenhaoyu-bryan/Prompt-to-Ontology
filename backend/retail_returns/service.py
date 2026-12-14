@@ -22,6 +22,8 @@ from p2o.execution import (
     execute,
 )
 
+from p2o.rules import Requirement, decide
+
 from .examples import ReviewInputs, read_examples, read_legacy_examples
 from .fields import Key, UtcTimestamp, require_unique, require_utc
 from .snapshots import SnapshotRecord, SnapshotStore
@@ -338,16 +340,16 @@ def _evaluate(
     delivered_at = delivery.event_at if delivery else None
     deadline = delivered_at + timedelta(days=policy.return_window_days) if delivered_at else None
     elapsed_days = (requested_at - delivered_at) / timedelta(days=1) if delivered_at else None
-    if policy.final_sale_excluded and line.final_sale_at_purchase:
-        status, reason = "ineligible", "final_sale"
-    elif delivered_at is None:
-        status, reason = "unknown", "missing_delivery"
-    elif requested_at < delivered_at:
-        status, reason = "ineligible", "before_delivery"
-    elif requested_at <= deadline:
-        status, reason = "eligible", "within_window"
-    else:
-        status, reason = "ineligible", "outside_window"
+    requirements = [
+        Requirement("returnable_item", not (policy.final_sale_excluded and line.final_sale_at_purchase), "final_sale"),
+        Requirement("delivery_event", True if delivery else None, "missing_delivery", "missing_delivery"),
+    ]
+    if delivered_at is not None:
+        requirements.extend([
+            Requirement("delivered_by_request", requested_at >= delivered_at, "before_delivery"),
+            Requirement("return_window", requested_at <= deadline, "outside_window"),
+        ])
+    verdict = decide(requirements, allow="eligible", deny="ineligible", success="within_window")
     query = urlencode({
         "order_line_id": line.order_line_id,
         "requested_at": requested_at.isoformat().replace("+00:00", "Z"),
@@ -360,8 +362,8 @@ def _evaluate(
         ordered_at=order.ordered_at,
         delivered_at=delivered_at,
         requested_at=requested_at,
-        status=status,
-        reason_code=reason,
+        status=verdict.status,
+        reason_code=verdict.reason_code,
         elapsed_days=elapsed_days,
         deadline_at=deadline,
         policy=policy,
@@ -371,7 +373,7 @@ def _evaluate(
             delivery=SourceRecord(file=EVENTS, record_id=delivery.event_id) if delivery else None,
             policy=SourceRecord(file=POLICIES, record_id=policy.policy_id),
         ),
-        missing_evidence=["delivery_event"] if delivery is None else [],
+        missing_evidence=list(verdict.missing),
         web_path=f"/returns?{query}",
     )
 
