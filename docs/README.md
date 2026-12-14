@@ -2,6 +2,8 @@
 
 [Project overview](../README.md) · [项目概览](../README.zh-CN.md)
 
+[Architecture and priorities](architecture.md) explains the current runtimes, planned local CLI and package boundaries.
+
 ## Run a scenario
 
 - [Local Docker setup](local-docker-setup.md) covers prerequisites, model configuration, and troubleshooting.
@@ -10,7 +12,7 @@
 
 ## Build an ontology and import data
 
-- [Ontology kernel](ontology-kernel.md) describes the runtime model. The [Pet Food YAML definitions](../ontology/pet_food/) are a working example.
+- [Ontology kernel](ontology-kernel.md) describes the graph workbench model. The [Pet Food YAML definitions](../ontology/pet_food/) are a working example.
 - [Assisted build](assisted-build.md) covers schema design drafts, field mapping, and verification. See the [data pipeline](data-pipeline.md) and [input contract](ready-data-contract.md) for the supported import workflow.
 - [Object CSV upload](custom-csv-upload.md) and [relationship CSV upload](relationship-csv-upload.md) describe how to bring in your own records.
 - [Review queue](review-queue-runtime.md), [rule simulation](rule-studio-simulation.md), and [graph snapshots and rollback](graph-snapshot-diff-rollback.md) cover review and governance in the graph workbench.

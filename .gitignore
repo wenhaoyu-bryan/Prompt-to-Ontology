@@ -45,7 +45,10 @@ venv/
 
 # Internal docs
 CLAUDE.md
+!/CLAUDE.md
+CLAUDE.local.md
 docs/*
+!docs/architecture.md
 !docs/ready-data-contract.md
 !docs/ontology-kernel.md
 !docs/data-pipeline.md

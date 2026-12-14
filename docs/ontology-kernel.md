@@ -2,13 +2,15 @@
 
 ## What Is the Ontology Kernel?
 
-The Ontology Kernel is the domain-agnostic runtime layer between:
+This document describes the graph workbench. Retail Returns currently uses a separate evaluator. See [architecture and priorities](architecture.md) for the shared execution contract under design.
+
+The graph kernel connects these inputs
 
 ```
 domain schema + ready data
 ```
 
-and:
+to these concepts
 
 ```
 objects + links + constraints + rules + evidence + agent tools
@@ -162,12 +164,3 @@ The `GET /api/ontology/{domain}/schema` endpoint now includes:
 ```
 
 All existing fields are preserved. The kernel fields are added on top.
-
-## Future Phases
-
-The Ontology Kernel provides the foundation for:
-
-- **Data Pipeline / Ready Data Workbench**: validate incoming data against schema before import
-- **Review Queue runtime**: structured validation issues become reviewable items
-- **Agent as Ontology Operator**: agent tools can use typed models instead of raw dicts
-- **Docker / SaaS deployment**: kernel is a clean Python package with no heavy dependencies
