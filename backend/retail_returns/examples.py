@@ -71,14 +71,18 @@ class ReviewInputs(BaseModel):
         return pair
 
 
-def read_examples(directory: Path) -> ReviewInputs:
-    """Invalid optional files disable their own views without rejecting business records."""
+def read_examples(directory: Path, *, strict: bool = False) -> ReviewInputs:
+    """Views can skip broken optional files. A package install validates all supplied files."""
     try:
         bank = QuestionBank.model_validate_json((directory / "questions.json").read_bytes())
         require_unique([q.id for q in bank.questions], "acceptance question ID")
     except FileNotFoundError:
+        if strict and (directory / "rules.json").exists():
+            raise ValueError("rules.json requires questions.json") from None
         return ReviewInputs()
     except (OSError, ValueError):
+        if strict:
+            raise
         logger.warning("Skipping unreadable Retail Returns questions.json")
         return ReviewInputs()
 
@@ -95,6 +99,8 @@ def read_examples(directory: Path) -> ReviewInputs:
     except FileNotFoundError:
         pass
     except (OSError, ValueError):
+        if strict:
+            raise
         logger.warning("Skipping unreadable Retail Returns rules.json")
     return review
 

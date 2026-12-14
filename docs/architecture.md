@@ -6,7 +6,7 @@ The first user journey is a coding agent checking a real business decision again
 
 - [Retail Returns](../backend/retail_returns/service.py) evaluates a line at an explicit request time. Python validates the relationships, selects the policy in force at purchase and checks delivery evidence. Web and MCP call that service. [SQLite](../backend/retail_returns/snapshots.py) holds immutable JSON inputs and a pointer to the active snapshot. Historical input recalculation requires a supported evaluator version.
 - The [graph workbench kernel](graph/ontology-kernel.md) uses YAML definitions, typed records and Neo4j. Its [rule engine](../backend/rule_engine.py) still selects `PetFoodProduct` and emits `TRIGGERS_RISK` edges. Design drafts have their own review lifecycle. Saving a draft does not activate a runtime.
-- The [local CLI](cli.md) checks Retail Returns through the same [execution contract](../backend/p2o/execution.py) used by the eligibility endpoint. Domain package installation and workspace management are planned for P3.
+- The [local CLI](cli.md) checks Retail Returns through the same [execution contract](../backend/p2o/execution.py) used by the eligibility endpoint. Each named CLI workspace has a private SQLite file containing installed Retail Returns revisions.
 
 ## Target boundary
 
@@ -49,7 +49,7 @@ Keep snapshot storage, source inspection, graph traversal and document search se
 
 **P2 establishes the execution boundary.** `ExecutionRequest` carries scope, subjects, UTC time and an optional snapshot and evaluator pair. The executor rejects a mismatched scope or unsupported evaluator before opening the source. The Retail Returns adapter resolves one snapshot and binds the decision function. Each result must match its subject, timestamp and version context. Keep the application release, policy, mapping and evaluator versions independent.
 
-Only the `retail-returns` workspace, `OrderLine` subject and `return-eligibility` capability are wired to this contract today. The evaluator selects the policy in effect at purchase and checks the inclusive deadline from the delivery event. The CLI never seeds storage. The existing web service retains its first-use initialization.
+Named local workspaces currently accept the Retail Returns package with the `OrderLine` subject and `return-eligibility` capability. The evaluator selects the policy in effect at purchase and checks the inclusive deadline from the delivery event. Only explicit package commands can change the local installation. The existing web service retains its first-use initialization.
 
 | Situation | Contract for the agent | Operator action |
 | --- | --- | --- |
@@ -58,9 +58,11 @@ Only the `retail-returns` workspace, `OrderLine` subject and `return-eligibility
 | Valid evidence, return window expired | Successful negative decision with policy, timestamps and evidence IDs | Inspect the deadline or preview a policy change |
 | Missing snapshot or unsupported evaluator | Explicit version error | Restore the required inputs or start a separate current lookup |
 
-**P2 optimizes a batch.** Each invocation reads, validates and indexes its inputs once. The delivery index belongs to that operation. A modified draft gets a fresh index. The snapshot hash still covers the original business inputs and mapping. Independent single-record lookups still deserialize the full payload.
+**P2 optimizes a batch.** Each invocation reads, validates and indexes its inputs once. The delivery index belongs to that operation. A modified draft gets a fresh index. The snapshot hash still covers the original business inputs and mapping.
 
-**P3 isolates data access.** Resolve each workspace to an installed, versioned package, source bindings and an active snapshot. Keep historical reads explicit. If repeated lookups dominate measured latency, benchmark a rebuildable lookup index keyed by workspace, snapshot and line against full reads. Verify identical deadlines, evidence and old links after restart, reimport and rollback.
+**P3 isolates data access.** The [workspace store](../backend/p2o/workspace.py) resolves an active revision or historical snapshot within a single file. The [retail adapter](../backend/retail_returns/package.py) validates the manifest, bindings and optional tests. A replacement commits the snapshot, package metadata and active pointer together. A test-only change retains the input identity. [CLI instructions](cli.md#install-a-workspace) cover installation and rollback.
+
+The [SQLite lookup index](../backend/retail_returns/lookup.py) stores offsets into the canonical JSON on new imports of at least 65,536 characters. Reads still verify the full payload hash. Batches of up to 128 lines can decode just the order, line, delivery and policy inputs. Older snapshots, missing offsets, checksum failures and larger batches use full decoding. Existing databases gain the index on explicit reimport. This trades storage and import time for faster decisions, while preserving evidence IDs and version pins. [Regression tests](../backend/tests/test_retail_snapshot_lookup.py) compare both paths.
 
 **P4 tests reuse.** Ask whether a particular repository revision is ready for release. A missing required check is different from a failed check and from a missing binding to CI results. The second evaluator should reuse request scoping, reason codes, evidence references and tests without importing any retail types. Leave graph traversal, document retrieval and publishing outside this operation.
 

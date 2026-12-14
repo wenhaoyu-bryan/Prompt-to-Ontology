@@ -84,7 +84,10 @@ def select(db: sqlite3.Connection, snapshot_id: str, payload: str, line_ids: tup
     orders, lines, events = {}, {}, {}
     policy = None
     for key, order_pos, line_pos, delivery_pos, policy_pos, checksum in rows:
-        if _digest(snapshot_id, key, (order_pos, line_pos, delivery_pos, policy_pos)) != checksum:
+        offsets = (order_pos, line_pos, delivery_pos, policy_pos)
+        if any(pos is not None and (not isinstance(pos, int) or not 0 <= pos < len(payload)) for pos in offsets):
+            return None
+        if _digest(snapshot_id, key, offsets) != checksum:
             return None
         order, _ = _DECODER.raw_decode(payload, order_pos)
         line, _ = _DECODER.raw_decode(payload, line_pos)

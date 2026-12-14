@@ -34,7 +34,7 @@ class SnapshotStore:
         return version == 1
 
     @contextmanager
-    def _write(self) -> Iterator[sqlite3.Connection]:
+    def writer(self) -> Iterator[sqlite3.Connection]:
         self.path.parent.mkdir(parents=True, exist_ok=True)
         with closing(sqlite3.connect(self.path)) as connection, connection:
             connection.execute("PRAGMA foreign_keys = ON")
@@ -57,7 +57,14 @@ class SnapshotStore:
             yield connection
 
     @staticmethod
-    def _read(connection: sqlite3.Connection, snapshot_id: str | None = None) -> SnapshotRecord | None:
+    def _require_runtime_store(connection: sqlite3.Connection) -> None:
+        if connection.execute("SELECT 1 FROM sqlite_master WHERE name='p2o_workspace'").fetchone():
+            raise ValueError("Use --workspace for installed packages")
+
+    @classmethod
+    def read_record(cls, connection: sqlite3.Connection, snapshot_id: str | None = None) -> SnapshotRecord | None:
+        if not cls._schema_exists(connection):
+            return None
         if snapshot_id is None:
             row = connection.execute(
                 """SELECT active.snapshot_id, snapshots.mapping_version, snapshots.payload
@@ -87,12 +94,13 @@ class SnapshotStore:
             ON CONFLICT (snapshot_id) DO NOTHING""",
             (snapshot.snapshot_id, snapshot.mapping_version, snapshot.payload),
         )
-        if cls._read(connection, snapshot.snapshot_id) != snapshot:
+        if cls.read_record(connection, snapshot.snapshot_id) != snapshot:
             raise ValueError("Retail Returns snapshot conflicts with stored content")
         lookup.rebuild(connection, snapshot.snapshot_id, snapshot.payload)
 
     @classmethod
     def _activate(cls, connection: sqlite3.Connection, snapshot: SnapshotRecord, review: str | None = None) -> None:
+        cls._require_runtime_store(connection)
         cls.save_record(connection, snapshot)
         # Optional review material can change independently of the immutable inputs.
         # This additive table leaves existing v1 databases readable without a write.
@@ -124,13 +132,16 @@ class SnapshotStore:
             return None
         uri = f"{self.path.resolve().as_uri()}?mode=ro"
         with closing(sqlite3.connect(uri, uri=True)) as connection:
-            if not self._schema_exists(connection):
-                return None
-            return self._read(connection, snapshot_id)
+            self._require_runtime_store(connection)
+            return self.read_record(connection, snapshot_id)
 
-    def decision_inputs(self, record: SnapshotRecord, line_ids: tuple[str, ...]):
+    def decision_inputs(
+        self, record: SnapshotRecord, line_ids: tuple[str, ...], *, connection: sqlite3.Connection | None = None,
+    ):
         if not line_ids or len(line_ids) > lookup.MAX_LINES or len(record.payload) < lookup.MIN_CHARS:
             return None
+        if connection is not None:
+            return lookup.select(connection, record.snapshot_id, record.payload, line_ids)
         uri = f"{self.path.resolve().as_uri()}?mode=ro"
         with closing(sqlite3.connect(uri, uri=True)) as connection:
             return lookup.select(connection, record.snapshot_id, record.payload, line_ids)
@@ -155,8 +166,8 @@ class SnapshotStore:
         snapshot = self.read()
         if snapshot is not None:
             return snapshot
-        with self._write() as connection:
-            snapshot = self._read(connection)
+        with self.writer() as connection:
+            snapshot = self.read_record(connection)
             if snapshot is None:
                 snapshot, review = initial()
                 self._activate(connection, snapshot, review)
@@ -165,8 +176,8 @@ class SnapshotStore:
     def activate(
         self, snapshot: SnapshotRecord, read_legacy: Callable[[], SnapshotRecord | None], *, review: str | None = None,
     ) -> None:
-        with self._write() as connection:
-            if self._read(connection) is None:
+        with self.writer() as connection:
+            if self.read_record(connection) is None:
                 legacy = read_legacy()
                 if legacy is not None:
                     self._activate(connection, legacy)

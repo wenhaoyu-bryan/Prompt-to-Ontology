@@ -36,13 +36,29 @@ jobs:
           python -m venv "$tmp/env"
           "$tmp/env/bin/python" -m pip install .
           cp sample-data/retail-returns/{orders.csv,order_lines.csv,fulfillment_events.csv,policies.json} "$tmp/"
+          cp -R sample-data/retail-returns "$tmp/pkg"
           cd "$tmp"
+          export P2O_HOME="$tmp/p2o"
+          "$tmp/env/bin/p2o" package install pkg --workspace shop-a --json >install.json
+          mv pkg detached
+          "$tmp/env/bin/p2o" package test --workspace shop-a --json >verified.json
+          "$tmp/env/bin/p2o" check return-eligibility \
+            --workspace shop-a --line LINE-C --at 2026-12-06T12:00:00Z --json >checked.json
           env -i PATH=/usr/bin:/bin "$tmp/env/bin/p2o" check return-eligibility \
             --data . --line LINE-A --line LINE-B --line LINE-C --at 2026-12-06T12:00:00Z --json >result.json
           "$tmp/env/bin/python" -I - <<'PY'
           import json
           from pathlib import Path
 
+          installed = json.loads(Path("install.json").read_text())
+          verified = json.loads(Path("verified.json").read_text())
+          checked = json.loads(Path("checked.json").read_text())
+          assert installed["schema_version"] == "p2o.package-result.v1"
+          assert installed["revision"] == verified["revision"]
+          assert verified["tests"]["status"] == "passed" and verified["tests"]["asserted"] == 5
+          assert checked["workspace"] == "shop-a"
+          assert checked["decisions"][0]["snapshot_id"] == installed["snapshot_id"]
+          assert checked["decisions"][0]["status"] == "unknown"
           data = json.loads(Path("result.json").read_text())
           assert data["schema_version"] == "p2o.check.v1"
           assert [row["status"] for row in data["decisions"]] == ["eligible", "ineligible", "unknown"]

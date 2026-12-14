@@ -18,14 +18,61 @@ p2o check return-eligibility --help
 
 The installed command works offline without Docker, a web server, Neo4j or a model. You can run it outside the checkout with an absolute data path. The distribution contains the evaluator and CLI. Supply business records separately.
 
+## Install a workspace
+
+Install the CLI once as shown above. For a temporary experiment, set `P2O_HOME` to an empty absolute directory first. Each command starts a new process. After installation, the workspace keeps its own copy of the inputs and tests.
+
+```sh
+p2o package test sample-data/retail-returns --json
+p2o package install sample-data/retail-returns --workspace shop-a
+p2o package install sample-data/retail-returns --workspace shop-b
+p2o package test --workspace shop-a --json
+p2o check return-eligibility --workspace shop-a --line LINE-B --line LINE-C \
+  --at 2026-12-06T12:00:00Z --json
+```
+
+The sample asserts five decisions across four questions. At the time above, `LINE-B` is outside the 14-day window and `LINE-C` has no delivery record. Use `package test DIR` to validate a candidate before installation. Use `package test --workspace NAME` to check what is actually installed.
+
+### Make a package
+
+Copy the [sample manifest](../sample-data/retail-returns/p2o.json) and supply the [business files](retail-returns-mcp.md#use-your-own-orders) in the same directory. The local CLI reads ordinary data files only. It does not run code from the package.
+
+| File | Purpose |
+| --- | --- |
+| `p2o.json` | Identifies the package, its own `X.Y.Z` version, capability, CSV mapping and supported evaluator. The current package type is `retail-returns`. |
+| `orders.csv`, `order_lines.csv`, `fulfillment_events.csv` | Order facts, purchase attributes and delivery evidence. |
+| `policies.json` | Policy effective dates, window lengths and final-sale exclusions. The installed evaluator implements the decision logic. |
+| `questions.json` | Optional line IDs and UTC times to exercise. |
+| `rules.json` | Optional documentation linking rules to source fields and questions. Requires `questions.json`. |
+| `gold.json` | Optional expected results for every question and line in order. Only used for testing. The sample fixture spells the missing event `delivered_event`. The runtime returns `delivery_event`. |
+
+Without expected answers, `tests.status` is `validation_only` and `tests.asserted` is zero. Supplied questions still run. A passing set of expected answers returns `passed`. The CLI checks the selected policy, deadline, source IDs, missing evidence and decision for each case. Keep only tests applicable to your records.
+
+### Replace or roll back
+
+Prepare a second directory, here called `./next-shop`. If you change the return window for `RET-02` to 21 days, review the affected expectations for `LINE-B` and both `LINE-D` lines before replacing the package. Rerun the two-line check above in both workspaces. Only shop A should allow the return of `LINE-B`. Both shops should still return `unknown` for `LINE-C`.
+
+```sh
+p2o package test ./next-shop --json
+p2o package replace ./next-shop --workspace shop-a --json
+p2o package show --workspace shop-a --json
+```
+
+`install` requires a new name. `replace` requires an existing workspace. Both validate the inputs and run the package tests before activation. Failure leaves the previous revision active. `show` lists retained revisions, newest installation first. To restore an earlier one, set `REVISION` to its full `revision` value from `history` and run `p2o package rollback --workspace shop-a --revision "$REVISION"`. Rollback retests that revision and changes only the active pointer.
+
+- A package `revision` covers the input snapshot, manifest and test material. A test-only change gives a new revision while preserving the business `snapshot_id`. Use the revision for rollback and the snapshot plus evaluator for historical checks.
+- Each name has one SQLite file in `$P2O_HOME/workspaces`. The default home is `~/.p2o`. Names start with a lowercase ASCII letter or digit and allow up to 63 lowercase letters, digits, hyphens and underscores. Historical lookups stay within the selected file. This isolates local projects. Use operating system permissions for access control between users.
+- These workspaces belong to the CLI. The web app and MCP continue to use their own configured database. A local replacement does not publish to either service.
+
 ## Choose one source
 
 | Flag | What is read | Version behavior |
 | --- | --- | --- |
 | `--data DIR` | [Three CSV files and policies.json](retail-returns-mcp.md#use-your-own-orders) | Computes the snapshot ID in memory. A supplied pin must match these exact mapped inputs. |
-| `--db FILE` | Existing Retail Returns SQLite database | Uses the active snapshot or an explicitly pinned snapshot. An absent database or version is an error. |
+| `--workspace NAME` | Installed CLI package | Checks the active or pinned inputs in one workspace. |
+| `--db FILE` | Existing Retail Returns runtime SQLite database | Uses the active snapshot or an explicitly pinned snapshot. An absent database or version is an error. |
 
-The CLI does not create, import, activate or migrate a database. An unrelated SQLite file cannot be used as a shop. A local backend normally stores its data in `backend/.runtime/retail-returns/dataset.sqlite3`. Compose keeps its database inside a volume. The two paths refer to separate installations.
+The `check` command is read-only. Use `--workspace` to access installed packages. The `--db` flag rejects those files. An unrelated SQLite file cannot be used as a shop. A local backend normally stores its data in `backend/.runtime/retail-returns/dataset.sqlite3`. Compose keeps its database inside a volume. The two paths refer to separate installations.
 
 Use `--line` once per subject, in the order you want the results. Supply a single UTC request time using `Z` or `+00:00` with up to six fractional digits. Each invocation resolves the source once. To recalculate against stored inputs, copy both version fields from the earlier decision.
 
@@ -39,7 +86,7 @@ Set `SHOP_DB` to the database file. Set `SNAPSHOT_ID` and `EVALUATION_VERSION` t
 
 ## Read the result
 
-Without `--json`, the CLI prints a short summary. With `--json`, stdout contains one object with `schema_version` set to `p2o.check.v1`, `workspace` set to `retail-returns`, `capability` set to `return-eligibility`, `subject_type` set to `OrderLine` and a `decisions` array even for one line. Each item matches the [web decision](retail-returns-mcp.md#tool-contract), including the policy, UTC timestamps, missing evidence, source record IDs and input, mapping and evaluation versions. The relative `web_path` works on an application that has the same snapshot and evaluator. The MCP adapter adds a host-specific `web_url`.
+Without `--json`, the CLI prints a short summary. With `--json`, stdout contains one object with `schema_version` set to `p2o.check.v1`, `workspace` set to the selected name (or `retail-returns` for `--data` and `--db`), `capability` set to `return-eligibility`, `subject_type` set to `OrderLine` and a `decisions` array even for one line. Each item matches the [web decision](retail-returns-mcp.md#tool-contract), including the policy, UTC timestamps, missing evidence, source record IDs and input, mapping and evaluation versions. `web_path` is `null` for a named workspace. For `--db` and `--data` the relative path works on an application with the same snapshot and evaluator. The MCP adapter adds a host-specific `web_url`.
 
 | Sample | Status | Reason | Evidence to show |
 | --- | --- | --- | --- |
@@ -51,9 +98,10 @@ Use `reason_code` and `missing_evidence` to decide what to ask for next. An orde
 
 | Exit | Meaning | JSON mode |
 | --- | --- | --- |
-| 0 | All requested lines evaluated, including negative and unknown decisions | Read `decisions` on stdout |
+| 0 | Successful command, including negative and unknown decisions | Read `decisions` for checks or a `p2o.package-result.v1` object for package commands |
 | 2 | Bad arguments, partial version pin or request before purchase | `invalid_request` |
-| 3 | Missing subject, unreadable or invalid input, missing snapshot or unsupported evaluator | `subject_not_found`, `source_unavailable`, `invalid_data`, `snapshot_unavailable` or `evaluator_unavailable` |
+| 3 | Missing subject, unreadable or invalid input, missing snapshot or unsupported evaluator | `subject_not_found`, `source_unavailable`, `invalid_data`, `snapshot_unavailable`, `evaluator_unavailable` or `workspace_error` |
+| 4 | Package acceptance mismatch | `acceptance_failed` with per-line `error.failures` |
 
 On failure stdout stays empty. Read `error.code` and `error.message` from the JSON object on stderr. No partial batch is returned. For a script that parses stderr, invoke the installed `p2o` directly so the package manager cannot add installation logs.
 

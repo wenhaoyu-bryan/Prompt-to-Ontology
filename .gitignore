@@ -12,6 +12,7 @@ dist/
 htmlcov/
 
 # Local SQLite files and their journals
+.p2o/
 *.db
 *.db-*
 *.sqlite

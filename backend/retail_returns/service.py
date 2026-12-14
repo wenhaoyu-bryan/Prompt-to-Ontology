@@ -376,9 +376,11 @@ def _evaluate(
     )
 
 
-def load_inputs(store: SnapshotStore, record: SnapshotRecord, line_ids: tuple[str, ...]) -> StoredSnapshot:
+def load_inputs(
+    store: SnapshotStore, record: SnapshotRecord, line_ids: tuple[str, ...], *, connection=None,
+) -> StoredSnapshot:
     # Always verify the full snapshot ID before consulting the optional decision index.
-    subset = store.decision_inputs(record, line_ids)
+    subset = store.decision_inputs(record, line_ids, connection=connection)
     dataset = Dataset.model_validate_json(record.payload) if subset is None else Dataset.model_validate(subset)
     return StoredSnapshot(record, dataset)
 
@@ -394,14 +396,14 @@ def read_snapshot(
 
 
 def check_returns(
-    request: ExecutionRequest, load: Callable[[str | None], StoredSnapshot],
+    request: ExecutionRequest, load: Callable[[str | None], StoredSnapshot], *, scope: Scope = RETURN_ELIGIBILITY,
 ) -> ExecutionResult[Eligibility]:
     def resolve(snapshot_id: str | None):
         snapshot = load(snapshot_id)
         provenance = snapshot.provenance()
         return provenance, bind_returns(snapshot.dataset, provenance)
 
-    return execute(request, scope=RETURN_ELIGIBILITY, evaluation_version=EVALUATION_VERSION, resolve=resolve)
+    return execute(request, scope=scope, evaluation_version=EVALUATION_VERSION, resolve=resolve)
 
 
 class RetailReturnsService:
