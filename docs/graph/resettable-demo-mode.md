@@ -153,7 +153,7 @@ Clean Graph Build Mode can be used with either built-in sample data or custom CS
 2. Choose either "Demo Sample Data" (built-in) or "Upload Custom CSV" (your own data)
 3. Follow the pipeline workflow to rebuild graph instances
 
-See [Custom CSV Upload](custom-csv-upload.md) for details on the custom CSV path.
+See [Custom CSV Upload](../import/custom-csv-upload.md) for details on the custom CSV path.
 
 ## Known limitations
 

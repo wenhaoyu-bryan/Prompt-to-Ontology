@@ -83,7 +83,7 @@ codex mcp add retail-returns --url http://127.0.0.1:8767/mcp
 | **设计本体草稿** | 支持 CSV、扁平 JSON、NDJSON 及受支持的 PostgreSQL/MySQL DDL。可搭配 Markdown 给 Build Agent 补充语义。草稿可保存、导出或在本体管理器编辑。运行时仍使用已配置的 YAML 模型。 |
 | **问答和评测** | 可以浏览对象和关系路径，运行固定参考题，或核对 Analyst Agent 的工具调用和图谱路径。评测覆盖样例数据上已配置的检查。 |
 
-[辅助构建与支持的输入](docs/assisted-build.md) · [问答工作台](docs/query-workbench.md) · [评测与模型配置](docs/question-set-evaluation.md)
+[辅助构建与支持的输入](docs/assisted-build.md) · [问答工作台](docs/agents/query-workbench.md) · [评测与模型配置](docs/agents/question-set-evaluation.md)
 
 ## 正在研究的问题
 

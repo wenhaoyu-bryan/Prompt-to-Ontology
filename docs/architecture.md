@@ -5,7 +5,7 @@ The first user journey is a coding agent checking a real business decision again
 ## What exists
 
 - [Retail Returns](../backend/retail_returns/service.py) evaluates a line at an explicit request time. Python validates the relationships, selects the policy in force at purchase and checks delivery evidence. Web and MCP call that service. [SQLite](../backend/retail_returns/snapshots.py) holds immutable JSON inputs and a pointer to the active snapshot. Historical input recalculation requires a supported evaluator version.
-- The [graph workbench kernel](ontology-kernel.md) uses YAML definitions, typed records and Neo4j. Its [rule engine](../backend/rule_engine.py) still selects `PetFoodProduct` and emits `TRIGGERS_RISK` edges. Design drafts have their own review lifecycle. Saving a draft does not activate a runtime.
+- The [graph workbench kernel](graph/ontology-kernel.md) uses YAML definitions, typed records and Neo4j. Its [rule engine](../backend/rule_engine.py) still selects `PetFoodProduct` and emits `TRIGGERS_RISK` edges. Design drafts have their own review lifecycle. Saving a draft does not activate a runtime.
 - The import utility is domain-specific. The shared CLI and independent package installation below are planned.
 
 ## Target boundary

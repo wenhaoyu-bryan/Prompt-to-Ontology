@@ -43,36 +43,34 @@ neo4j-data/
 !.env.example
 venv/
 
-# Internal docs
+# Keep local notes private. Only publish documentation in the listed paths.
 CLAUDE.md
 !/CLAUDE.md
 CLAUDE.local.md
 docs/*
 !docs/architecture.md
 !docs/ready-data-contract.md
-!docs/ontology-kernel.md
-!docs/data-pipeline.md
-!docs/review-queue-runtime.md
-!docs/agent-operator.md
-!docs/query-workbench.md
 !docs/assisted-build.md
 !docs/retail-returns-mcp.md
-!docs/question-set-evaluation.md
 !docs/product-workflow.md
-!docs/release-notes.md
 !docs/release-history.md
 !docs/releases/
 !docs/releasing.md
-!docs/resettable-demo-mode.md
-!docs/full-build-scenario.md
-!docs/custom-csv-upload.md
-!docs/relationship-csv-upload.md
-!docs/graph-snapshot-diff-rollback.md
-!docs/rule-studio-simulation.md
-!docs/agent-trace-evaluation.md
-!docs/golden-demo-script.md
 !docs/README.md
 !docs/local-docker-setup.md
+!docs/agents/
+docs/agents/*
+!docs/agents/*.md
+!docs/graph/
+docs/graph/*
+!docs/graph/*.md
+!docs/import/
+docs/import/*
+!docs/import/*.md
+!docs/archive/
+docs/archive/*
+!docs/archive/*.md
+!docs/archive/neo4j_schema.cypher
 Phases/
 
 # Test data

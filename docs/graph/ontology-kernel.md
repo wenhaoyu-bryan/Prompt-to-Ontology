@@ -2,7 +2,7 @@
 
 ## What Is the Ontology Kernel?
 
-This document describes the graph workbench. Retail Returns currently uses a separate evaluator. See [architecture and priorities](architecture.md) for the shared execution contract under design.
+This document describes the graph workbench. Retail Returns currently uses a separate evaluator. See [architecture and priorities](../architecture.md) for the shared execution contract under design.
 
 The graph kernel connects these inputs
 

@@ -53,13 +53,13 @@ OPENAI_BASE_URL=https://api.openai.com/v1
 
 OpenAI 兼容服务可设置 `LLM_BACKEND=openai_compatible` 并配合 `OPENAI_*` 变量。环境变量修改后执行 `docker compose up -d --force-recreate backend`。
 
-共享部署请配置 `MODEL_CONFIG_TOKEN` 和准确的 `MODEL_CONFIG_ALLOWED_ORIGINS`，公开部署使用认证反向代理保护应用。配置文件含明文密钥，应保护运行时卷及备份，不要提交到 Git。详见[模型接入与存储](question-set-evaluation.md#model-setup)。
+共享部署请配置 `MODEL_CONFIG_TOKEN` 和准确的 `MODEL_CONFIG_ALLOWED_ORIGINS`，公开部署使用认证反向代理保护应用。配置文件含明文密钥，应保护运行时卷及备份，不要提交到 Git。详见[模型接入与存储](agents/question-set-evaluation.md#model-setup)。
 
 不配置 LLM 时，Agent 使用 deterministic fallback 模式。
 
 ## 重置演示数据
 
-重置会清除当前 Neo4j 图谱、审核队列和数据导入运行状态。请在专用的本地演示环境中按[演示重置指南](resettable-demo-mode.md#how-to-use)启用重置功能，再从设置页操作。
+重置会清除当前 Neo4j 图谱、审核队列和数据导入运行状态。请在专用的本地演示环境中按[演示重置指南](graph/resettable-demo-mode.md#how-to-use)启用重置功能，再从设置页操作。
 
 ## 故障排除
 

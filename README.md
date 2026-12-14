@@ -83,7 +83,7 @@ Open **Pet Food workspace** in the sidebar. This reference workflow uses Neo4j f
 | **Draft an ontology** | CSV, flat JSON, NDJSON, or supported PostgreSQL/MySQL DDL. Optional Markdown alongside DDL adds context for the Build Agent. Save, export, or edit definitions in Ontology Manager. The runtime continues to use the configured YAML schema. |
 | **Query and evaluate** | Explore objects and paths, run fixed reference questions, or inspect the tools and graph paths used by the Analyst Agent. Evaluations cover the configured checks on the sample data. |
 
-[Assisted build and supported inputs](docs/assisted-build.md) · [Query workbench](docs/query-workbench.md) · [Evaluation and model setup](docs/question-set-evaluation.md)
+[Assisted build and supported inputs](docs/assisted-build.md) · [Query workbench](docs/agents/query-workbench.md) · [Evaluation and model setup](docs/agents/question-set-evaluation.md)
 
 ## What this project is investigating
 
