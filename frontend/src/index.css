@@ -413,31 +413,7 @@ body {
   -moz-osx-font-smoothing: grayscale;
 }
 
-/* =====================================================
-   Tailwind compatibility shims for legacy D3 components.
-   These replicate the Tailwind utilities used by
-   D3GraphCanvas, EntityInspector, and other legacy JSX.
-
-   Ant Design reset.css sets `svg, canvas { display: inline; position: static; }`
-   which breaks Tailwind utilities. The `!important` below restores them.
-   ===================================================== */
-
-canvas.absolute, svg.absolute {
-  position: absolute !important;
-}
-canvas.z-10 { z-index: 10 !important; }
-canvas.z-20 { z-index: 20 !important; }
-canvas.z-30 { z-index: 30 !important; }
-svg.z-10 { z-index: 10 !important; }
-svg.z-20 { z-index: 20 !important; }
-svg.z-30 { z-index: 30 !important; }
-canvas.pointer-events-none, svg.pointer-events-none {
-  pointer-events: none !important;
-}
-canvas.inset-0 {
-  display: block !important;
-}
-
+/* Tailwind compatibility for the remaining legacy components. */
 /* Display & Flex */
 .flex { display: flex; }
 .inline-flex { display: inline-flex; }
@@ -591,34 +567,17 @@ canvas.inset-0 {
 .hover\:bg-blue-500:hover { background-color: #3b82f6; }
 .hover\:bg-amber-500:hover { background-color: #f59e0b; }
 
-/* D3 Graph canvas */
-.d3-graph-container {
-  width: 100%;
-  height: 100%;
-  position: relative;
-}
-
 /* Fix Ant Design layout transitions */
 .ant-layout-sider {
   transition: all 0.2s;
 }
 
-/* Legacy animations preserved for D3 graph */
+/* Shared legacy animations */
 @keyframes logSlideIn {
   from { opacity: 0; transform: translateX(-16px); }
   to { opacity: 1; transform: translateX(0); }
 }
 .log-entry { animation: logSlideIn 0.35s ease-out both; }
-
-@keyframes alertPulse {
-  0%, 100% { opacity: 0.6; }
-  50% { opacity: 1; }
-}
-
-@keyframes targetPulse {
-  0% { transform: scale(1); opacity: 1; }
-  100% { transform: scale(2.5); opacity: 0; }
-}
 
 @keyframes spin {
   to { transform: rotate(360deg); }

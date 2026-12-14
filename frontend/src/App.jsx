@@ -1,3 +1,4 @@
+import { lazy } from "react";
 import { Refine, Authenticated } from "@refinedev/core";
 import { notificationProvider } from "@refinedev/antd";
 import routerBindings, { CatchAllNavigate } from "@refinedev/react-router-v6";
@@ -12,23 +13,25 @@ import dataProvider from "./providers/dataProvider";
 
 import AppLayout from "./components/layout/AppLayout";
 import LoginPage from "./pages/login";
-import RetailReturnsPage from "./pages/retailReturns";
 import WorkspaceHome, { WorkspaceSources } from "./pages/workspace";
-import DashboardPage from "./pages/dashboard";
-import ObjectsPage from "./pages/objects";
-import GraphPage from "./pages/graph";
-import SchemaPage from "./pages/schema";
-import AgentPage from "./pages/agent";
-import ReviewQueuePage from "./pages/review";
-import SettingsPage from "./pages/settings";
-import ModelsPage from "./pages/models";
-import PipelinePage from "./pages/pipeline";
-import GraphGovernancePage from "./pages/graphGovernance";
-import RuleStudioPage from "./pages/ruleStudio";
-import AgentTracePage from "./pages/agentTrace";
-import VerifiedQAPage from "./pages/verifiedQA";
 
 import "./i18n";
+
+// Keep login and the default landing page on the initial path.
+const DashboardPage = lazy(() => import("./pages/dashboard"));
+const ObjectsPage = lazy(() => import("./pages/objects"));
+const GraphPage = lazy(() => import("./pages/graph"));
+const SchemaPage = lazy(() => import("./pages/schema"));
+const AgentPage = lazy(() => import("./pages/agent"));
+const ReviewQueuePage = lazy(() => import("./pages/review"));
+const SettingsPage = lazy(() => import("./pages/settings"));
+const ModelsPage = lazy(() => import("./pages/models"));
+const PipelinePage = lazy(() => import("./pages/pipeline"));
+const GraphGovernancePage = lazy(() => import("./pages/graphGovernance"));
+const RuleStudioPage = lazy(() => import("./pages/ruleStudio"));
+const AgentTracePage = lazy(() => import("./pages/agentTrace"));
+const RetailReturnsPage = lazy(() => import("./pages/retailReturns"));
+const VerifiedQAPage = lazy(() => import("./pages/verifiedQA"));
 
 function ProtectedLayout() {
   return (

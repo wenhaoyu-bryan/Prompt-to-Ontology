@@ -1,5 +1,6 @@
-import { useEffect, useRef, useState } from "react";
+import { Suspense, useEffect, useRef, useState } from "react";
 import {
+  Alert,
   Layout,
   Menu,
   Modal,
@@ -8,7 +9,6 @@ import {
   Drawer,
   Empty,
   Spin,
-  Alert,
   Grid,
   Avatar,
   theme,
@@ -504,7 +504,27 @@ function WorkspaceLayout() {
               : (zh ? "当前页面不支持此本体的快照或查询。" : "This view does not support this ontology or its snapshot.")}>
               <Button onClick={() => navigate("/workspace")}>{t("nav.ontologyWorkspace")}</Button>
             </Empty>
-          ) : <Outlet />}
+          ) : (
+            <Alert.ErrorBoundary
+              key={location.pathname}
+              title={t("common.pageLoadFailed")}
+              description={
+                <Button size="small" onClick={() => window.location.reload()}>
+                  {t("common.reloadPage")}
+                </Button>
+              }
+            >
+              <Suspense
+                fallback={
+                  <div role="status" style={{ color: token.colorTextSecondary }}>
+                    {t("common.loading")}
+                  </div>
+                }
+              >
+                <Outlet />
+              </Suspense>
+            </Alert.ErrorBoundary>
+          )}
         </Content>
       </Layout>
       <Modal
