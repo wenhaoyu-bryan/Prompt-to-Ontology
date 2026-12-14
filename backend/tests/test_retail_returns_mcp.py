@@ -5,6 +5,8 @@ import json
 import os
 from pathlib import Path
 import shutil
+import subprocess
+import sys
 from tempfile import TemporaryDirectory
 import unittest
 from unittest.mock import patch
@@ -51,6 +53,22 @@ class RetailReturnsMcpTests(unittest.TestCase):
         })
         self.headers["MCP-Protocol-Version"] = initialized["protocolVersion"]
 
+    def cli_decision(self, arguments):
+        command = [
+            sys.executable, "-B", "-m", "p2o", "check", "return-eligibility",
+            "--db", str(self.service.store.path), "--line", arguments["order_line_id"],
+            "--at", arguments["requested_at"], "--json",
+        ]
+        if "snapshot_id" in arguments:
+            command += ["--snapshot-id", arguments["snapshot_id"], "--evaluation-version", arguments["evaluation_version"]]
+        result = subprocess.run(
+            command, cwd=Path(__file__).resolve().parents[1], capture_output=True, text=True, timeout=15,
+        )
+        self.assertEqual(result.returncode, 0, result.stderr)
+        self.assertEqual(result.stderr, "")
+        decision, = json.loads(result.stdout)["decisions"]
+        return decision
+
     def test_lists_one_read_only_tool(self):
         tools = self.rpc("tools/list", {})["tools"]
         self.assertEqual([tool["name"] for tool in tools], [TOOL_NAME])
@@ -73,6 +91,7 @@ class RetailReturnsMcpTests(unittest.TestCase):
                 self.assertEqual(params["snapshot_id"], [decision["snapshot_id"]])
                 self.assertEqual(params["evaluation_version"], [decision["evaluation_version"]])
                 self.assertEqual(decision, web_response.json())
+                self.assertEqual(self.cli_decision(arguments), decision)
 
     def test_mcp_recalculates_historical_inputs_after_import(self):
         arguments = {"order_line_id": "LINE-B", "requested_at": REQUEST_TIME}
@@ -97,6 +116,8 @@ class RetailReturnsMcpTests(unittest.TestCase):
         historic = {**arguments, "snapshot_id": initial["snapshot_id"], "evaluation_version": initial["evaluation_version"]}
         pinned = self.rpc("tools/call", {"name": TOOL_NAME, "arguments": historic})["structuredContent"]
         self.assertEqual(pinned, initial)
+        for lookup, result in ((arguments, current), (historic, pinned)):
+            self.assertEqual(self.cli_decision(lookup), {k: v for k, v in result.items() if k != "web_url"})
         web = self.web.get("/api/retail-returns/eligibility", params=historic)
         self.assertEqual(web.status_code, 200, web.text)
         self.assertEqual(web.json(), {k: v for k, v in pinned.items() if k != "web_url"})
@@ -104,6 +125,7 @@ class RetailReturnsMcpTests(unittest.TestCase):
             missing = {**arguments, **pin, "order_line_id": "LINE-C"}
             result = self.rpc("tools/call", {"name": TOOL_NAME, "arguments": missing})["structuredContent"]
             self.assertEqual((result["status"], result["reason_code"]), ("unknown", "missing_delivery"))
+            self.assertEqual(self.cli_decision(missing), {k: v for k, v in result.items() if k != "web_url"})
             self.assertEqual(self.web.get("/api/retail-returns/eligibility", params=missing).json(),
                              {k: v for k, v in result.items() if k != "web_url"})
 

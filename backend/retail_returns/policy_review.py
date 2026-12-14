@@ -22,7 +22,8 @@ from .service import (
     SnapshotRequestError,
     SnapshotUnavailableError,
     UtcTimestamp,
-    evaluate,
+    bind_returns,
+    build_snapshot,
 )
 
 
@@ -145,12 +146,14 @@ def policy_impact(
         cases = []
         unavailable = []
         provenance = snapshot.provenance()
+        baseline_check = bind_returns(dataset, provenance)
+        draft_check = bind_returns(draft, build_snapshot(draft).provenance())
         for question_id in sorted(questions):
             question = questions[question_id]
             for line_id in question.order_line_ids:
                 identity = {"question_id": question_id, "order_line_id": line_id}
                 try:
-                    before = evaluate(dataset, line_id, question.requested_at, provenance=provenance)
+                    before = baseline_check(line_id, question.requested_at)
                 except OrderLineNotFoundError:
                     unavailable.append(UnavailableCase(**identity, reason="missing_order_line"))
                     continue
@@ -158,7 +161,7 @@ def policy_impact(
                     unavailable.append(UnavailableCase(**identity, reason="request_before_order"))
                     continue
                 try:
-                    after = evaluate(draft, line_id, question.requested_at)
+                    after = draft_check(line_id, question.requested_at)
                 except OverflowError:
                     raise HTTPException(422, "Draft return window exceeds the supported date range") from None
                 cases.append(ImpactCase(

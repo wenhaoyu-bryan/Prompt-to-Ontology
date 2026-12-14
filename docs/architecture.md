@@ -6,7 +6,7 @@ The first user journey is a coding agent checking a real business decision again
 
 - [Retail Returns](../backend/retail_returns/service.py) evaluates a line at an explicit request time. Python validates the relationships, selects the policy in force at purchase and checks delivery evidence. Web and MCP call that service. [SQLite](../backend/retail_returns/snapshots.py) holds immutable JSON inputs and a pointer to the active snapshot. Historical input recalculation requires a supported evaluator version.
 - The [graph workbench kernel](graph/ontology-kernel.md) uses YAML definitions, typed records and Neo4j. Its [rule engine](../backend/rule_engine.py) still selects `PetFoodProduct` and emits `TRIGGERS_RISK` edges. Design drafts have their own review lifecycle. Saving a draft does not activate a runtime.
-- The import utility is domain-specific. The shared CLI and independent package installation below are planned.
+- The [local CLI](cli.md) checks Retail Returns through the same [execution contract](../backend/p2o/execution.py) used by the eligibility endpoint. Domain package installation and workspace management are planned for P3.
 
 ## Target boundary
 
@@ -31,13 +31,13 @@ Start in one process. The CLI should be able to import an operation without star
 3. **Run a deterministic evaluator.** Read typed facts through a narrow operation, then run versioned domain logic. Reuse execution, validation, provenance and result handling across domains. Extract shared rule operators only when two domains demonstrate the same semantics. Keep policy selection, time boundaries and missing-fact behavior explicit and tested.
 4. **Return an inspectable decision.** Return status, reason codes, source identifiers, missing facts and the resolved input, mapping, policy and evaluator versions. An evidence link includes the subject, time and pin. An unavailable historical version must never fall through to today's facts. A result with insufficient evidence is a successful decision with status `unknown`. Missing configuration, inaccessible facts and invalid requests are operation errors.
 
-## First local contract (proposed for P2)
+## Local execution contract
 
 ```sh
 p2o check return-eligibility --data ./shop --line LINE-C --at 2026-12-06T12:00:00Z --json
 ```
 
-Provide discoverable help, a stable JSON result on stdout, diagnostics on stderr and a nonzero exit code for operation errors. A negative decision or missing delivery is a valid result. Agents can read the reason and evidence without parsing prose. Check parity against Web and MCP for current and pinned decisions. The GUI remains the place to inspect sources, repair bindings, compare impact and approve a version. An agent can link to that view without gaining publication rights.
+The [CLI](cli.md) returns a `p2o.check.v1` envelope on stdout. The web and MCP adapters preserve their existing single-decision formats. [Protocol tests](../backend/tests/test_retail_returns_mcp.py) compare the complete decision for current and pinned inputs, excluding the MCP host URL. An unknown business outcome succeeds. Operation failures return a nonzero exit code and diagnostics on stderr. The GUI remains the place to inspect sources, repair bindings, compare impact and approve a version. An agent can link to that view without gaining publication rights.
 
 ## Storage choices
 
@@ -47,7 +47,9 @@ Keep snapshot storage, source inspection, graph traversal and document search se
 
 ## Implementation sequence for the core
 
-For P2, use the existing Python evaluator behind a local operation. Bind a workspace and a read-only snapshot once per invocation. Validate the requested capability and its required source fields before reading records. Keep the application release, policy, mapping and evaluator versions independent. A package manifest and remote storage are later steps.
+**P2 establishes the execution boundary.** `ExecutionRequest` carries scope, subjects, UTC time and an optional snapshot and evaluator pair. The executor rejects a mismatched scope or unsupported evaluator before opening the source. The Retail Returns adapter resolves one snapshot and binds the decision function. Each result must match its subject, timestamp and version context. Keep the application release, policy, mapping and evaluator versions independent.
+
+Only the `retail-returns` workspace, `OrderLine` subject and `return-eligibility` capability are wired to this contract today. The evaluator selects the policy in effect at purchase and checks the inclusive deadline from the delivery event. The CLI never seeds storage. The existing web service retains its first-use initialization.
 
 | Situation | Contract for the agent | Operator action |
 | --- | --- | --- |
@@ -56,9 +58,13 @@ For P2, use the existing Python evaluator behind a local operation. Bind a works
 | Valid evidence, return window expired | Successful negative decision with policy, timestamps and evidence IDs | Inspect the deadline or preview a policy change |
 | Missing snapshot or unsupported evaluator | Explicit version error | Restore the required inputs or start a separate current lookup |
 
-The current service reads, hashes and parses the entire payload for one decision. First measure snapshot loading separately from the pure evaluator. For batch checks, load and validate once, index delivery events by line, then reuse the immutable inputs. For larger stores, consider a rebuildable index keyed by workspace, snapshot and line. Check old links and exact evidence equality against the original evaluator before changing the read path.
+**P2 optimizes a batch.** Each invocation reads, validates and indexes its inputs once. The delivery index belongs to that operation. A modified draft gets a fresh index. The snapshot hash still covers the original business inputs and mapping. Independent single-record lookups still deserialize the full payload.
 
-For P4, ask whether a particular repository revision is ready for release. A missing required check is different from a failed check and from a missing binding to CI results. The second evaluator should reuse request scoping, reason codes, evidence references and tests without importing any retail types. Leave graph traversal, document retrieval and publishing outside this operation.
+**P3 isolates data access.** Resolve each workspace to an installed, versioned package, source bindings and an active snapshot. Keep historical reads explicit. If repeated lookups dominate measured latency, benchmark a rebuildable lookup index keyed by workspace, snapshot and line against full reads. Verify identical deadlines, evidence and old links after restart, reimport and rollback.
+
+**P4 tests reuse.** Ask whether a particular repository revision is ready for release. A missing required check is different from a failed check and from a missing binding to CI results. The second evaluator should reuse request scoping, reason codes, evidence references and tests without importing any retail types. Leave graph traversal, document retrieval and publishing outside this operation.
+
+**P5 adds graph operations.** Adapt Pet Food graph reads to the same scope and evidence checks. Keep graph traversal in its adapter. Extract a shared rule operator only when both domains agree on its inputs, missing facts, boundaries and evidence. Use measured bottlenecks to choose between an optimized data access path and a native implementation.
 
 ## Delivery order
 

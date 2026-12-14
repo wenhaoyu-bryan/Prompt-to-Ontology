@@ -49,6 +49,7 @@ CLAUDE.md
 CLAUDE.local.md
 docs/*
 !docs/architecture.md
+!docs/cli.md
 !docs/ready-data-contract.md
 !docs/assisted-build.md
 !docs/retail-returns-mcp.md

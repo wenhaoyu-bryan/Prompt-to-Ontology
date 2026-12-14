@@ -17,6 +17,8 @@
 
 ## 本地启动
 
+只开发[本地 CLI](docs/cli.md) 时，在 Python 3.11 或更新版本的虚拟环境里执行 `python -m pip install .`。命令入口和[执行契约](backend/p2o/execution.py)位于 `backend/p2o/`。`pyproject.toml` 列出了打包范围，CI 会在源码目录外测试安装后的命令。
+
 安装 Git 和 Docker Compose v2 后，从仓库根目录运行以下命令。
 
 ```bash

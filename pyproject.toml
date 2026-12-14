@@ -1,0 +1,34 @@
+[build-system]
+requires = ["hatchling>=1.26,<2"]
+build-backend = "hatchling.build"
+
+[project]
+name = "prompt-to-ontology"
+dynamic = ["version"]
+description = "Run local, evidence-backed ontology checks from a shell or coding agent"
+requires-python = ">=3.11"
+dependencies = ["pydantic>=2.10,<3"]
+license = "MIT"
+
+[project.scripts]
+p2o = "p2o.cli:main"
+
+[tool.hatch.version]
+path = "VERSION"
+pattern = '^(?P<version>\d+\.\d+\.\d+)\s*$'
+
+[tool.hatch.build]
+only-include = [
+  "backend/p2o",
+  "backend/retail_returns/__init__.py",
+  "backend/retail_returns/examples.py",
+  "backend/retail_returns/fields.py",
+  "backend/retail_returns/service.py",
+  "backend/retail_returns/snapshots.py",
+]
+
+[tool.hatch.build.targets.wheel]
+sources = ["backend"]
+
+[tool.hatch.build.targets.sdist.force-include]
+"VERSION" = "VERSION"

@@ -17,6 +17,8 @@ Retail Returns stores versioned inputs in SQLite. Its MCP server is a separate C
 
 ## Run locally
 
+For the [standalone CLI](docs/cli.md), install the checkout with `python -m pip install .` inside a Python 3.11+ virtual environment. The `p2o` entry point and [execution contract](backend/p2o/execution.py) live under `backend/p2o/`. The CLI package has an explicit file list in `pyproject.toml`. CI checks the installed command outside the source tree.
+
 With Git and Docker Compose v2, run these commands from the repository root.
 
 ```bash

@@ -24,7 +24,29 @@ jobs:
         with:
           python-version: "3.11"
           cache: pip
-          cache-dependency-path: backend/requirements.txt
+          cache-dependency-path: |
+            backend/requirements.txt
+            pyproject.toml
+
+      - name: Smoke test the installed CLI without the web stack
+        shell: bash
+        run: |
+          set -euo pipefail
+          tmp=$(mktemp -d)
+          python -m venv "$tmp/env"
+          "$tmp/env/bin/python" -m pip install .
+          cp sample-data/retail-returns/{orders.csv,order_lines.csv,fulfillment_events.csv,policies.json} "$tmp/"
+          cd "$tmp"
+          env -i PATH=/usr/bin:/bin "$tmp/env/bin/p2o" check return-eligibility \
+            --data . --line LINE-A --line LINE-B --line LINE-C --at 2026-12-06T12:00:00Z --json >result.json
+          "$tmp/env/bin/python" -I - <<'PY'
+          import json
+          from pathlib import Path
+
+          data = json.loads(Path("result.json").read_text())
+          assert data["schema_version"] == "p2o.check.v1"
+          assert [row["status"] for row in data["decisions"]] == ["eligible", "ineligible", "unknown"]
+          PY
 
       - name: Install backend dependencies
         run: python -m pip install -r requirements.txt

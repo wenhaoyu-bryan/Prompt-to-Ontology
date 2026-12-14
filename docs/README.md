@@ -2,9 +2,11 @@
 
 [Project overview](../README.md) · [项目概览](../README.zh-CN.md)
 
-[Architecture and priorities](architecture.md) explains the current runtimes, planned local CLI and package boundaries.
+[Architecture and priorities](architecture.md) explains the current runtimes, local CLI and package boundaries.
 
 ## Run a scenario
+
+- [Local CLI](cli.md) checks one or more order lines directly from files or a saved snapshot. Start here for coding agents and scripts.
 
 - [Local Docker setup](local-docker-setup.md) covers prerequisites, model configuration, and troubleshooting.
 - [Retail Returns MCP](retail-returns-mcp.md) explains how to connect a coding agent, compare decisions, and recalculate from historical inputs. See the [Retail Returns sample data](../sample-data/retail-returns/).
