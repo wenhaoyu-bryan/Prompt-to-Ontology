@@ -424,6 +424,8 @@ def _test_openai_compat(
 ) -> dict:
     import requests
 
+    from llm_client import strip_reasoning_tags
+
     if not base_url:
         if provider == "minimax":
             base_url = "https://api.minimaxi.com/v1"
@@ -448,6 +450,28 @@ def _test_openai_compat(
     )
     resp.raise_for_status()
     elapsed = int((time.time() - start) * 1000)
+    try:
+        payload = resp.json()
+        choice = payload["choices"][0]
+        message = choice.get("message") or choice.get("messages", [{}])[0]
+        content = (
+            message["content"]
+            if payload.get("error") is None
+            and message.get("role", "assistant") == "assistant"
+            else None
+        )
+    except (ValueError, KeyError, IndexError, TypeError, AttributeError):
+        content = None
+    if not isinstance(content, str) or not strip_reasoning_tags(content):
+        return {
+            "ok": False,
+            "error_type": "invalid_response",
+            "latency_ms": elapsed,
+            "message": (
+                "The provider did not return a usable Chat Completions response. "
+                "Check the protocol, base URL, and model ID."
+            ),
+        }
     return {
         "ok": True,
         "provider": provider,
@@ -471,6 +495,26 @@ def _test_anthropic(api_key: str, model: str, base_url: str, start: float) -> di
         messages=[{"role": "user", "content": 'Say "ok".'}],
     )
     elapsed = int((time.time() - start) * 1000)
+    blocks = getattr(resp, "content", None)
+    if (
+        getattr(resp, "role", None) != "assistant"
+        or not isinstance(blocks, list)
+        or not any(
+            getattr(block, "type", None) == "text"
+            and isinstance(getattr(block, "text", None), str)
+            and block.text.strip()
+            for block in blocks
+        )
+    ):
+        return {
+            "ok": False,
+            "error_type": "invalid_response",
+            "latency_ms": elapsed,
+            "message": (
+                "The provider did not return a usable Anthropic Messages response. "
+                "Check the protocol, base URL, and model ID."
+            ),
+        }
     return {
         "ok": True,
         "provider": "anthropic",
