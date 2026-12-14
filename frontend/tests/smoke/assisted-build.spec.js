@@ -1,3 +1,4 @@
+import { randomInt } from "node:crypto";
 import { test, expect } from "@playwright/test";
 const product = "product_id,product_name\nPF991001,Build test food\n";
 const ingredient =
@@ -51,22 +52,7 @@ async function preview(page) {
   expect(result.ok()).toBeTruthy();
   return result.json();
 }
-test("renamed multi-file upload preserves properties, submits once and reopens without runtime errors", async ({
-  page,
-  request,
-}) => {
-  const errors = [];
-  page.on("pageerror", (e) => errors.push(e.message));
-  const id = await upload(page, [
-    file("new-catalog.csv", product),
-    file("components.csv", ingredient),
-    file("join-table.csv", relation),
-  ]);
-  const built = await preview(page);
-  expect(built.preview.summary.errors).toBe(0);
-  expect(built.preview.objects).toHaveLength(2);
-  expect(built.preview.links).toHaveLength(1);
-  expect(built.preview.links[0].properties.ingredient_order).toBe(1);
+async function submitBuild(page) {
   await page.getByRole("button", { name: /Review build plan/ }).click();
   await page.getByRole("checkbox", { name: /I reviewed the mappings/ }).check();
   const submission = page.waitForResponse(
@@ -79,22 +65,11 @@ test("renamed multi-file upload preserves properties, submits once and reopens w
   await expect(
     page.getByRole("heading", { name: "Your build is in Review Queue" }),
   ).toBeVisible();
-  const saved = await (
-    await request.get(`/api/assisted-build/runs/${id}`)
-  ).json();
-  const retry = await request.post(`/api/assisted-build/runs/${id}/submit`, {
-    data: {
-      expected_revision: saved.revision,
-      preview_hash: saved.preview.hash,
-    },
-  });
-  expect((await retry.json()).review_batch_id).toBe(saved.review_batch_id);
-  expect(
-    (await (await request.get(`/api/assisted-build/runs/${id}/verify`)).json())
-      .applied,
-  ).toBe(false);
+}
+
+async function approveImportCandidates(request, batchId) {
   const itemsResponse = await request.get("/api/review/items", {
-    params: { batch_id: saved.review_batch_id },
+    params: { batch_id: batchId },
   });
   const { items } = await itemsResponse.json();
   const candidates = items.filter((item) =>
@@ -113,6 +88,41 @@ test("renamed multi-file upload preserves properties, submits once and reopens w
     );
     expect(approval.ok()).toBeTruthy();
   }
+  return candidates;
+}
+
+test("renamed multi-file upload preserves properties, submits once and reopens without runtime errors", async ({
+  page,
+  request,
+}) => {
+  const errors = [];
+  page.on("pageerror", (e) => errors.push(e.message));
+  const id = await upload(page, [
+    file("new-catalog.csv", product),
+    file("components.csv", ingredient),
+    file("join-table.csv", relation),
+  ]);
+  const built = await preview(page);
+  expect(built.preview.summary.errors).toBe(0);
+  expect(built.preview.objects).toHaveLength(2);
+  expect(built.preview.links).toHaveLength(1);
+  expect(built.preview.links[0].properties.ingredient_order).toBe(1);
+  await submitBuild(page);
+  const saved = await (
+    await request.get(`/api/assisted-build/runs/${id}`)
+  ).json();
+  const retry = await request.post(`/api/assisted-build/runs/${id}/submit`, {
+    data: {
+      expected_revision: saved.revision,
+      preview_hash: saved.preview.hash,
+    },
+  });
+  expect((await retry.json()).review_batch_id).toBe(saved.review_batch_id);
+  expect(
+    (await (await request.get(`/api/assisted-build/runs/${id}/verify`)).json())
+      .applied,
+  ).toBe(false);
+  await approveImportCandidates(request, saved.review_batch_id);
   const appliedResponse = await request.post(
     `/api/review/batches/${saved.review_batch_id}/apply-approved`,
   );
@@ -141,6 +151,63 @@ test("renamed multi-file upload preserves properties, submits once and reopens w
   ).toBeVisible();
   expect(errors).toEqual([]);
 });
+
+test("individually applied candidates immediately appear in Graph Explorer", async ({ page, request }) => {
+  const suffix = randomInt(1_000_000_000, 2_000_000_000);
+  const productId = `PF${suffix}`;
+  const ingredientId = `ING${suffix}`;
+  const productName = "Single apply graph test";
+  const ingredientName = "single apply graph ingredient";
+  const initialGraph = await request.get("/api/graph");
+  await expect(initialGraph).toBeOK();
+  expect((await initialGraph.json()).nodes).not.toContainEqual(
+    expect.objectContaining({ id: productId }),
+  );
+
+  const id = await upload(page, [
+    file("catalog.csv", `product_id,product_name\n${productId},${productName}\n`),
+    file("components.csv", `ingredient_id,ingredient_name\n${ingredientId},${ingredientName}\n`),
+    file("join-table.csv", `product_id,ingredient_id,ingredient_order\n${productId},${ingredientId},1\n`),
+  ]);
+  const built = await preview(page);
+  expect(built.preview.summary.errors).toBe(0);
+  await submitBuild(page);
+  const { review_batch_id: batchId } = await (
+    await request.get(`/api/assisted-build/runs/${id}`)
+  ).json();
+  const candidates = await approveImportCandidates(request, batchId);
+
+  await page.goto(`/review?batch_id=${batchId}`);
+  await page.getByRole("tab", { name: /Approved/ }).click();
+  const apply = async (item) => {
+    const applyResponse = page.waitForResponse(
+      (response) => response.url().endsWith(`/api/review/items/${item.id}/apply`)
+        && response.request().method() === "POST",
+    );
+    await page.getByRole("row").filter({ hasText: item.title })
+      .getByRole("button", { name: /Apply$/ }).click();
+    const result = await applyResponse;
+    expect(result.ok()).toBeTruthy();
+    expect(await result.json()).toMatchObject({ applied: true });
+  };
+
+  const productItem = candidates.find((item) => item.candidate_object?.id === productId);
+  const ingredientItem = candidates.find((item) => item.candidate_object?.id === ingredientId);
+  const linkItem = candidates.find((item) => item.candidate_link?.source_id === productId);
+  await apply(productItem);
+  const graphAfterObject = await (await request.get("/api/graph")).json();
+  expect(graphAfterObject.nodes).toContainEqual(expect.objectContaining({ id: productId, label: productName }));
+  await apply(ingredientItem);
+  await apply(linkItem);
+
+  await page.goto("/graph");
+  await page.getByRole("combobox", { name: "Find an object" }).fill(productId);
+  await page.locator(".ant-select-item-option").filter({ hasText: productId }).click();
+  const inspector = page.getByTestId("graph-evidence-panel");
+  await expect(inspector.getByRole("heading", { name: productName })).toBeVisible();
+  await expect(inspector.getByRole("button", { name: `CONTAINS ${ingredientName}` })).toBeVisible();
+});
+
 test("ambiguous nutrient units block until explicitly confirmed", async ({
   page,
 }) => {

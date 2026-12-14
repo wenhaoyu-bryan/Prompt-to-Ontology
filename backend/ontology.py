@@ -205,7 +205,13 @@ def get_graph(dataset: str | None = None) -> nx.DiGraph:
 
 
 def refresh_graph(dataset: str | None = None):
-    return build_graph(dataset)
+    global _ontology_graph
+    try:
+        return build_graph(dataset)
+    except Exception:
+        # The database write may already be committed. Retry on the next read.
+        _ontology_graph = None
+        raise
 
 
 # =====================================================
