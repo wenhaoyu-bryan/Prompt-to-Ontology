@@ -31,6 +31,8 @@ You must NOT:
 - invent product data, ingredients, or rules
 - hide data limitations
 
+When relevant risk rules are not_evaluable, state in the conclusion that overall risk cannot be determined. Identify any confirmed triggers separately.
+
 Every answer must include:
 - conclusion
 - graph evidence
@@ -249,7 +251,7 @@ def _resolve_product_id(identifier: str) -> str | None:
 
 
 def tool_get_product_risk_explanation(product_id_or_name: str) -> dict:
-    """Get full risk explanation for a product."""
+    """Explain the current rule evaluations for a product in the graph."""
     pid = _resolve_product_id(product_id_or_name)
     if not pid:
         return _wrap_error("get_product_risk_explanation", "not_found", f"Product not found: {product_id_or_name}")
@@ -270,18 +272,21 @@ def tool_get_product_risk_explanation(product_id_or_name: str) -> dict:
         ingredient_rows = [r.data() for r in ings_r]
         ingredient_names = [(r["name"] or "").lower().strip() for r in ingredient_rows]
 
-        risks_r = session.run(
-            "MATCH (p:PetFoodProduct {id: $pid})-[e:TRIGGERS_RISK]->(r:RiskRule) "
-            "RETURN r.rule_name AS name, r.rule_id AS rule_id, e.severity AS sev, "
-            "e.evidence AS ev, e.reason AS reason", pid=pid
-        )
-        risks = [dict(r) for r in risks_r]
-
-    # Rule evaluations
     registry = OntologyRegistry("pet_food")
     engine = RuleEngine(registry)
     evaluations = engine.evaluate_product_full(p, ingredient_names)
-    not_evaluable = [e for e in evaluations if e["status"] == "not_evaluable"]
+    # Saved risk edges may lag behind the current product properties or rule definitions.
+    risks = [
+        {
+            "name": registry.get_rule(rule["rule_key"]).get("name", rule["rule_id"]),
+            "rule_id": rule["rule_id"],
+            "sev": rule["severity"],
+            "ev": rule["evidence"],
+            "reason": rule["reason"],
+        }
+        for rule in evaluations if rule["status"] == "triggered"
+    ]
+    not_evaluable = [rule for rule in evaluations if rule["status"] == "not_evaluable"]
 
     limitations = []
     if not_evaluable:
@@ -857,7 +862,9 @@ def chat(question: str, context: dict = None) -> dict:
     # 3. Compose answer
     answer = None
     answer_llm_used = False
-    if llm_used:
+    risk_data = _product_risk_data(tool_results[0]) if len(tool_results) == 1 else None
+    incomplete_risk = bool(risk_data and risk_data.get("not_evaluable"))
+    if llm_used and not incomplete_risk:
         answer = _llm_compose_answer(question, tool_results, context)
         if answer:
             answer_llm_used = True
@@ -881,7 +888,7 @@ def chat(question: str, context: dict = None) -> dict:
                 if zh
                 else "## Conclusion\n\nThe demo could not identify an ontology query for this question. Specify a product ID, ingredient, or two products to compare; for example: Explain PF001’s risks."
             )
-        elif _is_recommendation_question(question):
+        elif _is_recommendation_question(question) and not incomplete_risk:
             answer = _recommendation_template(question, tool_results, zh)
             logs.append(
                 {
@@ -972,6 +979,25 @@ def _is_recommendation_question(question: str) -> bool:
     ))
 
 
+def _product_risk_data(result: dict) -> dict | None:
+    """Read confirmed triggers and unavailable evaluations from a direct product risk result."""
+    data = result.get("data")
+    if not isinstance(data, dict):
+        return None
+
+    tool = result.get("tool_name")
+    if tool == "get_product_risk_explanation" and "product" in data:
+        return data
+    if tool == "get_product_rule_evaluations" and "product_id" in data:
+        evaluations = data.get("evaluations", [])
+        return {
+            "product": {"id": data["product_id"]},
+            "risks": [rule for rule in evaluations if rule["status"] == "triggered"],
+            "not_evaluable": [rule for rule in evaluations if rule["status"] == "not_evaluable"],
+        }
+    return None
+
+
 def _template_answer(question: str, tool_results: list[dict]) -> str:
     """Template-based answer generation (deterministic fallback)."""
     zh = _is_chinese(question)
@@ -979,47 +1005,52 @@ def _template_answer(question: str, tool_results: list[dict]) -> str:
     lines = ["## 结论\n"] if zh else ["## Conclusion\n"]
 
     for result in tool_results:
-        tool = result.get("tool_name", "")
         data = result.get("data")
+        risk_data = _product_risk_data(result)
 
-        if tool == "get_product_risk_explanation" and isinstance(data, dict) and "product" in data:
-            p = data["product"]
-            brand = data.get("brand", {})
-            risks = data.get("risks", [])
-            not_evaluable = data.get("not_evaluable", [])
+        if risk_data is not None:
+            p = risk_data["product"]
+            name = p.get("product_name") or p.get("id")
+            risks = risk_data.get("risks", [])
+            not_evaluable = risk_data.get("not_evaluable", [])
+            conclusion = []
+            if risks:
+                conclusion.append(
+                    f"产品 **{name}** 已触发 {len(risks)} 条风险规则。" if zh
+                    else f"Product **{name}** triggered {len(risks)} risk rule(s)."
+                )
+            if not_evaluable:
+                conclusion.append(
+                    f"数据不足，无法判定 **{name}** 的整体风险。{len(not_evaluable)} 条规则缺少评估所需的数据。" if zh
+                    else f"Cannot determine the overall risk for **{name}**. {len(not_evaluable)} rule(s) lack sufficient data."
+                )
+            elif not risks:
+                conclusion.append(
+                    f"产品 **{name}** 的已评估规则均未触发。" if zh
+                    else f"No risk rules triggered for **{name}** in this evaluation."
+                )
+            lines.append(" ".join(conclusion) + "\n")
 
             if risks:
-                if zh:
-                    lines.append(f"产品 **{p.get('product_name')}** 触发了 {len(risks)} 条风险规则。\n")
-                    lines.append("## 图谱证据\n")
-                    lines.append(f"- 品牌: {brand.get('brand_name', '未知')} | 物种: {p.get('target_species')} | 生命阶段: {p.get('life_stage')}")
-                    lines.append(f"- 蛋白质: {p.get('protein_100g')}g | 脂肪: {p.get('fat_100g')}g | 磷: {p.get('phosphorus_100g')}g")
-                    lines.append("\n## 规则评估\n")
-                else:
-                    lines.append(f"Product **{p.get('product_name')}** triggered {len(risks)} risk rule(s).\n")
-                    lines.append("## Graph Evidence\n")
-                    lines.append(f"- Brand: {brand.get('brand_name', 'Unknown')} | Species: {p.get('target_species')} | Life stage: {p.get('life_stage')}")
-                    lines.append(f"- Protein: {p.get('protein_100g')}g | Fat: {p.get('fat_100g')}g | Phosphorus: {p.get('phosphorus_100g')}g")
-                    lines.append("\n## Rule Evaluation\n")
+                if "product" in data:
+                    brand = risk_data.get("brand", {})
+                    if zh:
+                        lines.append("## 图谱证据\n")
+                        lines.append(f"- 品牌: {brand.get('brand_name', '未知')} | 物种: {p.get('target_species')} | 生命阶段: {p.get('life_stage')}")
+                        lines.append(f"- 蛋白质: {p.get('protein_100g')}g | 脂肪: {p.get('fat_100g')}g | 磷: {p.get('phosphorus_100g')}g")
+                    else:
+                        lines.append("## Graph Evidence\n")
+                        lines.append(f"- Brand: {brand.get('brand_name', 'Unknown')} | Species: {p.get('target_species')} | Life stage: {p.get('life_stage')}")
+                        lines.append(f"- Protein: {p.get('protein_100g')}g | Fat: {p.get('fat_100g')}g | Phosphorus: {p.get('phosphorus_100g')}g")
+                lines.append("\n## 规则评估\n" if zh else "\n## Rule Evaluation\n")
                 for r in risks:
-                    lines.append(f"- **{r.get('rule_name', r.get('name'))}** ({r.get('sev', r.get('severity'))}): {r.get('ev', r.get('evidence', ''))}")
-            else:
-                if zh:
-                    lines.append(f"产品 **{p.get('product_name')}** 未触发任何风险规则。\n")
-                else:
-                    lines.append(f"Product **{p.get('product_name')}** did not trigger any risk rules.\n")
+                    rule_name = r.get("rule_name") or r.get("name") or r.get("rule_id")
+                    lines.append(f"- **{rule_name}** ({r.get('sev', r.get('severity'))}): {r.get('ev', r.get('evidence', ''))}")
 
             if not_evaluable:
-                if zh:
-                    lines.append("\n## 数据不足\n")
-                    for ne in not_evaluable:
-                        lines.append(f"- **{ne['rule_id']}**: {ne['evidence']}")
-                    lines.append("\n以下规则因数据缺失无法评估——未触发不代表产品安全。")
-                else:
-                    lines.append("\n## Data Limitations\n")
-                    for ne in not_evaluable:
-                        lines.append(f"- **{ne['rule_id']}**: {ne['evidence']}")
-                    lines.append("\nThese rules were not triggered due to insufficient data — this does not mean the product is safe.")
+                lines.append("\n## 数据不足\n" if zh else "\n## Data Limitations\n")
+                for rule in not_evaluable:
+                    lines.append(f"- **{rule['rule_id']}**: {rule['evidence']}")
 
         elif isinstance(data, list):
             if not data:
