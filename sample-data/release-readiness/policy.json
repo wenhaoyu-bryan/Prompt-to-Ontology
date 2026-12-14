@@ -1,0 +1,12 @@
+{
+  "policy_id": "prompt-to-ontology-main-v1",
+  "repository": "wenhaoyu-bryan/Prompt-to-Ontology",
+  "branch": "main",
+  "workflow": "ci.yml",
+  "required_checks": [
+    "Backend module checks",
+    "Neo4j integration checks",
+    "Frontend build",
+    "Playwright UI smoke"
+  ]
+}

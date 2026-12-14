@@ -1,6 +1,6 @@
 # Same lamp, same delivery, different return decisions
 
-[简体中文](README.zh-CN.md)
+[简体中文](README.zh-CN.md) · [Install and test this package in a local workspace](../../docs/cli.md#install-a-workspace)
 
 Two customers bought the same **Arc Desk Lamp** (`LT-001`) from the fictional retailer **Northline Home**. Both lamps arrived on November 16 at 12:00 UTC. Both customers requested a return on December 6 at 12:00 UTC, exactly 20 days later. Can both lamps be returned?
 
@@ -14,6 +14,8 @@ Northline Home shortened its return window on November 8, 2026. The order timest
 ## Run the demo
 
 Start Prompt-to-Ontology and open **Retail returns**. Its backend imports the three CSVs and [policies.json](policies.json) into a local runtime snapshot and computes both decisions on request. Open an order's evidence to see the source record and field for its purchase, delivery, policy version, and the calculated deadline. The case requests use [questions.json](questions.json) for their line IDs and request times. [Quick start](../../README.md#quick-start)
+
+For your own store, [import only the three CSVs and policies.json](../../docs/retail-returns-mcp.md#use-your-own-orders). Open `/returns` to check an order line using the actual request time. The bundled questions, rule explanations and verifier are optional.
 
 ## Two more scenarios
 

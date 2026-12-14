@@ -1,0 +1,8 @@
+{
+  "format": "p2o.package.v1",
+  "name": "retail-returns",
+  "version": "1.0.0",
+  "capability": "return-eligibility",
+  "mapping_version": "retail-returns-csv-v1",
+  "evaluation_version": "retail-returns-v1"
+}

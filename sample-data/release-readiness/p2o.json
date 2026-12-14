@@ -1,0 +1,8 @@
+{
+  "format": "p2o.package.v1",
+  "name": "release-readiness",
+  "version": "1.0.0",
+  "capability": "release-readiness",
+  "mapping_version": "github-actions-v1",
+  "evaluation_version": "release-readiness-v1"
+}

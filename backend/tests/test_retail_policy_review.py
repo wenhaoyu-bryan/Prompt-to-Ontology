@@ -128,6 +128,21 @@ class RetailPolicyReviewTests(unittest.TestCase):
         }])
         self.assertNotIn("LINE-C", {case["order_line_id"] for case in impact["cases"]})
 
+    def test_only_the_snapshot_with_attached_cases_can_preview(self):
+        old = self.eligibility("LINE-B")
+        pin = {key: old[key] for key in ("snapshot_id", "evaluation_version")}
+        self.sources.mkdir()
+        for file in ("orders.csv", "order_lines.csv", "fulfillment_events.csv", "policies.json"):
+            shutil.copyfile(FIXTURE / file, self.sources / file)
+        orders = self.sources / "orders.csv"
+        orders.write_text(orders.read_text().replace("T09:00:00Z", "T10:00:00Z"))
+        self.service.import_dataset(self.sources)
+        self.assertEqual(self.client.get(f"{PREFIX}/rule-coverage").json()["rules"], [])
+        self.assertEqual(len(self.client.get(f"{PREFIX}/rule-coverage", params=pin).json()["rules"]), 4)
+        query = {"policy_id": "RET-02", "return_window_days": 21}
+        self.assertEqual(self.client.get(f"{PREFIX}/policy-impact", params=query).status_code, 422)
+        self.assertEqual(self.client.get(f"{PREFIX}/policy-impact", params={**pin, **query}).status_code, 200)
+
     def test_preview_checks_policy_and_snapshot_against_the_requested_version(self):
         baseline = self.eligibility("LINE-B")
         base = {"policy_id": "RET-02", "return_window_days": 21}

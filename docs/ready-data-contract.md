@@ -1,13 +1,6 @@
-# Ready Data Contract for Ontology Runtime
+# Graph payload reference
 
-> This document defines the standard input contract for plugging a domain into Ontology OS.
-> Any domain that satisfies this contract can be loaded, validated, rule-checked, and visualized
-> by the engine without code changes.
-
-**Version:** 1.0
-**Status:** Reference document — no pipeline, no real data sourcing.
-
----
+This reference describes the YAML and graph payload conventions used by the Pet Food workbench. A new domain also needs its own bindings, rule implementation and acceptance checks. See [architecture](architecture.md) for the runtime boundary and [assisted build](assisted-build.md) for supported imports.
 
 ## Table of Contents
 

@@ -185,7 +185,7 @@
           <p class="eyebrow"><svg class="icon" aria-hidden="true"><use href="#i-terminal"></use></svg>$start_label</p>
           <h2 id="start-heading">$start_heading</h2>
           <p id="start-description" class="section-copy">$start_description</p>
-          <a class="text-link" id="cli-guide" href="https://github.com/wenhaoyu-bryan/Prompt-to-Ontology/blob/62a14ea00d729f563eaaab6f7e151942bf704488/docs/cli.md">$cli_guide <svg class="icon" aria-hidden="true"><use href="#i-up"></use></svg></a>
+          <a class="text-link" id="cli-guide" href="$repo/blob/main/docs/cli.md">$cli_guide <svg class="icon" aria-hidden="true"><use href="#i-up"></use></svg></a>
           <a class="text-link" id="mcp-guide" hidden href="$repo/blob/main/docs/retail-returns-mcp.md">$agent_guide <svg class="icon" aria-hidden="true"><use href="#i-up"></use></svg></a>
         </div>
         <div class="terminal">
@@ -198,8 +198,7 @@
             </div>
             <button type="button" id="copy-commands" class="copy-button" aria-label="$copy"><svg class="icon" aria-hidden="true"><use href="#i-copy"></use></svg><span>$copy</span></button>
           </div>
-          <pre id="setup-commands" tabindex="0"><code id="setup-code">git clone --depth 1 --branch codex/release-readiness-p4 \
-  https://github.com/wenhaoyu-bryan/Prompt-to-Ontology.git p2o-cli
+          <pre id="setup-commands" tabindex="0"><code id="setup-code">git clone --depth 1 $repo.git p2o-cli
 cd p2o-cli
 python3 -m venv .venv
 . .venv/bin/activate

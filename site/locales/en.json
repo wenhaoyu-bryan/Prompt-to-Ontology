@@ -32,7 +32,7 @@
   "workbench_guide": "Product guide",
   "start_label": "Quick start",
   "start_heading": "Check this order in your terminal",
-  "start_description": "The CLI preview needs Git and Python 3.11+ on macOS or Linux. Once installed, it works offline without Docker, a server or a model key.",
+  "start_description": "The CLI needs Git and Python 3.11+ on macOS or Linux. Once installed, it works offline without Docker, a server or a model key.",
   "agent_guide": "MCP setup guide",
   "setup_selector": "Local setup",
   "copy": "Copy",
@@ -152,7 +152,7 @@
       "many": "{count} decisions change: {changes}.",
       "line": "{id} ({before} → {after})"
     },
-    "cli_detail": "For {id}, expect {status} under the current policy. The 21-day draft stays in the browser. The CLI versions sample data separately, so snapshot IDs differ."
+    "cli_detail": "For {id}, expect {status} under the current policy. The 21-day draft stays in the browser. Use the same sample revision to compare snapshot and evidence IDs."
   },
   "preview_note": "Preview only. The active policy stays unchanged.",
   "cli_guide": "CLI guide and release checks",

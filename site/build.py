@@ -30,8 +30,8 @@ from retail_returns.service import (  # noqa: E402
     OrderLine,
     PolicyVersion,
     UtcTimestamp,
+    bind_returns,
     build_snapshot,
-    evaluate,
     policy_at_purchase,
     read_dataset,
 )
@@ -52,7 +52,8 @@ def source_revision(ref: str) -> str:
         text=True,
     ).strip()
     inputs = [SAMPLE / name for name in (*CSV_IDS, POLICIES, "questions.json", "rules.json")]
-    inputs.extend(ROOT / "backend" / "retail_returns" / name for name in ("service.py", "snapshots.py"))
+    inputs.extend(ROOT / "backend" / "retail_returns" / name for name in ("service.py", "snapshots.py", "fields.py", "examples.py", "lookup.py"))
+    inputs.extend(ROOT / "backend" / "p2o" / name for name in ("execution.py", "rules.py", "storage.py"))
     for path in inputs:
         tracked = subprocess.check_output(
             ["git", "show", f"{revision}:{path.relative_to(ROOT).as_posix()}"], cwd=ROOT
@@ -131,6 +132,8 @@ def demo_data(revision: str) -> dict:
     ]
     draft = dataset.model_copy(update={"policies": dataset.policies.model_copy(update={"versions": versions})})
     draft.validate_deadlines()
+    check = bind_returns(dataset, snapshot)
+    preview_check = bind_returns(draft, build_snapshot(draft).provenance())
 
     records = source_records(revision)
     questions = json.loads((SAMPLE / "questions.json").read_bytes())["questions"]
@@ -139,8 +142,8 @@ def demo_data(revision: str) -> dict:
     for question in questions:
         requested_at = utc_timestamp.validate_python(question["requested_at"])
         for line_id in question["order_line_ids"]:
-            current = evaluate(dataset, line_id, requested_at, provenance=snapshot)
-            preview = evaluate(draft, line_id, requested_at, provenance=snapshot)
+            current = check(line_id, requested_at)
+            preview = preview_check(line_id, requested_at)
             sources = {
                 key: records[record["file"]][record["record_id"]]
                 for key, record in current.evidence.model_dump().items()

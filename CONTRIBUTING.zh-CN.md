@@ -13,9 +13,11 @@
 | `ontology/` 与 `sample-data/` | 本体运行时定义，以及公开输入和验收样例。SQLite 文件、Neo4j 数据和生成状态留在本地运行环境。 |
 | `docs/`、`media/` 与 `scripts/` | 产品和开发文档、公开视频素材、仓库级自动化。 |
 
-退货案例用 SQLite 保存版本化输入。退货 MCP 在 Compose 中独立运行，复用后端镜像，通过 FastAPI 调用退货判定。Pet Food 工作台从 `ontology/pet_food/` 读取 YAML 定义，图谱实例存放在 Neo4j。[MCP 契约](docs/retail-returns-mcp.md#tool-contract) · [本体运行时](docs/ontology-kernel.md)
+退货案例用 SQLite 保存版本化输入。退货 MCP 在 Compose 中独立运行，复用后端镜像，通过 FastAPI 调用退货判定。Pet Food 工作台从 `ontology/pet_food/` 读取 YAML 定义，图谱实例存放在 Neo4j。[MCP 契约](docs/retail-returns-mcp.md#tool-contract) · [本体运行时](docs/graph/ontology-kernel.md)
 
 ## 本地启动
+
+只开发[本地 CLI](docs/cli.md) 时，在 Python 3.11 或更新版本的虚拟环境里执行 `python -m pip install .`。命令入口和[执行契约](backend/p2o/execution.py)位于 `backend/p2o/`。`pyproject.toml` 列出了打包范围，CI 会在源码目录外测试安装后的命令。
 
 安装 Git 和 Docker Compose v2 后，从仓库根目录运行以下命令。
 

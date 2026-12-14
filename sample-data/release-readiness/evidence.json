@@ -1,0 +1,88 @@
+{
+  "repository": "wenhaoyu-bryan/Prompt-to-Ontology",
+  "captured_at": "2026-12-14T05:44:15.971283Z",
+  "commit": "a0f4aa7d964f4c8195c251311f4697fe2756782e",
+  "main_sha": "a0f4aa7d964f4c8195c251311f4697fe2756782e",
+  "versions": {
+    "VERSION": "0.4.1",
+    "frontend/package.json": "0.4.1",
+    "frontend/package-lock.json": "0.4.1",
+    "frontend/package-lock.json#packages-root": "0.4.1"
+  },
+  "tags": {
+    "archive/v0.1.0": "b504c893da381da397be5a95686e318228ecfb44",
+    "archive/v0.10.0": "edb103f51c36ce8b7357a483ee9805abc040a73d",
+    "archive/v0.11.0": "f55b0ca0e8d5b63283c0ac1ecf0fa20de35878b3",
+    "archive/v0.2.0": "1a6d9b73b7b4cf6d6999bd2232ddc75354e1a36d",
+    "archive/v0.3.0": "48355dd0d5ac7fa5fd9cb95d979e2d3b13856de3",
+    "archive/v0.3.1": "a27366625cdd14ef8c9902f93b7737df41f49226",
+    "archive/v0.4.0": "5605ff9a58f9becaf1e7342ae432795e976dda4d",
+    "archive/v0.5.0": "d580e1ee0bd16752dbe09f180adec25187f9b69b",
+    "archive/v0.6.0": "677f9ec181f95e34abbf166c3855e2d1ee4e57fc",
+    "archive/v0.7.0": "f7cd1a4d817e7660e569a5258ccb1b5b882f27f1",
+    "archive/v0.8.0": "d64e4684c3a80661b16a5f8af1958338b74b9495",
+    "archive/v0.9.0": "681bd15414f83977bbc2dbf2d55f3c7f4d49d545",
+    "v0.4.0": "d0dac06771058d0dfdcaaa6f03cb790ec45d592a",
+    "v0.4.1": "cd243b81ce5968d95f22f7a36c9a9d0251af13e7"
+  },
+  "legacy_tags": {
+    "v0.1.0": "b504c893da381da397be5a95686e318228ecfb44",
+    "v0.10.0": "edb103f51c36ce8b7357a483ee9805abc040a73d",
+    "v0.11.0": "f55b0ca0e8d5b63283c0ac1ecf0fa20de35878b3",
+    "v0.2.0": "1a6d9b73b7b4cf6d6999bd2232ddc75354e1a36d",
+    "v0.3.0": "48355dd0d5ac7fa5fd9cb95d979e2d3b13856de3",
+    "v0.3.1": "a27366625cdd14ef8c9902f93b7737df41f49226",
+    "v0.4.0": "5605ff9a58f9becaf1e7342ae432795e976dda4d",
+    "v0.5.0": "d580e1ee0bd16752dbe09f180adec25187f9b69b",
+    "v0.6.0": "677f9ec181f95e34abbf166c3855e2d1ee4e57fc",
+    "v0.7.0": "f7cd1a4d817e7660e569a5258ccb1b5b882f27f1",
+    "v0.8.0": "d64e4684c3a80661b16a5f8af1958338b74b9495",
+    "v0.9.0": "681bd15414f83977bbc2dbf2d55f3c7f4d49d545"
+  },
+  "published": [
+    "v0.4.0",
+    "v0.4.1"
+  ],
+  "run": {
+    "id": 49062331475,
+    "attempt": 1,
+    "head_sha": "a0f4aa7d964f4c8195c251311f4697fe2756782e",
+    "event": "push",
+    "branch": "main",
+    "workflow": "ci.yml",
+    "status": "completed",
+    "conclusion": "success",
+    "jobs": [
+      {
+        "id": 150916596062,
+        "name": "Backend module checks",
+        "status": "completed",
+        "conclusion": "success"
+      },
+      {
+        "id": 150916596179,
+        "name": "Frontend build",
+        "status": "completed",
+        "conclusion": "success"
+      },
+      {
+        "id": 150916596134,
+        "name": "Neo4j integration checks",
+        "status": "completed",
+        "conclusion": "success"
+      },
+      {
+        "id": 150916595954,
+        "name": "Playwright UI smoke",
+        "status": "completed",
+        "conclusion": "success"
+      }
+    ]
+  },
+  "protected_checks": [
+    "Backend module checks",
+    "Neo4j integration checks",
+    "Frontend build",
+    "Playwright UI smoke"
+  ]
+}

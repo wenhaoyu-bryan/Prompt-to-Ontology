@@ -1,6 +1,6 @@
 # 同款台灯，同一时间送达，退货结果却不同
 
-[English](README.md)
+[English](README.md) · [在独立工作区安装和测试这个业务包](../../docs/cli.md#install-a-workspace)
 
 两位顾客在虚构店铺 **Northline Home** 买了同一款 **Arc Desk Lamp** 台灯（`LT-001`）。两盏灯都在 11 月 16 日 12:00 UTC 送达，顾客都在整整 20 天后的 12 月 6 日 12:00 UTC 申请退货。两单都能退吗？
 
@@ -14,6 +14,8 @@ Northline Home 在 2026 年 11 月 8 日缩短了退货期限。订单的下单�
 ## 运行演示
 
 启动 Prompt-to-Ontology，打开**电商退货**。后端把三张 CSV 和 [policies.json](policies.json) 导入本地运行时，再按请求计算两单的判定。打开订单详情可查看下单、签收和政策版本的来源，以及计算出的截止日。案例的订单行 ID 和申请时间来自 [questions.json](questions.json)。 [快速开始](../../README.zh-CN.md#快速开始)
+
+使用自己的订单时，[只需三张 CSV 和 policies.json](../../docs/retail-returns-mcp.md#use-your-own-orders)。在 `/returns` 输入订单明细 ID 和 UTC 申请时间即可查询。演示题、验收说明和标准答案均可省略。
 
 ## 另外两个场景
 
