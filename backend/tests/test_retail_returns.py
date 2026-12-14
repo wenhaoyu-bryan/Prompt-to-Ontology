@@ -125,6 +125,31 @@ class RetailReturnsTests(unittest.TestCase):
         self.assertNotEqual(updated["snapshot_id"], ontology["snapshot_id"])
         self.assertEqual(updated["types"][3]["records"][1]["return_window_days"], 21)
 
+    def test_workspace_selection_resolves_only_related_lines(self):
+        for kind, record, expected in [
+            ("OrderLine", "LINE-C", ["LINE-C"]),
+            ("FulfillmentEvent", "EV-C-SHIP", ["LINE-C"]),
+            ("Order", "ORD-D", ["LINE-D1", "LINE-D2"]),
+            ("PolicyVersion", "RET-01", ["LINE-A"]),
+        ]:
+            with self.subTest(record=record):
+                response = self.client.get(URL, params={"node_type": kind, "node": record})
+                self.assertEqual(response.status_code, 200, response.text)
+                cases = response.json()["cases"]
+                self.assertEqual([case["order_line_id"] for case in cases], expected)
+                for case in cases:
+                    self.assertEqual(case, self.eligibility(case["order_line_id"]).json())
+
+    def test_unknown_or_incomplete_selection_never_shows_the_default_pair(self):
+        for params, status in [
+            ({"node": "GONE", "node_type": "OrderLine"}, 404),
+            ({"node": "LINE-C", "node_type": "Order"}, 404),
+            ({"node_type": "OrderLine"}, 422),
+            ({"node": "LINE-C", "node_type": "PetFoodProduct"}, 422),
+        ]:
+            with self.subTest(params=params):
+                self.assertEqual(self.client.get(URL, params=params).status_code, status)
+
     def test_single_line_matches_comparison_and_links_to_same_request(self):
         for case in self.comparison()["cases"]:
             with self.subTest(line=case["order_line_id"]):

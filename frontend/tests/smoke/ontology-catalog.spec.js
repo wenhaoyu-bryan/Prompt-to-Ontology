@@ -38,6 +38,8 @@ test("creating a different domain saves its own blank model and definitions", as
   const id = new URL(page.url()).searchParams.get("ontology");
   expect(id).toMatch(/^ont_[a-f0-9]{32}$/);
   await expect(page.getByRole("menuitem", { name: /Object Explorer$/ })).toHaveAttribute("aria-disabled", "true");
+  await page.getByRole("menuitem", { name: /Governance & tools/ }).click();
+  await expect(page.getByRole("menuitem", { name: /Graph Governance/ })).toHaveAttribute("aria-disabled", "true");
 
   await page.getByRole("button", { name: "New object type", exact: true }).click();
   const object = page.getByRole("dialog", { name: "New object type" });
@@ -58,4 +60,43 @@ test("creating a different domain saves its own blank model and definitions", as
   await expect(page.getByRole("row", { name: new RegExp(name) })).toContainText("In design");
   await page.goto(`/objects?ontology=${id}`);
   await expect(page.getByText("This view does not support this ontology or its snapshot.")).toBeVisible();
+});
+
+test("retail selections survive rules, reload, sources and graph navigation", async ({ page }) => {
+  await signIn(page);
+  await page.getByRole("link", { name: "Return policies", exact: true }).click();
+  const main = page.getByRole("main");
+  await main.getByRole("button", { name: "EV-C-SHIP", exact: true }).click();
+  await page.getByRole("button", { name: "View rules", exact: true }).click();
+  const row = main.getByRole("row", { name: /LINE-C/ });
+  await expect(row).toContainText("Undetermined");
+  await expect(main.getByRole("row", { name: /LINE-[AB]/ })).toHaveCount(0);
+  await page.reload();
+  await expect(row).toContainText("Undetermined");
+  await main.getByRole("link", { name: "View sources" }).click();
+  await main.getByRole("link", { name: "View objects" }).click();
+  const drawer = page.getByRole("dialog", { name: /EV-C-SHIP/ });
+  await drawer.getByRole("button", { name: "View graph" }).click();
+  await expect(main.locator(".graph-inspector-title")).toHaveText("EV-C-SHIP");
+  await main.getByRole("button", { name: /Shipment event LINE-C/ }).click();
+  await page.getByRole("menuitem", { name: /Rules & validation/ }).click();
+  await expect(row).toContainText("Undetermined");
+  expect(new URL(page.url()).searchParams.get("node")).toBe("LINE-C");
+  await page.goto("/rule-studio?ontology=retail-returns&node_type=OrderLine&node=GONE");
+  await expect(main.getByText("This record is not in the current snapshot.")).toBeVisible();
+  await expect(main.getByRole("row", { name: /LINE-/ })).toHaveCount(0);
+});
+
+test("retail and unrecognized scopes cannot load the reference governance tool", async ({ page }) => {
+  await signIn(page);
+  const calls = [];
+  page.on("request", (request) => {
+    const path = new URL(request.url()).pathname;
+    if (path.startsWith("/api/") && path !== "/api/ontology/catalog") calls.push(path);
+  });
+  for (const query of ["ontology=retail-returns", "ontology=missing", "snapshot_id=partial"]) {
+    await page.goto("/graph-governance?" + query);
+    await expect(page.getByRole("main")).toContainText(/does not support|could not be found/);
+  }
+  expect(calls).toEqual([]);
 });

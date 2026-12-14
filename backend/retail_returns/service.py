@@ -157,6 +157,10 @@ class OrderLineNotFoundError(LookupError):
     pass
 
 
+class RecordNotFoundError(LookupError):
+    pass
+
+
 class ReturnBeforeOrderError(ValueError):
     pass
 
@@ -232,6 +236,32 @@ class Dataset(BaseModel):
             line_ids.append(line_id)
         require_unique(line_ids, "order line in the comparison")
         return self
+
+    def related_lines(self, node: str, node_type: str | None) -> list[str]:
+        """Resolve an object within this snapshot, including every line on an order."""
+        collections = {
+            "OrderLine": self.order_lines,
+            "FulfillmentEvent": self.events,
+            "Order": self.orders,
+            "PolicyVersion": {policy.policy_id: policy for policy in self.policies.versions},
+        }
+        matches = [kind for kind, records in collections.items()
+                   if (node_type is None or kind == node_type) and node in records]
+        if not matches:
+            raise RecordNotFoundError("Record not found in this snapshot")
+        if len(matches) != 1:
+            raise SnapshotRequestError("Specify node_type for an ambiguous record ID")
+        kind = matches[0]
+        if kind == "OrderLine":
+            return [node]
+        if kind == "FulfillmentEvent":
+            return [self.events[node].order_line_id]
+        if kind == "Order":
+            return [line.order_line_id for line in self.order_lines.values() if line.order_id == node]
+        return [
+            line.order_line_id for line in self.order_lines.values()
+            if policy_at_purchase(self.policies.versions, self.orders[line.order_id].ordered_at).policy_id == node
+        ]
 
     def validate_deadlines(self) -> None:
         for event in self.events.values():
@@ -449,16 +479,21 @@ class RetailReturnsService:
         snapshot = self.load_snapshot(snapshot_id, evaluation_version)
         return evaluate(snapshot.dataset, order_line_id, requested_at, provenance=snapshot.provenance())
 
-    def comparison(self) -> Comparison:
+    def comparison(self, *, node: str | None = None, node_type: str | None = None) -> Comparison:
         snapshot = self.load_snapshot()
         dataset = snapshot.dataset
         provenance = snapshot.provenance()
+        if node_type is not None and node is None:
+            raise SnapshotRequestError("Provide a node with node_type")
+        line_ids = (dataset.related_lines(node, node_type) if node is not None
+                    else [case.order_line_ids[0] for case in dataset.comparison])
+        requested_at = dataset.comparison[0].requested_at
         return Comparison(
             **provenance.model_dump(),
             store=dataset.policies.shop,
-            requested_at=dataset.comparison[0].requested_at,
+            requested_at=requested_at,
             cases=[
-                evaluate(dataset, case.order_line_ids[0], case.requested_at, provenance=provenance)
-                for case in dataset.comparison
+                evaluate(dataset, line_id, requested_at, provenance=provenance)
+                for line_id in line_ids
             ],
         )

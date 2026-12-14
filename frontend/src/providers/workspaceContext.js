@@ -2,11 +2,10 @@ import { useEffect, useState } from "react";
 import { api } from "./dataProvider";
 
 export const RETAIL_ONTOLOGY = "retail-returns";
-const DATA_FIELDS = ["snapshot_id", "evaluation_version", "order_line_id", "requested_at"];
-// These tools still read the reference graph even when opened from another ontology.
-export const REFERENCE_GRAPH_TOOLS = ["/dashboard", "/agent", "/verified-qa"];
+const DATA_FIELDS = ["snapshot_id", "evaluation_version", "order_line_id", "requested_at", "node", "node_type"];
+// These tools all operate on the reference runtime until they support workspace bindings.
 export const TOOL_ROUTES = [
-  ...REFERENCE_GRAPH_TOOLS, "/review", "/graph-governance", "/agent-traces",
+  "/dashboard", "/agent", "/verified-qa", "/review", "/graph-governance", "/agent-traces",
 ];
 const WORK_PAGES = new Set([
   "/schema", "/workspace/sources", "/pipeline", "/objects", "/graph", "/rule-studio", "/returns",
@@ -39,21 +38,21 @@ export function workspacePath(path, context, extra = {}) {
 }
 
 export function useRetailWorkspace(context, enabled = true) {
-  const { snapshot_id, evaluation_version, order_line_id, requested_at } = context;
+  const { snapshot_id, evaluation_version, order_line_id, requested_at, node, node_type } = context;
   const [result, setResult] = useState(null);
   const [attempt, setAttempt] = useState(0);
   const hasDecision = [snapshot_id, evaluation_version, order_line_id, requested_at].some((value) => value !== null);
   const validQuery = !hasDecision || (order_line_id && requested_at &&
     ((snapshot_id === null && evaluation_version === null) || (snapshot_id && evaluation_version)));
-  const scope = hasDecision ? "decision" : "comparison";
-  const requestKey = JSON.stringify([snapshot_id, evaluation_version, order_line_id, requested_at, attempt]);
+  const scope = hasDecision ? "decision" : node != null || node_type != null ? "selection" : "comparison";
+  const requestKey = JSON.stringify([snapshot_id, evaluation_version, order_line_id, requested_at, node, node_type, attempt]);
 
   useEffect(() => {
     if (!enabled || !validQuery) return;
     const controller = new AbortController();
     const url = hasDecision ? "/retail-returns/eligibility" : "/retail-returns/comparison";
     api.get(url, {
-      params: hasDecision ? { snapshot_id, evaluation_version, order_line_id, requested_at } : undefined,
+      params: hasDecision ? { snapshot_id, evaluation_version, order_line_id, requested_at } : { node, node_type },
       signal: controller.signal,
     }).then(({ data }) => {
       if (controller.signal.aborted) return;
@@ -64,7 +63,7 @@ export function useRetailWorkspace(context, enabled = true) {
       if (!controller.signal.aborted) setResult({ requestKey, capsule: null, error: error.response?.status ?? 0 });
     });
     return () => controller.abort();
-  }, [enabled, evaluation_version, hasDecision, order_line_id, requestKey, requested_at, snapshot_id, validQuery]);
+  }, [enabled, evaluation_version, hasDecision, order_line_id, requestKey, requested_at, snapshot_id, node, node_type, validQuery]);
 
   const current = enabled && result?.requestKey === requestKey ? result : null;
   return {

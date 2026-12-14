@@ -23,8 +23,7 @@ export default function ObjectsPage() {
   const [params] = useSearchParams();
   const context = readWorkspaceContext(params);
   if (context?.ontology === RETAIL_ONTOLOGY) {
-    return <WorkspaceObjects key={params.toString()} context={context}
-      nodeId={params.get('node')} nodeType={params.get('node_type')} />;
+    return <WorkspaceObjects context={context} nodeId={context.node} nodeType={context.node_type} />;
   }
   return <LegacyObjectsPage />;
 }

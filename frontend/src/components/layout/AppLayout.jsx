@@ -43,7 +43,6 @@ import {
   readWorkspaceContext,
   RETAIL_ONTOLOGY,
   TOOL_ROUTES,
-  REFERENCE_GRAPH_TOOLS,
   workspacePath,
   workspaceReturnLocation,
 } from "../../providers/workspaceContext";
@@ -96,6 +95,7 @@ function WorkspaceLayout() {
     currentContext.ontology !== RETAIL_ONTOLOGY && currentContext.ontology !== REFERENCE_ONTOLOGY &&
     !selectedOntology;
   const unknownOntology = requiresCatalog && !catalogLoading && !catalogError;
+  const referenceToolsAvailable = !isRetail && (navContext.ontology === null || navContext.ontology === REFERENCE_ONTOLOGY);
   const draftNavigation = navigationOntology?.kind === "draft";
   const selectedDraft = selectedOntology?.kind === "draft";
   const hasDecisionScope = [
@@ -105,8 +105,9 @@ function WorkspaceLayout() {
     currentContext.requested_at,
   ].some((value) => value !== null);
   const unsupportedScope =
+    (isReturns && currentContext.ontology !== null && currentContext.ontology !== RETAIL_ONTOLOGY) ||
     (currentContext.ontology === RETAIL_ONTOLOGY && !WORKSPACE_ROUTES.includes(currentKey) && !isReturns) ||
-    (isWorkspacePage && currentContext.ontology !== RETAIL_ONTOLOGY && hasDecisionScope) ||
+    (!isReturns && currentContext.ontology !== RETAIL_ONTOLOGY && hasDecisionScope) ||
     (selectedDraft && currentKey !== "/schema");
   const navPage = TOOL_ROUTES.includes(currentKey) ? currentKey : returnLocation?.pathname || currentKey;
   const [openKeys, setOpenKeys] = useState(() => defaultOpenKeys(navPage));
@@ -173,16 +174,15 @@ function WorkspaceLayout() {
   function navigateMenu({ key }) {
     setDrawerOpen(false);
     if (key === currentKey) return;
+    if (TOOL_ROUTES.includes(key) && !referenceToolsAvailable) return;
     if (key === "/workspace" || key === "/models" || TOOL_ROUTES.includes(key)) {
       navigate(key, { state: { workspaceReturn: returnLocation } });
       return;
     }
     if (WORKSPACE_ROUTES.includes(key) || key === "/pipeline") {
-      const selection = { node: navSearch.get("node"), node_type: navSearch.get("node_type") };
       navigate(workspacePath(
         key,
         isRetail ? { ...navContext, ontology: RETAIL_ONTOLOGY } : navContext,
-        selection,
       ));
       return;
     }
@@ -222,7 +222,10 @@ function WorkspaceLayout() {
       key: "tools",
       icon: <SafetyOutlined />,
       label: zh ? "治理与调试" : "Governance & tools",
-      children: tools,
+      children: referenceToolsAvailable ? tools : tools.map((tool) => ({
+        ...tool, disabled: true,
+        title: zh ? "此工具仅适用于宠物食品本体" : "This tool is only available for Pet Food",
+      })),
     },
     {
       key: "group-platform",
@@ -240,7 +243,7 @@ function WorkspaceLayout() {
     "/models": modelsItem.label,
   }[currentKey] || workspaceItems.find((item) => item.key === currentKey)?.label || t("app.name");
   // Scope describes the data a tool actually reads, independent of the navigation tree.
-  const breadcrumbScope = REFERENCE_GRAPH_TOOLS.includes(currentKey) ? labelFor(REFERENCE_ONTOLOGY) :
+  const breadcrumbScope = TOOL_ROUTES.includes(currentKey) && !unsupportedScope && !unknownOntology ? labelFor(REFERENCE_ONTOLOGY) :
     (!isMobile && ((!isReturns && !isWorkspaceHome) || sidebarCollapsed) ? t("app.name") : null);
 
   const userMenuItems = [

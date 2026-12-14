@@ -36,7 +36,10 @@ function edgeMatches(step, edge) {
 export default function GraphPage() {
   const [params] = useSearchParams();
   const context = readWorkspaceContext(params);
-  if (context?.ontology === RETAIL_ONTOLOGY) return <WorkspaceGraph key={params.toString()} context={context} />;
+  if (context?.ontology === RETAIL_ONTOLOGY) {
+    const { order_line_id, requested_at, snapshot_id, evaluation_version } = context;
+    return <WorkspaceGraph key={JSON.stringify([order_line_id, requested_at, snapshot_id, evaluation_version])} context={context} />;
+  }
   return <GraphView />;
 }
 
@@ -52,7 +55,7 @@ function GraphView({ evidence = null }) {
   const zh = i18n.language.startsWith('zh');
   const { token } = theme.useToken();
   const { mode: themeMode } = useThemeContext();
-  const [params] = useSearchParams();
+  const [params, setParams] = useSearchParams();
   const navigate = useNavigate();
   const questionId = evidence ? null : params.get('question');
   const initialLabel = params.get('node');
@@ -156,7 +159,24 @@ function GraphView({ evidence = null }) {
   const selectedNode = graph.nodes.find(node => node.id === selectedId);
   const selectedEdge = graph.links.find(edge => edge.id === selectedEdgeId);
   const visibleMatches = match.edges.filter(edge => displayed.links.some(item => item.id === edge.id));
-  const selectNode = useCallback((id, focus = false) => { setSelectedId(id); setSelectedEdgeId(null); if (focus) setMode('local'); }, []);
+  const selectNode = useCallback((id, focus = false) => {
+    setSelectedId(id);
+    setSelectedEdgeId(null);
+    if (focus) setMode('local');
+    if (!hasEvidence) return;
+    const node = graph.nodes.find(item => item.id === id);
+    setParams(previous => {
+      const next = new URLSearchParams(previous);
+      if (node) {
+        next.set('node', node.label);
+        next.set('node_type', node.objectType);
+      } else {
+        next.delete('node');
+        next.delete('node_type');
+      }
+      return next;
+    }, { replace: true });
+  }, [hasEvidence, graph.nodes, setParams]);
   const selectEdge = useCallback(id => { setSelectedEdgeId(id); }, []);
   const drawerNode = drawer?.kind === 'node' ? graph.nodes.find(node => node.id === drawer.id) : null;
   const drawerEdge = drawer?.kind === 'edge' ? graph.links.find(edge => edge.id === drawer.id) : null;
@@ -186,7 +206,7 @@ function GraphView({ evidence = null }) {
     </header>
     <div className="graph-toolbar">
       <Select className="graph-search" showSearch allowClear suffixIcon={<SearchOutlined />} aria-label={zh ? '查找对象' : 'Find an object'} placeholder={zh ? '搜索对象名称或 ID' : 'Search objects by name or ID'} value={selectedId || undefined}
-        optionFilterProp="label" onChange={value => value ? selectNode(value, true) : (setSelectedId(null), setMode('global'))}
+        optionFilterProp="label" onChange={value => value ? selectNode(value, true) : (selectNode(null), setMode('global'))}
         options={graph.nodes.map(node => ({ value: node.id, label: evidence ? `${node.label} · ${labelForType(node.objectType)}` : `${node.label || node.id} · ${node.id}` }))} />
       <Space.Compact className="graph-view-switch"><Button type={mode === 'global' ? 'primary' : 'default'} onClick={() => setMode('global')}>{zh ? '全图' : 'Overview'}</Button>
         <Button type={mode === 'local' ? 'primary' : 'default'} disabled={!selectedId} onClick={() => setMode('local')}>{zh ? '聚焦分析' : 'Focus'}</Button></Space.Compact>

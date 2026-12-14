@@ -89,6 +89,8 @@ export function RetailRulesWorkspace({ context }) {
   const draftKey = [
     capsule?.snapshot_id,
     capsule?.evaluation_version,
+    context.node_type,
+    context.node,
     context.order_line_id,
     context.requested_at,
   ].join(":");
@@ -104,7 +106,9 @@ export function RetailRulesWorkspace({ context }) {
     <Alert
       showIcon
       type="error"
-      title={error === 409 || error === 410
+      title={error === 404 && scope === "selection"
+        ? (zh ? "当前快照中找不到此记录。" : "This record is not in the current snapshot.")
+        : error === 409 || error === 410
         ? (zh ? "此链接的快照或判定版本不可用" : "The linked snapshot or evaluator version is unavailable")
         : (zh ? "无法加载此上下文的判定" : "Could not load this decision context")}
       action={error === 0 || error >= 500 ? (
@@ -145,6 +149,9 @@ export function RetailRulesWorkspace({ context }) {
               <Space orientation="vertical" size={16} style={{ width: "100%" }}>
                 {loadState || (
                   <Card size="small" title={zh ? "当前上下文的判定" : "Decisions in this context"}>
+                    {scope === "selection" && <Text type="secondary">
+                      {context.node} · {zh ? "申请时间" : "Requested at"} <DateValue value={capsule.requested_at} zh={zh} detailed />
+                    </Text>}
                     <Table
                       size="small"
                       rowKey="order_line_id"

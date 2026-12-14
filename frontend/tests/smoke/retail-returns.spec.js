@@ -255,7 +255,7 @@ test("the ontology list keeps the same navigation and can reopen the pinned work
 });
 
 
-test("governance opens from Agents & models without losing pinned workspace navigation", async ({ page, request }) => {
+test("reference tools stay disabled through global settings while navigation retains the retail pin", async ({ page, request }) => {
   const response = await request.get("/api/retail-returns/eligibility", {
     params: { order_line_id: "LINE-B", requested_at: "2026-12-06T12:00:00Z" },
   });
@@ -274,8 +274,10 @@ test("governance opens from Agents & models without losing pinned workspace navi
   const governance = page.getByRole("menuitem", { name: /Governance & tools/ });
   await governance.click();
   await expect(governance).toHaveAttribute("aria-expanded", "true");
-  await page.getByRole("menuitem", { name: /Review Queue/ }).click();
-  await expect(page).toHaveURL(/\/review$/);
+  for (const name of [/Review Queue/, /Graph Governance/, /Dashboard/, /Agent Traces/]) {
+    await expect(page.getByRole("menuitem", { name })).toHaveAttribute("aria-disabled", "true");
+  }
+  await expect(page).toHaveURL(/\/models$/);
 
   await page.getByRole("menuitem", { name: /Graph Explorer/ }).click();
   await expect(page).toHaveURL(/\/graph\?/);

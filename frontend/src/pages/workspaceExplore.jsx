@@ -168,9 +168,7 @@ export function WorkspaceObjects({ context, nodeId, nodeType }) {
   const { graph, loading, error, scope, reload } = useRetailBrowse(context, zh);
   const [type, setType] = useState(nodeType || '');
   const [query, setQuery] = useState('');
-  const [selection, setSelection] = useState({ label: nodeId, objectType: nodeType });
-  const selected = graph.nodes.find(node => node.label === selection?.label &&
-    (!selection.objectType || node.objectType === selection.objectType));
+  const selected = graph.nodes.find(node => node.label === nodeId && (!nodeType || node.objectType === nodeType));
   const selectedNodeIsMissing = !loading && error === null && nodeId && !graph.nodes.some(node =>
     node.label === nodeId && (!nodeType || node.objectType === nodeType));
   const types = [...new Set(graph.nodes.map(node => node.objectType))];
@@ -180,7 +178,7 @@ export function WorkspaceObjects({ context, nodeId, nodeType }) {
   const columns = [
     { title: t('common.id'), dataIndex: 'label', key: 'label', render: (_, node) => (
       <Button type="link" size="small" style={{ paddingInline: 0 }}
-        onClick={() => setSelection(node)}>{node.label}</Button>
+        onClick={() => navigate(evidencePath('/objects', context, node), { replace: true })}>{node.label}</Button>
     ) },
     { title: t('common.type'), dataIndex: 'objectType', key: 'type', render: value => <Tag>{evidenceTypeLabel(value, zh)}</Tag> },
     { title: zh ? '来源文件' : 'Source file', key: 'source', responsive: ['md'], render: (_, node) => <Text code>{node.source.file}</Text> },
@@ -217,7 +215,8 @@ export function WorkspaceObjects({ context, nodeId, nodeType }) {
       </Card>
     )}
     {selected && <Drawer title={<Space><span>{selected.label}</span><Tag>{evidenceTypeLabel(selected.objectType, zh)}</Tag></Space>}
-      open onClose={() => setSelection(null)} size="min(480px, 100vw)"
+      open onClose={() => navigate(workspacePath('/objects', context, { node: null, node_type: null }), { replace: true })}
+      size="min(480px, 100vw)"
       extra={<Button icon={<BranchesOutlined />}
         onClick={() => navigate(evidencePath('/graph', context, selected))}>{zh ? '查看图谱' : 'View graph'}</Button>}>
       <EvidenceProperties node={selected} zh={zh} />
