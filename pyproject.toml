@@ -20,6 +20,7 @@ pattern = '^(?P<version>\d+\.\d+\.\d+)\s*$'
 [tool.hatch.build]
 only-include = [
   "backend/p2o",
+  "backend/release_readiness",
   "backend/retail_returns/__init__.py",
   "backend/retail_returns/examples.py",
   "backend/retail_returns/fields.py",

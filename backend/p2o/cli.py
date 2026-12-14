@@ -2,7 +2,7 @@
 
 import argparse
 import csv
-from datetime import datetime
+from datetime import datetime, timezone
 from importlib.metadata import PackageNotFoundError, version
 import json
 from pathlib import Path
@@ -17,20 +17,21 @@ from p2o.execution import (
     ExecutionRequest,
     SnapshotRequestError,
     SnapshotUnavailableError,
+    SubjectNotFoundError,
 )
 from p2o.workspace import WorkspaceError
-from p2o.packages import AcceptanceError
-from retail_returns.package import Package, ReturnsWorkspace
-from retail_returns.service import (
-    RETURN_ELIGIBILITY,
-    OrderLineNotFoundError,
-    ReturnBeforeOrderError,
-    build_snapshot,
-    check_returns,
-    read_dataset,
-    read_snapshot,
-)
-from retail_returns.snapshots import SnapshotStore
+from p2o.packages import AcceptanceError, installed_name, manifest_name
+
+
+def adapter_for(name):
+    # Fixed, lazy imports. Manifests never supply executable module names.
+    if name == "retail-returns":
+        from retail_returns.package import ReturnsWorkspace
+        return ReturnsWorkspace
+    if name == "release-readiness":
+        from release_readiness.package import ReleaseWorkspace
+        return ReleaseWorkspace
+    raise ValueError(f"Unsupported package type: {name}")
 
 
 class Parser(argparse.ArgumentParser):
@@ -38,10 +39,10 @@ class Parser(argparse.ArgumentParser):
         raise SnapshotRequestError(message)
 
 
-class SingleWorkspace(argparse.Action):
+class Once(argparse.Action):
     def __call__(self, parser, namespace, values, option_string=None):
         if getattr(namespace, self.dest, None) is not None:
-            raise SnapshotRequestError("Specify --workspace only once")
+            raise SnapshotRequestError(f"Specify {option_string} only once")
         setattr(namespace, self.dest, values)
 
 
@@ -74,20 +75,38 @@ def parser():
     check = actions.add_parser(
         "check", help="Evaluate one or more records against one snapshot.", allow_abbrev=False,
     )
-    returns = check.add_subparsers(required=True).add_parser(
-        RETURN_ELIGIBILITY.capability, help="Check return eligibility for order lines.",
+    capabilities = check.add_subparsers(required=True, dest="capability")
+    returns = capabilities.add_parser(
+        "return-eligibility", help="Check return eligibility for order lines.",
         description="Read local files, an existing SQLite snapshot or an installed workspace.",
         allow_abbrev=False,
     )
-    source = returns.add_mutually_exclusive_group(required=True)
-    source.add_argument("--data", type=_source_path, help="Directory with the three CSVs and policies.json.")
-    source.add_argument("--db", type=_source_path, help="Existing Retail Returns SQLite database.")
-    source.add_argument("--workspace", action=SingleWorkspace, help="Installed workspace name under P2O_HOME.")
+    release = capabilities.add_parser(
+        "release-readiness", help="Check a captured GitHub main commit without publishing anything.",
+        allow_abbrev=False,
+    )
+    returns.set_defaults(package_name="retail-returns", db=None)
+    release.set_defaults(package_name="release-readiness", db=None)
+    for command in (returns, release):
+        source = command.add_mutually_exclusive_group(required=True)
+        source.add_argument("--data", type=_source_path, help="Local input directory.")
+        if command is returns:
+            source.add_argument("--db", type=_source_path, help="Existing Retail Returns SQLite database.")
+        source.add_argument("--workspace", action=Once, help="Installed workspace name under P2O_HOME.")
+        command.add_argument("--snapshot-id", action=Once, help="Require this snapshot. Supply --evaluation-version too.")
+        command.add_argument("--evaluation-version", action=Once, help="Evaluator for the requested snapshot.")
+        command.add_argument("--json", action="store_true", help="Write a stable JSON envelope for automation.")
     returns.add_argument("--line", action="append", required=True, metavar="ID", help="Order line ID. Repeat for a batch.")
     returns.add_argument("--at", type=_timestamp, required=True, metavar="UTC", help="Request time, e.g. 2026-12-06T12:00:00Z.")
-    returns.add_argument("--snapshot-id", help="Require this snapshot. Supply --evaluation-version too.")
-    returns.add_argument("--evaluation-version", help="Evaluator for the requested snapshot.")
-    returns.add_argument("--json", action="store_true", help="Write a stable JSON envelope for automation.")
+    release.add_argument("--commit", required=True, action=Once, help="Full SHA of the captured commit.")
+    release.add_argument("--at", type=_timestamp, metavar="UTC", help="Query time. Defaults to now in UTC.")
+    collectors = actions.add_parser("collect", help="Capture evidence in a new directory.", allow_abbrev=False)
+    github = collectors.add_subparsers(required=True).add_parser(
+        "github-release", help="Read GitHub via gh. Does not install or publish.", allow_abbrev=False,
+    )
+    github.add_argument("--package", type=_source_path, required=True, help="Directory with p2o.json and policy.json.")
+    github.add_argument("--output", type=_source_path, required=True, help="New directory to create.")
+    github.add_argument("--json", action="store_true")
     package = actions.add_parser("package", help="Install, test or replace a local package.", allow_abbrev=False)
     commands = package.add_subparsers(required=True, dest="operation")
     for name, help_text in (
@@ -103,8 +122,8 @@ def parser():
         if name == "test":
             sub.add_argument("directory", type=_source_path, nargs="?")
         if name == "rollback":
-            sub.add_argument("--revision", required=True, help="Revision ID from package show.")
-        sub.add_argument("--workspace", action=SingleWorkspace, required=name != "test",
+            sub.add_argument("--revision", action=Once, required=True, help="Revision ID from package show.")
+        sub.add_argument("--workspace", action=Once, required=name != "test",
                          help="Local workspace name under P2O_HOME.")
         sub.add_argument("--json", action="store_true", help="Machine-readable output.")
     return root
@@ -116,9 +135,10 @@ def manage_package(args):
         if (args.directory is None) == (args.workspace is None):
             raise SnapshotRequestError("Specify either a directory or --workspace for package test")
         if args.directory is not None:
-            package = Package.read(args.directory)
+            package = adapter_for(manifest_name(args.directory)).package_type.read(args.directory)
             return {**package.describe(), "tests": package.test()}
-    workspace = ReturnsWorkspace(args.workspace)
+    name = manifest_name(args.directory) if op in ("install", "replace") else installed_name(args.workspace)
+    workspace = adapter_for(name)(args.workspace)
     if op in ("install", "replace"):
         result = workspace.publish(args.directory, install=op == "install")
     elif op == "rollback":
@@ -133,31 +153,31 @@ def print_package(args, result):
         print(json.dumps({"schema_version": "p2o.package-result.v1", **result}, ensure_ascii=False))
         return
     label = result.get("workspace", "local directory")
-    print(f"{label}  {result['package']} {result['version']}  {result['shop']}  {result['order_lines']} lines")
+    summary = (f"{result['shop']}  {result['order_lines']} lines" if "shop" in result
+               else f"{result['repository']}  {result['commit']}")
+    print(f"{label}  {result['package']} {result['version']}  {summary}")
     print(f"revision={result['revision']}\nsnapshot_id={result['snapshot_id']}")
     if "tests" in result:
         tests = result["tests"]
-        print(f"{tests['status']}  {tests['questions']} questions  {tests['asserted']} decisions asserted")
+        questions = "question" if tests["questions"] == 1 else "questions"
+        decisions = "decision" if tests["asserted"] == 1 else "decisions"
+        print(f"{tests['status']}  {tests['questions']} {questions}  {tests['asserted']} {decisions} asserted")
     for item in result.get("history", []):
         state = "active" if item["revision"] == result["revision"] else "available"
         print(f"{state}  {item['version']}  {item['revision']}")
 
 
 def run(args):
-    workspace = ReturnsWorkspace(args.workspace) if args.workspace is not None else None
+    adapter = adapter_for(args.package_name)
+    workspace = adapter(args.workspace) if args.workspace is not None else None
     request = ExecutionRequest(
-        workspace.scope if workspace else RETURN_ELIGIBILITY,
-        tuple(args.line), args.at, args.snapshot_id, args.evaluation_version,
+        workspace.scope if workspace else adapter.domain,
+        (args.commit,) if hasattr(args, "commit") else tuple(args.line),
+        args.at or datetime.now(timezone.utc), args.snapshot_id, args.evaluation_version,
     )
     if workspace:
         return workspace.check(request)
-
-    def resolve(snapshot_id):
-        if args.data is not None:
-            return build_snapshot(read_dataset(args.data))
-        return read_snapshot(SnapshotStore(args.db), snapshot_id, line_ids=request.subject_ids)
-
-    return check_returns(request, resolve)
+    return adapter.check_source(request, args.data, args.db)
 
 
 def _diagnostic(exc):
@@ -165,9 +185,9 @@ def _diagnostic(exc):
         return 4, "acceptance_failed", str(exc)
     if isinstance(exc, WorkspaceError):
         return 3, "workspace_error", str(exc)
-    if isinstance(exc, (SnapshotRequestError, ReturnBeforeOrderError)):
+    if isinstance(exc, SnapshotRequestError):
         return 2, "invalid_request", str(exc)
-    if isinstance(exc, OrderLineNotFoundError):
+    if isinstance(exc, SubjectNotFoundError):
         return 3, "subject_not_found", str(exc)
     if isinstance(exc, SnapshotUnavailableError):
         return 3, "snapshot_unavailable", str(exc)
@@ -187,12 +207,17 @@ def main(argv=None) -> int:
     argv = sys.argv[1:] if argv is None else argv
     try:
         args = parser().parse_args(argv)
+        if args.action == "collect":
+            from release_readiness.github import collect
+            saved = collect(args.package, args.output)
+            print(json.dumps(saved) if args.json else f"{saved['commit']}  {saved['output']}")
+            return 0
         if args.action == "package":
             print_package(args, manage_package(args))
             return 0
         result = run(args)
-    except (ValueError, OrderLineNotFoundError, SnapshotUnavailableError, EvaluationVersionUnavailableError,
-            OSError, csv.Error, OverflowError, sqlite3.Error) as exc:
+    except (ValueError, SubjectNotFoundError, SnapshotUnavailableError,
+            EvaluationVersionUnavailableError, OSError, csv.Error, OverflowError, sqlite3.Error) as exc:
         exit_code, code, message = _diagnostic(exc)
         if "--json" in argv:
             error = {"code": code, "message": message}
@@ -208,13 +233,23 @@ def main(argv=None) -> int:
 
     if args.json:
         output = result.as_json()
-        if args.workspace is not None:
+        if args.workspace is not None and args.capability == "return-eligibility":
             # The web app currently has no named CLI workspace resolver.
             for decision in output["decisions"]:
                 decision["web_path"] = None
         print(json.dumps(output, ensure_ascii=False))
     else:
         for row in result.decisions:
+            if args.capability == "release-readiness":
+                print(f"{row.repository}@{row.commit}  {row.status} ({row.reason_code})  version={row.version}")
+                print(f"captured_at={row.evidence.captured_at.isoformat()}  CI={row.evidence.run_url or 'unknown'}")
+                if row.failed_requirements:
+                    print("Failed: " + ", ".join(row.failed_requirements))
+                if row.missing_evidence:
+                    print("Missing: " + ", ".join(row.missing_evidence))
+                if row.evidence.release_url:
+                    print(row.evidence.release_url)
+                continue
             delivery = row.evidence.delivery
             deadline = row.deadline_at.isoformat() if row.deadline_at else "unknown"
             print(f"{row.order_line_id}  {row.status} ({row.reason_code})  policy={row.policy.policy_id}"

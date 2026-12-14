@@ -6,8 +6,8 @@
 
 ## Run a scenario
 
-- [Local CLI](cli.md) can install, test and replace a retail package in an isolated workspace, or check order lines from files or a saved snapshot. Start here for coding agents and scripts.
-
+- [Local CLI](cli.md) installs, tests, replaces and rolls back Retail Returns and Release Readiness in separate workspaces.
+- [Release Readiness](../sample-data/release-readiness/) explains why a specific GitHub commit passed CI and still had no new version to publish.
 - [Local Docker setup](local-docker-setup.md) covers prerequisites, model configuration, and troubleshooting.
 - [Retail Returns MCP](retail-returns-mcp.md) explains how to connect a coding agent, compare decisions, and recalculate from historical inputs. See the [Retail Returns sample data](../sample-data/retail-returns/).
 - [Pet Food product workflow](product-workflow.md) walks through the graph workbench. Try the [sample data](../sample-data/pet-food/) or follow the [full build scenario](graph/full-build-scenario.md) or [demo reset guide](graph/resettable-demo-mode.md).

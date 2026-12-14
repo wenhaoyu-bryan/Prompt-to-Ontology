@@ -121,6 +121,13 @@ class PackageWorkspace:
             self.workspace.activate(db, package.revision)
         return {**package.describe(), "tests": tests}
 
+    @classmethod
+    def check_source(cls, request: ExecutionRequest, directory: Path | None, db: Path | None):
+        def resolve(pin):
+            return cls.bind_source(directory, db, pin, request.subject_ids)
+
+        return execute(request, scope=cls.domain, evaluation_version=cls.evaluation_version, resolve=resolve)
+
     def check(self, request: ExecutionRequest):
         def resolve(pin):
             with self.workspace.reader() as db:

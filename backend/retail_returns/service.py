@@ -19,6 +19,7 @@ from p2o.execution import (
     SnapshotProvenance,
     SnapshotRequestError,
     SnapshotUnavailableError,
+    SubjectNotFoundError,
     execute,
 )
 
@@ -151,7 +152,7 @@ def ontology_object_type(record_type, source_file, id_field, records):
     )
 
 
-class OrderLineNotFoundError(LookupError):
+class OrderLineNotFoundError(SubjectNotFoundError):
     pass
 
 
@@ -159,7 +160,7 @@ class RecordNotFoundError(LookupError):
     pass
 
 
-class ReturnBeforeOrderError(ValueError):
+class ReturnBeforeOrderError(SnapshotRequestError):
     pass
 
 

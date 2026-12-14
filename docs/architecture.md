@@ -6,7 +6,7 @@ The first user journey is a coding agent checking a real business decision again
 
 - [Retail Returns](../backend/retail_returns/service.py) evaluates a line at an explicit request time. Python validates the relationships, selects the policy in force at purchase and checks delivery evidence. Web and MCP call that service. [SQLite](../backend/retail_returns/snapshots.py) holds immutable JSON inputs and a pointer to the active snapshot. Historical input recalculation requires a supported evaluator version.
 - The [graph workbench kernel](graph/ontology-kernel.md) uses YAML definitions, typed records and Neo4j. Its [rule engine](../backend/rule_engine.py) still selects `PetFoodProduct` and emits `TRIGGERS_RISK` edges. Design drafts have their own review lifecycle. Saving a draft does not activate a runtime.
-- The [local CLI](cli.md) checks Retail Returns through the same [execution contract](../backend/p2o/execution.py) used by the eligibility endpoint. Each named CLI workspace has a private SQLite file containing installed Retail Returns revisions.
+- The [local CLI](cli.md) runs both Retail Returns and [Release Readiness](../sample-data/release-readiness/) through the [execution contract](../backend/p2o/execution.py). Each named CLI workspace has a private SQLite file containing revisions of one package type.
 
 ## Target boundary
 
@@ -49,7 +49,7 @@ Keep snapshot storage, source inspection, graph traversal and document search se
 
 **P2 establishes the execution boundary.** `ExecutionRequest` carries scope, subjects, UTC time and an optional snapshot and evaluator pair. The executor rejects a mismatched scope or unsupported evaluator before opening the source. The Retail Returns adapter resolves one snapshot and binds the decision function. Each result must match its subject, timestamp and version context. Keep the application release, policy, mapping and evaluator versions independent.
 
-Named local workspaces currently accept the Retail Returns package with the `OrderLine` subject and `return-eligibility` capability. The evaluator selects the policy in effect at purchase and checks the inclusive deadline from the delivery event. Only explicit package commands can change the local installation. The existing web service retains its first-use initialization.
+Retail Returns takes an `OrderLine` and a UTC request time. Release Readiness takes a `GitCommit` and the time of the query. Both use a named workspace or a local directory. Only explicit package commands can change the local installation. The existing web service retains its first-use initialization.
 
 | Situation | Contract for the agent | Operator action |
 | --- | --- | --- |
@@ -64,7 +64,14 @@ Named local workspaces currently accept the Retail Returns package with the `Ord
 
 The [SQLite lookup index](../backend/retail_returns/lookup.py) stores offsets into the canonical JSON on new imports of at least 65,536 characters. Reads still verify the full payload hash. Batches of up to 128 lines can decode just the order, line, delivery and policy inputs. Older snapshots, missing offsets, checksum failures and larger batches use full decoding. Existing databases gain the index on explicit reimport. This trades storage and import time for faster decisions, while preserving evidence IDs and version pins. [Regression tests](../backend/tests/test_retail_snapshot_lookup.py) compare both paths.
 
-**P4 tests reuse.** Ask whether a particular repository revision is ready for release. A missing required check is different from a failed check and from a missing binding to CI results. The second evaluator should reuse request scoping, reason codes, evidence references and tests without importing any retail types. Leave graph traversal, document retrieval and publishing outside this operation.
+**P4 shares the decision logic.** Both domains supply ordered requirements to [one decision function](../backend/p2o/rules.py). Any known failure determines the negative outcome. Otherwise missing facts yield `unknown`. A complete set of satisfied requirements yields the positive outcome. Within each group the first requirement decides the primary reason. The [shared lifecycle](../backend/p2o/packages.py) validates, activates, pins and rolls back packages. Only built-in adapters can be selected by a manifest.
+
+| Domain adapter | Facts and policy supplied by the adapter | Shared decision |
+| --- | --- | --- |
+| [Retail Returns](../backend/retail_returns/service.py) | Purchase policy, final-sale flag, delivery, inclusive deadline | A final-sale exclusion blocks even when delivery is missing. Without another blocker, missing delivery yields `unknown`. |
+| [Release Readiness](../backend/release_readiness/service.py) | Repository, main SHA, protected checks, CI run and jobs, version files, tags and releases | A failed job blocks even when another job is missing. Without a blocker the missing job yields `unknown`. |
+
+The [collector](../backend/release_readiness/github.py) runs explicitly. The decision reads a fixed capture. Tag ordering uses the same [pure functions](../backend/release_readiness/versions.py) as the publication script. Business packages provide data and configuration. A new domain currently needs a Python adapter. Neither package can run scripts from an input directory.
 
 **P5 adds graph operations.** Adapt Pet Food graph reads to the same scope and evidence checks. Keep graph traversal in its adapter. Extract a shared rule operator only when both domains agree on its inputs, missing facts, boundaries and evidence. Use measured bottlenecks to choose between an optimized data access path and a native implementation.
 

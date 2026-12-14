@@ -18,6 +18,19 @@ p2o check return-eligibility --help
 
 The installed command works offline without Docker, a web server, Neo4j or a model. You can run it outside the checkout with an absolute data path. The distribution contains the evaluator and CLI. Supply business records separately.
 
+## Check a GitHub release
+
+The [release package](../sample-data/release-readiness/) checks the standard publication path for this project using recorded inputs. No network or GitHub token is needed for that check.
+
+```sh
+p2o check release-readiness --data sample-data/release-readiness \
+  --commit a0f4aa7d964f4c8195c251311f4697fe2756782e --at 2026-12-14T06:00:00Z --json
+```
+
+Inspect `decisions[0].status` and `reason_code`. The included commit returns `blocked` because `v0.4.1` was already published. A missing required check with no known blocker yields `unknown`. A new version that passes the modeled conditions yields `ready`. The command never publishes. [Collect fresh evidence](../sample-data/release-readiness/#collect-fresh-evidence) separately using GitHub CLI.
+
+All package commands below work for both domains. Use a different workspace for each package type. For GitHub, use `check release-readiness --workspace NAME --commit SHA` and the same optional snapshot and evaluator pair. `--db` is specific to the Retail Returns runtime.
+
 ## Install a workspace
 
 Install the CLI once as shown above. For a temporary experiment, set `P2O_HOME` to an empty absolute directory first. Each command starts a new process. After installation, the workspace keeps its own copy of the inputs and tests.
@@ -33,13 +46,13 @@ p2o check return-eligibility --workspace shop-a --line LINE-B --line LINE-C \
 
 The sample asserts five decisions across four questions. At the time above, `LINE-B` is outside the 14-day window and `LINE-C` has no delivery record. Use `package test DIR` to validate a candidate before installation. Use `package test --workspace NAME` to check what is actually installed.
 
-### Make a package
+### Make a Retail Returns package
 
 Copy the [sample manifest](../sample-data/retail-returns/p2o.json) and supply the [business files](retail-returns-mcp.md#use-your-own-orders) in the same directory. The local CLI reads ordinary data files only. It does not run code from the package.
 
 | File | Purpose |
 | --- | --- |
-| `p2o.json` | Identifies the package, its own `X.Y.Z` version, capability, CSV mapping and supported evaluator. The current package type is `retail-returns`. |
+| `p2o.json` | Identifies the package, its own `X.Y.Z` version, capability, CSV mapping and supported evaluator. For this example the package type is `retail-returns`. |
 | `orders.csv`, `order_lines.csv`, `fulfillment_events.csv` | Order facts, purchase attributes and delivery evidence. |
 | `policies.json` | Policy effective dates, window lengths and final-sale exclusions. The installed evaluator implements the decision logic. |
 | `questions.json` | Optional line IDs and UTC times to exercise. |
@@ -64,7 +77,7 @@ p2o package show --workspace shop-a --json
 - Each name has one SQLite file in `$P2O_HOME/workspaces`. The default home is `~/.p2o`. Names start with a lowercase ASCII letter or digit and allow up to 63 lowercase letters, digits, hyphens and underscores. Historical lookups stay within the selected file. This isolates local projects. Use operating system permissions for access control between users.
 - These workspaces belong to the CLI. The web app and MCP continue to use their own configured database. A local replacement does not publish to either service.
 
-## Choose one source
+## Choose one Retail Returns source
 
 | Flag | What is read | Version behavior |
 | --- | --- | --- |
@@ -84,7 +97,7 @@ p2o check return-eligibility --db "$SHOP_DB" --line LINE-B \
 
 Set `SHOP_DB` to the database file. Set `SNAPSHOT_ID` and `EVALUATION_VERSION` to the recorded values. If the requested snapshot or evaluator is unavailable the command fails. A separate unpinned lookup explicitly requests the current data. A file-only check stores no history. Retain the original inputs or [import them into the runtime](retail-returns-mcp.md#use-your-own-orders) to make future recalculation possible.
 
-## Read the result
+## Read a Retail Returns result
 
 Without `--json`, the CLI prints a short summary. With `--json`, stdout contains one object with `schema_version` set to `p2o.check.v1`, `workspace` set to the selected name (or `retail-returns` for `--data` and `--db`), `capability` set to `return-eligibility`, `subject_type` set to `OrderLine` and a `decisions` array even for one line. Each item matches the [web decision](retail-returns-mcp.md#tool-contract), including the policy, UTC timestamps, missing evidence, source record IDs and input, mapping and evaluation versions. `web_path` is `null` for a named workspace. For `--db` and `--data` the relative path works on an application with the same snapshot and evaluator. The MCP adapter adds a host-specific `web_url`.
 
@@ -96,10 +109,12 @@ Without `--json`, the CLI prints a short summary. With `--json`, stdout contains
 
 Use `reason_code` and `missing_evidence` to decide what to ask for next. An order with no delivery event is a valid unknown. An input file missing the `event_at` column must be repaired before the check can run.
 
+## Shared exit codes
+
 | Exit | Meaning | JSON mode |
 | --- | --- | --- |
 | 0 | Successful command, including negative and unknown decisions | Read `decisions` for checks or a `p2o.package-result.v1` object for package commands |
-| 2 | Bad arguments, partial version pin or request before purchase | `invalid_request` |
+| 2 | Bad arguments, partial version pin or request before the order or capture | `invalid_request` |
 | 3 | Missing subject, unreadable or invalid input, missing snapshot or unsupported evaluator | `subject_not_found`, `source_unavailable`, `invalid_data`, `snapshot_unavailable`, `evaluator_unavailable` or `workspace_error` |
 | 4 | Package acceptance mismatch | `acceptance_failed` with per-line `error.failures` |
 

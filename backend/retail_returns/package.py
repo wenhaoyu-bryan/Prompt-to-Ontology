@@ -14,7 +14,7 @@ from .service import (
     EVALUATION_VERSION, EVENTS, MAPPING_VERSION, ORDERS, ORDER_LINES, POLICIES, RETURN_ELIGIBILITY,
     Eligibility, FulfillmentEvent, Order, OrderLine, OrderLineNotFoundError, PolicyBook, PolicyVersion,
     ReturnBeforeOrderError, StoredSnapshot, bind_returns,
-    build_snapshot, load_inputs, read_dataset,
+    build_snapshot, load_inputs, read_dataset, read_snapshot,
 )
 from .snapshots import SnapshotStore
 
@@ -156,3 +156,12 @@ class ReturnsWorkspace(PackageWorkspace):
     evaluation_version = EVALUATION_VERSION
     package_type = Package
     store_type = SnapshotStore
+
+    @staticmethod
+    def bind_source(directory, db, pin, subject_ids):
+        if directory is not None:
+            snapshot = build_snapshot(read_dataset(directory))
+        else:
+            snapshot = read_snapshot(SnapshotStore(db), pin, line_ids=subject_ids)
+        provenance = snapshot.provenance()
+        return provenance, bind_returns(snapshot.dataset, provenance)

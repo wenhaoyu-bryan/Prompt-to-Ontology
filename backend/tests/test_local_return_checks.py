@@ -13,6 +13,7 @@ from unittest.mock import Mock, patch
 
 from p2o import cli
 from p2o.execution import ExecutionRequest, Scope, SnapshotRequestError
+from retail_returns import package as returns_package
 from retail_returns.service import (
     RETURN_ELIGIBILITY, RetailReturnsService, build_snapshot, check_returns, evaluate, read_dataset, read_snapshot,
 )
@@ -47,7 +48,7 @@ class LocalCheckTests(unittest.TestCase):
     def test_one_snapshot_per_batch_preserves_order_and_evidence(self):
         ids = ["LINE-C", "LINE-B", "LINE-D2", "LINE-A", "LINE-D1"]
         lines = [arg for line_id in ids for arg in ("--line", line_id)]
-        with patch.object(cli, "read_dataset", wraps=cli.read_dataset) as load:
+        with patch.object(returns_package, "read_dataset", wraps=returns_package.read_dataset) as load:
             batch = self.invoke(*self.args, *lines)
             load.assert_called_once_with(self.shop)
         self.assertEqual(set(self.root.iterdir()), {self.shop})

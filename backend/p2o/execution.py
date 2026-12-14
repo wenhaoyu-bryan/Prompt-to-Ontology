@@ -11,6 +11,10 @@ class SnapshotRequestError(ValueError):
     """The client supplied an invalid scope, subject, time or pin."""
 
 
+class SubjectNotFoundError(LookupError):
+    """The pinned source does not contain the requested business object."""
+
+
 class SnapshotUnavailableError(LookupError):
     pass
 
