@@ -3,6 +3,7 @@
 import argparse
 import csv
 import json
+from shlex import quote
 import shutil
 import subprocess
 import sys
@@ -160,6 +161,7 @@ def demo_data(revision: str) -> dict:
             cases.append({
                 "id": line_id,
                 "question": question["id"],
+                "cli": f"--line {quote(line_id)} --at {quote(current.model_dump(mode='json')['requested_at'])}",
                 "current": current.model_dump(mode="json", exclude={"web_path"}),
                 "draft": preview_json,
                 "sources": sources,
@@ -194,9 +196,15 @@ def render(output: Path, demo: dict, revision: str) -> None:
         translation["demo_description"] = translation["demo_description"].format(
             date=policy_date, current=demo["currentDays"], draft=demo["draftDays"]
         )
+        featured = next(item for item in demo["cases"] if item["id"] == demo["featured"])
+        interface["web_detail"] = translation["web_detail"]
+        interface["setup_heading"] = translation["setup_heading"]
+        interface["setup_description"] = translation["setup_description"]
         template_values = {
             **translation,
             "lang": lang,
+            "cli_query": featured["cli"],
+            "cli_detail": interface["cli_detail"].format(id=featured["id"], status=featured["current"]["status"]),
             "asset": f"{prefix}assets/",
             "switch": switch,
             "canonical": f"{SITE_URL}{page}",

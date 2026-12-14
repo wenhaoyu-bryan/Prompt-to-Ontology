@@ -1,16 +1,16 @@
 {
   "title": "Prompt-to-Ontology · 开源本体工作台",
-  "description": "用样例追溯一笔业务判定，从适用规则查到原始记录。在本地应用中，Agent 可通过只读 MCP 查询退货判定。",
+  "description": "在网页上查看退货规则和签收证据，或用 p2o CLI 在本地重算。Coding Agent 可直接读取 JSON 结果。",
   "skip": "跳到正文",
   "navigation": "主导航",
   "nav_demo": "政策试算",
   "nav_workbench": "本体工作区",
-  "nav_start": "快速开始",
+  "nav_start": "CLI 与安装",
   "nav_docs": "文档",
   "language": "English",
   "other_lang": "en",
   "try_demo": "看看这笔退货为什么超期",
-  "run_locally": "本地运行",
+  "run_locally": "试用 p2o CLI",
   "order_line": "订单明细",
   "decision": "退货判定",
   "demo_label": "政策试算",
@@ -31,8 +31,8 @@
   "archive_caption": "历史界面 · 2026-11-02",
   "workbench_guide": "产品指南",
   "start_label": "快速开始",
-  "start_heading": "在本地运行工作台",
-  "start_description": "用 Docker Compose 启动应用，也可以把只读 MCP 工具接到 Codex 或 Claude Code。运行退货判定无需配置模型密钥。",
+  "start_heading": "在终端复核这笔订单",
+  "start_description": "CLI 开发预览支持 macOS 和 Linux。准备好 Git 和 Python 3.11+，复制命令即可运行。安装后无需 Docker、后端服务或模型密钥。",
   "agent_guide": "MCP 接入指南",
   "setup_selector": "本地运行方式",
   "copy": "复制",
@@ -151,7 +151,12 @@
       "one": "1 条判定发生变化：{changes}。",
       "many": "{count} 条判定发生变化：{changes}。",
       "line": "{id}（{before} → {after}）"
-    }
+    },
+    "cli_detail": "按现行政策查询 {id}，预期返回 {status}。21 天草稿仅在网页试算。CLI 单独为业务数据生成快照，ID 与网页样例不同。"
   },
-  "preview_note": "仅试算，不更改生效政策。"
+  "preview_note": "仅试算，不更改生效政策。",
+  "cli_guide": "CLI 指南与发版检查示例",
+  "cli_record": "用 CLI 查询现行政策",
+  "setup_heading": "运行网页工作台和 MCP",
+  "setup_description": "安装 Git 和 Docker Compose v2。选择网页应用，或为 Codex 和 Claude Code 启动只读 MCP 服务。"
 }

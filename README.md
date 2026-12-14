@@ -1,12 +1,8 @@
 # <img src="frontend/public/brand/ontology-reasoning.png" width="32" height="32" alt="" /> Prompt-to-Ontology
 
-**[Try the live demo](https://wenhaoyu-bryan.github.io/Prompt-to-Ontology/)** · No Docker, sign-in, or API key required.
+**[CLI quick start](#quick-start)** · [Live demo](https://wenhaoyu-bryan.github.io/Prompt-to-Ontology/) · [Web app](#web-app) · [Connect via MCP](#coding-agents-via-mcp) · [中文](README.zh-CN.md)
 
-Prompt-to-Ontology is an open-source workbench for **agent-native ontology design**. It connects business objects, relationships, and rules to source records so people and agents can check a decision against the same evidence.
-
-**Two orders for the same lamp arrived on the same day. Why is only one eligible for return?** [Compare the current 14-day policy with a 21-day draft](https://wenhaoyu-bryan.github.io/Prompt-to-Ontology/#demo) to see which decision changes, then open the delivery record behind it.
-
-[Run locally](#quick-start) · [Connect a coding agent via MCP](#coding-agents-via-mcp) · [中文](README.zh-CN.md)
+Prompt-to-Ontology is an open-source ontology workbench. Run business rules from a terminal with `p2o`. Give a coding agent the decision, the policy that applied and the IDs of the records behind it.
 
 [![Latest release](https://img.shields.io/github/v/release/wenhaoyu-bryan/Prompt-to-Ontology?label=Latest%20release)](https://github.com/wenhaoyu-bryan/Prompt-to-Ontology/releases/latest)
 [![CI](https://github.com/wenhaoyu-bryan/Prompt-to-Ontology/actions/workflows/ci.yml/badge.svg?branch=main)](https://github.com/wenhaoyu-bryan/Prompt-to-Ontology/actions/workflows/ci.yml)
@@ -14,7 +10,26 @@ Prompt-to-Ontology is an open-source workbench for **agent-native ontology desig
 
 ## Quick start
 
-Install Git and Docker Compose v2. These commands fetch the latest commit on `main`. Omit `--depth 1` for full history and other branches.
+**CLI developer preview** · Use Git and Python 3.11+ on macOS or Linux. These commands install the preview branch in its own directory. After installation, checks run offline without Docker, an API key or a server.
+
+```sh
+git clone --depth 1 --branch codex/release-readiness-p4 \
+  https://github.com/wenhaoyu-bryan/Prompt-to-Ontology.git p2o-cli
+cd p2o-cli
+python3 -m venv .venv
+. .venv/bin/activate
+python -m pip install .
+p2o check return-eligibility --data sample-data/retail-returns \
+  --line LINE-A --line LINE-B --line LINE-C --at 2026-12-06T12:00:00Z
+```
+
+Two customers received the same lamp on the same day. On day 20, `LINE-A` is `eligible` under a 30-day policy. `LINE-B` is `ineligible` under a 14-day policy. `LINE-C` is `unknown` because delivery evidence is missing. [Try a 21-day policy in the browser](https://wenhaoyu-bryan.github.io/Prompt-to-Ontology/#demo).
+
+For coding agents, add `--json` and read each decision’s `status`, `reason_code` and `evidence` in `decisions`. Exit code 0 means the check ran successfully. [Test packages, pin snapshots or check GitHub release readiness](https://github.com/wenhaoyu-bryan/Prompt-to-Ontology/blob/62a14ea00d729f563eaaab6f7e151942bf704488/docs/cli.md).
+
+## Web app
+
+Use a separate terminal with Git and Docker Compose v2. These commands fetch the latest commit on `main`. Omit `--depth 1` for full history and other branches.
 
 ```bash
 git clone --depth 1 https://github.com/wenhaoyu-bryan/Prompt-to-Ontology.git
@@ -45,7 +60,7 @@ Run the app locally to let a coding agent query the same return rules as the web
 | <img src="https://raw.githubusercontent.com/lobehub/lobe-icons/9a9e08440e63dceb699a86fd0334f2fc4f0e998b/packages/static-svg/icons/codex-color.svg" width="20" height="20" alt="" /> **Codex desktop** | Local Streamable HTTP setup documented. End-to-end call pending. |
 | <img src="https://raw.githubusercontent.com/lobehub/lobe-icons/25a96c0f3212728510360f29c8ffe3ea82a1e6b8/packages/static-svg/icons/claudecode-color.svg" width="20" height="20" alt="" /> **Claude Code** | Connection and tool discovery verified. End-to-end call pending. |
 
-After cloning and copying the environment file in [Quick start](#quick-start), start the MCP profile and register it with Codex CLI.
+After cloning and copying the environment file in [Web app](#web-app), start the MCP profile and register it with Codex CLI.
 
 ```bash
 docker compose --profile mcp up --build -d

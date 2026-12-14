@@ -2,6 +2,8 @@
 
 The GitHub Pages site has an English homepage and a Chinese edition at `zh/`. The read-only workspace lets visitors explore the Retail Returns model, source files, objects, graph and rules. The graph links a policy version to an order, an order line and fulfillment events. An evidence path highlights the records cited by one decision. The Pet Food tour opens the [archived product captures](../media/README.md) separately.
 
+The default setup tab uses the public `codex/release-readiness-p4` CLI preview. Changing the selected order updates its command, time and expected result under the current policy. The browser-only 21-day draft stays separate. Compare decision fields and evidence IDs. The CLI preview excludes demo questions from its snapshot identity, so the IDs differ. The web and MCP tabs use `main`. Before deleting the preview branch, change the two README quick starts, the setup template and the CLI guide link to the released source.
+
 ## Preview locally
 
 From the repository root, use Python 3.11 or newer with the site dependencies installed in a virtual environment.

@@ -76,8 +76,8 @@
       <h1 id="hero-heading">$headline</h1>
       <p>$description</p>
       <div class="actions">
-        <a class="button primary" href="#demo">$try_demo <svg class="icon" aria-hidden="true"><use href="#i-down"></use></svg></a>
-        <a class="button secondary" href="#start"><svg class="icon" aria-hidden="true"><use href="#i-terminal"></use></svg> $run_locally</a>
+        <a class="button primary" data-cli href="#start"><svg class="icon" aria-hidden="true"><use href="#i-terminal"></use></svg> $run_locally</a>
+        <a class="button secondary" href="#demo">$try_demo <svg class="icon" aria-hidden="true"><use href="#i-down"></use></svg></a>
       </div>
     </section>
 
@@ -167,6 +167,7 @@
             <dl id="facts" class="facts"></dl>
             <div class="result-foot">
               <p id="request" class="request"></p>
+              <a class="text-link" data-cli href="#start"><svg class="icon" aria-hidden="true"><use href="#i-terminal"></use></svg>$cli_record</a>
               <a id="see-graph" href="#workbench" class="text-link"><svg class="icon" aria-hidden="true"><use href="#i-graph"></use></svg>$see_graph</a>
             </div>
           </div>
@@ -183,23 +184,33 @@
         <div>
           <p class="eyebrow"><svg class="icon" aria-hidden="true"><use href="#i-terminal"></use></svg>$start_label</p>
           <h2 id="start-heading">$start_heading</h2>
-          <p class="section-copy">$start_description</p>
-          <a class="text-link" href="$repo/blob/main/docs/retail-returns-mcp.md">$agent_guide <svg class="icon" aria-hidden="true"><use href="#i-up"></use></svg></a>
+          <p id="start-description" class="section-copy">$start_description</p>
+          <a class="text-link" id="cli-guide" href="https://github.com/wenhaoyu-bryan/Prompt-to-Ontology/blob/62a14ea00d729f563eaaab6f7e151942bf704488/docs/cli.md">$cli_guide <svg class="icon" aria-hidden="true"><use href="#i-up"></use></svg></a>
+          <a class="text-link" id="mcp-guide" hidden href="$repo/blob/main/docs/retail-returns-mcp.md">$agent_guide <svg class="icon" aria-hidden="true"><use href="#i-up"></use></svg></a>
         </div>
         <div class="terminal">
           <div class="terminal-bar">
             <div class="terminal-tabs" role="group" aria-label="$setup_selector">
-              <button type="button" data-setup="web" aria-pressed="true">$web</button>
-              <button type="button" data-setup="agent" aria-pressed="false">Codex CLI</button>
-              <button type="button" data-setup="claude" aria-pressed="false">Claude Code</button>
+              <button type="button" data-setup="cli" aria-pressed="true">p2o CLI</button>
+              <button type="button" data-setup="web" aria-pressed="false">$web</button>
+              <button type="button" data-setup="agent" aria-pressed="false">Codex</button>
+              <button type="button" data-setup="claude" aria-pressed="false">Claude</button>
             </div>
             <button type="button" id="copy-commands" class="copy-button" aria-label="$copy"><svg class="icon" aria-hidden="true"><use href="#i-copy"></use></svg><span>$copy</span></button>
           </div>
-          <pre id="setup-commands" tabindex="0"><code id="setup-code">git clone --depth 1 $repo.git
+          <pre id="setup-commands" tabindex="0"><code id="setup-code">git clone --depth 1 --branch codex/release-readiness-p4 \
+  https://github.com/wenhaoyu-bryan/Prompt-to-Ontology.git p2o-cli
+cd p2o-cli
+python3 -m venv .venv
+. .venv/bin/activate
+python -m pip install .
+p2o check return-eligibility --data sample-data/retail-returns \
+  $cli_query --json</code></pre>
+          <p id="setup-detail" class="setup-detail" aria-live="polite">$cli_detail</p>
+          <template id="web-commands">git clone --depth 1 $repo.git
 cd Prompt-to-Ontology
 cp .env.example .env
-docker compose up --build --wait -d</code></pre>
-          <p id="setup-detail" class="setup-detail">$web_detail</p>
+docker compose up --build --wait -d</template>
           <p id="copy-status" class="sr-only" role="status"></p>
         </div>
       </div>
