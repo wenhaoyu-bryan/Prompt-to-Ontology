@@ -174,6 +174,21 @@ class SiteBuildTest(unittest.TestCase):
             self.assertEqual(set(self.payload(page)["interface"]["types"]),
                              {column["kind"] for column in demo["catalog"]})
 
+    def test_cli_preview_uses_the_selected_current_case_and_keeps_web_setup_separate(self):
+        import shlex
+        for page, html in self.pages.items():
+            demo = self.payload(page)["demo"]
+            commands = re.search(r'<code id="setup-code">(.*?)</code>', html, re.S).group(1)
+            self.assertIn("--branch codex/release-readiness-p4", commands)
+            self.assertIn("python -m pip install .", commands)
+            self.assertNotIn("docker", commands)
+            self.assertIn('data-setup="cli" aria-pressed="true"', html)
+            for row in demo["cases"]:
+                self.assertEqual(shlex.split(row["cli"]), ["--line", row["id"], "--at", row["current"]["requested_at"]])
+                if row["id"] == demo["featured"]:
+                    self.assertIn(row["cli"] + " --json", commands)
+            self.assertIn("docker compose up --build --wait -d", html)
+
     def test_source_links_pin_the_build_input(self):
         revision = source_revision("HEAD")
         for case in self.payload()["demo"]["cases"]:

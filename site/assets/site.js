@@ -111,7 +111,7 @@ const draftImpactText = format(words.draft_changes[changes.length === 0 ? "none"
 const languageLink = byId("language-switch");
 const otherPage = new URL(languageLink.href);
 const smallScreen = matchMedia("(max-width: 650px)");
-let setupMode = ["agent", "claude"].includes(query.get("setup")) ? query.get("setup") : "web";
+let setupMode = ["web", "agent", "claude"].includes(query.get("setup")) ? query.get("setup") : "cli";
 let currentView;
 let graphScope;
 
@@ -122,7 +122,7 @@ function syncNavigation() {
     ["policy", policyMode, "current"],
     ["view", currentView, "graph"],
     ["scope", graphScope, smallScreen.matches ? "path" : "all"],
-    ["setup", setupMode, "web"],
+    ["setup", setupMode, "cli"],
   ]) {
     if (value === initial) page.searchParams.delete(key);
     else page.searchParams.set(key, value);
@@ -221,6 +221,7 @@ function renderDecision() {
 
   updateTimeline(result);
   workspace.update(selected, policyMode, byId("result-explanation").textContent);
+  if (setupMode === "cli") renderSetup("cli");
   syncNavigation();
 }
 
@@ -241,7 +242,6 @@ byId("result-json").addEventListener("click", () => {
   );
 });
 
-renderDecision();
 byId("policy-controls").hidden = false;
 byId("decision-panel").hidden = false;
 
@@ -266,8 +266,10 @@ renderWorkbench(0);
 const setupTabs = Array.from(document.querySelectorAll("[data-setup]"));
 const setupCode = byId("setup-code");
 const setupDetail = byId("setup-detail");
-const webCommands = setupCode.textContent;
-const webDetail = setupDetail.textContent;
+const cliCommands = setupCode.textContent;
+const cliHeading = byId("start-heading").textContent;
+const cliDescription = byId("start-description").textContent;
+const webCommands = byId("web-commands").content.textContent;
 const copyButton = byId("copy-commands");
 const copyStatus = byId("copy-status");
 const copyText = copyButton.querySelector("span");
@@ -278,7 +280,15 @@ function renderSetup(mode) {
   setupMode = mode;
   syncNavigation();
   setupTabs.forEach((tab) => tab.setAttribute("aria-pressed", String(tab.dataset.setup === mode)));
-  if (mode !== "web") {
+  const cli = mode === "cli";
+  byId("start-heading").textContent = cli ? cliHeading : words.setup_heading;
+  byId("start-description").textContent = cli ? cliDescription : words.setup_description;
+  byId("cli-guide").hidden = !cli;
+  byId("mcp-guide").hidden = cli;
+  if (cli) {
+    setupCode.textContent = cliCommands.replace(featured.cli, () => selected.cli);
+    setupDetail.textContent = format(words.cli_detail, { id: selected.id, status: selected.current.status });
+  } else if (mode !== "web") {
     const command = mode === "agent"
       ? "codex mcp add retail-returns --url http://127.0.0.1:8767/mcp"
       : "claude mcp add --transport http --scope local retail-returns http://127.0.0.1:8767/mcp";
@@ -289,7 +299,7 @@ function renderSetup(mode) {
     setupDetail.textContent = format(words.agent_detail, { requested: featured.current.requested_at });
   } else {
     setupCode.textContent = webCommands;
-    setupDetail.textContent = webDetail;
+    setupDetail.textContent = words.web_detail;
   }
   copyButton.querySelector("use").setAttribute("href", "#i-copy");
   copyText.textContent = copyLabel;
@@ -297,7 +307,11 @@ function renderSetup(mode) {
   setupCode.parentElement.scrollLeft = 0;
 }
 
-renderSetup(setupMode);
+renderDecision();
+if (setupMode !== "cli") renderSetup(setupMode);
+for (const link of document.querySelectorAll("[data-cli]")) {
+  link.addEventListener("click", () => renderSetup("cli"));
+}
 for (const tab of setupTabs) {
   tab.addEventListener("click", () => renderSetup(tab.dataset.setup));
 }

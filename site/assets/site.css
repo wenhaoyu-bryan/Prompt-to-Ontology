@@ -246,12 +246,12 @@ h1 { color: #252520; font-size: clamp(42px, 4.45vw, 61px); letter-spacing: -.037
 .section-copy { margin-block: 18px; }
 .terminal { min-width: 0; border: 1px solid var(--border); border-radius: 9px; overflow: clip; }
 .terminal-bar { padding: 0 16px 0 20px; font-size: 13px; border-bottom: 1px solid var(--line); }
-.terminal-tabs { gap: 20px; }
+.terminal-tabs { gap: clamp(10px, 1.5vw, 20px); flex-wrap: wrap; row-gap: 0; }
 .terminal-tabs button { color: var(--muted); border-bottom: 2px solid transparent; min-height: 48px; }
 .terminal-tabs button[aria-pressed=true] { color: var(--ink); border-color: var(--ink); font-weight: 550; }
 .copy-button { font-size: 13px; gap: 5px; padding: 6px; border-radius: 4px; }
 .copy-button:hover { background: var(--paper); }
-.terminal pre { white-space: pre-wrap; overflow-wrap: anywhere; background: var(--paper); padding: 20px; font-size: 13px; line-height: 1.95; overflow: auto; }
+.terminal pre { white-space: pre-wrap; overflow-wrap: anywhere; background: var(--paper); padding: 20px; font-size: 13px; line-height: 1.65; overflow: auto; }
 .setup-detail { padding: 14px 20px; font-size: 13px; color: var(--muted); border-top: 1px solid var(--line); overflow-wrap: anywhere; }
 footer { border-top: 1px solid var(--line); }
 .footer { gap: 16px; min-height: 94px; color: var(--muted); font-size: 14px; }
@@ -430,7 +430,9 @@ dialog::backdrop { background: #17161266; }
   .text-button { margin-top: 5px; }
   .section h2 { font-size: 29px; }
   .footer nav { gap: 14px; flex-wrap: wrap; font-size: 13px; }
-  .terminal-bar { padding-inline: 12px; font-size: 12px; }
+  .terminal-bar { padding-inline: 10px; font-size: 12px; }
+  .terminal-tabs button { min-height: 42px; }
+  .copy-button { min-height: 40px; flex-shrink: 0; }
   .terminal-tabs { gap: 10px; }
   .terminal pre { font-size: 12px; line-height: 1.8; padding: 14px; }
   .copy-button span { display: none; }

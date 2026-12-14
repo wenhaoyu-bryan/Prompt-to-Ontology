@@ -1,12 +1,8 @@
 # <img src="frontend/public/brand/ontology-reasoning.png" width="32" height="32" alt="" /> Prompt-to-Ontology
 
-**[打开在线 Demo](https://wenhaoyu-bryan.github.io/Prompt-to-Ontology/zh/)** · 无需安装 Docker、登录或配置 API Key。
+**[命令行快速开始](#快速开始)** · [在线体验](https://wenhaoyu-bryan.github.io/Prompt-to-Ontology/zh/) · [网页工作台](#网页工作台) · [接入 MCP](#coding-agent-接入) · [English](README.md)
 
-Prompt-to-Ontology 是一个探索 **Agent 原生本体设计** 的开源工作台。把业务对象、关系和规则关联到原始记录，让人和 Agent 能用同一组证据核对判定。
-
-**同款台灯，同一天签收，为什么一单能退，另一单却已超期？** [对比 14 天的现行政策和 21 天的草稿](https://wenhaoyu-bryan.github.io/Prompt-to-Ontology/zh/#demo)，看看哪笔订单的判定会变，再点开它的签收记录。
-
-[本地运行](#快速开始) · [通过 MCP 接入 Coding Agent](#coding-agent-接入) · [English](README.md)
+Prompt-to-Ontology 是一个开源本体工作台。用 `p2o` 在终端里执行规则，让 Coding Agent 拿到判定、适用政策和原始记录 ID。
 
 [![最新版本](https://img.shields.io/github/v/release/wenhaoyu-bryan/Prompt-to-Ontology?label=Latest%20release)](https://github.com/wenhaoyu-bryan/Prompt-to-Ontology/releases/latest)
 [![CI](https://github.com/wenhaoyu-bryan/Prompt-to-Ontology/actions/workflows/ci.yml/badge.svg?branch=main)](https://github.com/wenhaoyu-bryan/Prompt-to-Ontology/actions/workflows/ci.yml)
@@ -14,7 +10,26 @@ Prompt-to-Ontology 是一个探索 **Agent 原生本体设计** 的开源工作�
 
 ## 快速开始
 
-先安装 Git 和 Docker Compose v2。本地体验只需下载 `main` 的最新代码。如需完整历史和其他分支，请去掉 `--depth 1`。
+**CLI 开发预览** · 需要 Git 和 Python 3.11+。以下命令从独立分支安装到新目录，适用于 macOS 和 Linux。安装后可离线运行，无需 Docker、模型密钥或后端服务。
+
+```sh
+git clone --depth 1 --branch codex/release-readiness-p4 \
+  https://github.com/wenhaoyu-bryan/Prompt-to-Ontology.git p2o-cli
+cd p2o-cli
+python3 -m venv .venv
+. .venv/bin/activate
+python -m pip install .
+p2o check return-eligibility --data sample-data/retail-returns \
+  --line LINE-A --line LINE-B --line LINE-C --at 2026-12-06T12:00:00Z
+```
+
+同款台灯，同一天签收。第 20 天申请退货时，`LINE-A` 适用 30 天政策，结果为 `eligible`。`LINE-B` 适用 14 天政策，结果为 `ineligible`。`LINE-C` 缺少签收记录，返回 `unknown`。[在线把 14 天改成 21 天试算](https://wenhaoyu-bryan.github.io/Prompt-to-Ontology/zh/#demo)。
+
+给 Coding Agent 调用时，加上 `--json`，读取 `decisions` 中每一项的 `status`、`reason_code` 和 `evidence`。退出码 0 表示判定已完成。还可以[测试业务包、固定快照或检查 GitHub 发版条件](https://github.com/wenhaoyu-bryan/Prompt-to-Ontology/blob/62a14ea00d729f563eaaab6f7e151942bf704488/docs/cli.md)。
+
+## 网页工作台
+
+请另开终端，先安装 Git 和 Docker Compose v2。本地体验只需下载 `main` 的最新代码。如需完整历史和其他分支，请去掉 `--depth 1`。
 
 ```bash
 git clone --depth 1 https://github.com/wenhaoyu-bryan/Prompt-to-Ontology.git
@@ -45,7 +60,7 @@ docker compose up --build
 | <img src="https://raw.githubusercontent.com/lobehub/lobe-icons/9a9e08440e63dceb699a86fd0334f2fc4f0e998b/packages/static-svg/icons/codex-color.svg" width="20" height="20" alt="" /> **Codex 桌面端** | 提供本机 Streamable HTTP 配置，端到端调用待验证 |
 | <img src="https://raw.githubusercontent.com/lobehub/lobe-icons/25a96c0f3212728510360f29c8ffe3ea82a1e6b8/packages/static-svg/icons/claudecode-color.svg" width="20" height="20" alt="" /> **Claude Code** | 已验证连接和工具发现，端到端调用待验证 |
 
-按[快速开始](#快速开始)克隆仓库并复制环境文件，再启动 MCP 并注册到 Codex CLI。
+按[网页工作台](#网页工作台)克隆仓库并复制环境文件，再启动 MCP 并注册到 Codex CLI。
 
 ```bash
 docker compose --profile mcp up --build -d
