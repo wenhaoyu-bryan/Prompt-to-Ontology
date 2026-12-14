@@ -2,13 +2,16 @@
 
 import json
 import re
+import shlex
+import subprocess
+import sys
 import tempfile
 import unittest
 from html.parser import HTMLParser
 from pathlib import Path
 from urllib.parse import urljoin, urlsplit
 
-from build import REPOSITORY, SAMPLE, build, source_revision
+from build import REPOSITORY, ROOT, SAMPLE, build, source_revision
 
 
 class Document(HTMLParser):
@@ -174,12 +177,12 @@ class SiteBuildTest(unittest.TestCase):
             self.assertEqual(set(self.payload(page)["interface"]["types"]),
                              {column["kind"] for column in demo["catalog"]})
 
-    def test_cli_preview_uses_the_selected_current_case_and_keeps_web_setup_separate(self):
-        import shlex
+    def test_cli_uses_the_selected_current_case_and_keeps_web_setup_separate(self):
         for page, html in self.pages.items():
             demo = self.payload(page)["demo"]
             commands = re.search(r'<code id="setup-code">(.*?)</code>', html, re.S).group(1)
-            self.assertIn("--branch codex/release-readiness-p4", commands)
+            self.assertEqual(commands.splitlines()[0], f"git clone --depth 1 {REPOSITORY}.git p2o-cli")
+            self.assertIn(f'href="{REPOSITORY}/blob/main/docs/cli.md"', html)
             self.assertIn("python -m pip install .", commands)
             self.assertNotIn("docker", commands)
             self.assertIn('data-setup="cli" aria-pressed="true"', html)
@@ -188,6 +191,19 @@ class SiteBuildTest(unittest.TestCase):
                 if row["id"] == demo["featured"]:
                     self.assertIn(row["cli"] + " --json", commands)
             self.assertIn("docker compose up --build --wait -d", html)
+
+    def test_cli_reproduces_each_published_decision(self):
+        for row in self.payload()["demo"]["cases"]:
+            with self.subTest(line=row["id"]):
+                raw = subprocess.check_output(
+                    [sys.executable, "-m", "p2o", "check", "return-eligibility",
+                     "--data", str(SAMPLE), *shlex.split(row["cli"]), "--json"],
+                    cwd=ROOT / "backend",
+                )
+                decision, = json.loads(raw)["decisions"]
+                # The static site has no local application route.
+                decision.pop("web_path", None)
+                self.assertEqual(decision, row["current"])
 
     def test_source_links_pin_the_build_input(self):
         revision = source_revision("HEAD")
