@@ -6,8 +6,9 @@ from typing import Literal
 
 from pydantic import BaseModel, ConfigDict, Field
 
+from .declarative import FILENAME, RuleSet
 from .execution import ExecutionRequest, Scope, execute
-from .storage import SnapshotStore
+from .storage import SnapshotRecord, SnapshotStore
 from .workspace import Revision, Workspace, WorkspaceError
 
 
@@ -36,8 +37,9 @@ def acceptance_report(questions: int, checked: int, asserted: int, failures: lis
     }
 
 
-def canonical(model: BaseModel) -> str:
-    return json.dumps(model.model_dump(mode="json"), sort_keys=True, ensure_ascii=False, separators=(",", ":"))
+def canonical(model: BaseModel, *, exclude=None) -> str:
+    data = model.model_dump(mode="json", exclude=exclude)
+    return json.dumps(data, sort_keys=True, ensure_ascii=False, separators=(",", ":"))
 
 
 def check_files(directory: Path, names) -> None:
@@ -45,6 +47,70 @@ def check_files(directory: Path, names) -> None:
         path = directory / name
         if path.is_symlink() or (path.exists() and not path.is_file()):
             raise ValueError(f"Expected an ordinary package file: {name}")
+
+
+def _unique_keys(pairs):
+    result = {}
+    for key, value in pairs:
+        if key in result:
+            raise ValueError(f"Duplicate key in {FILENAME}: {key}")
+        result[key] = value
+    return result
+
+
+def read_rule_file(path: Path, fields) -> RuleSet:
+    check_files(path.parent, [path.name])
+    with path.open("rb") as stream:
+        content = stream.read(65537)
+    if len(content) > 65536:
+        raise ValueError(f"{FILENAME} exceeds 64 KiB")
+    try:
+        data = json.loads(content.decode("utf-8"), object_pairs_hook=_unique_keys)
+    except (RecursionError, json.JSONDecodeError) as exc:
+        raise ValueError(f"Invalid {FILENAME}: {exc}") from None
+    rules = RuleSet.model_validate(data).validate_fields(fields)
+    for rule in rules.rules:
+        if rule.when is None and "when" in rule.model_fields_set:
+            raise ValueError(f"{rule.id}.when: supply a condition or omit when for all subjects")
+    return rules
+
+
+def read_rules(directory: Path, fields) -> RuleSet | None:
+    try:
+        return read_rule_file(directory / FILENAME, fields)
+    except FileNotFoundError:
+        return None
+
+
+def bound_mapping(mapping: str, rules: RuleSet | None) -> str:
+    # The snapshot hashes the mapping as well as its payload. Keep old identities and
+    # the retail offset index intact. Older workspace readers reject unfamiliar mappings.
+    return f"{mapping}+rules-v1.{rules.digest}" if rules else mapping
+
+
+class PackageMaterial(BaseModel):
+    manifest: Manifest
+    decision_rules: RuleSet | None = None
+
+    def revision_for(self, snapshot_id):
+        exclude = {"decision_rules"} if self.decision_rules is None else None
+        return Revision(snapshot_id, canonical(self, exclude=exclude))
+
+    def verify_mapping(self, record, fields):
+        if self.decision_rules:
+            self.decision_rules.validate_fields(fields)
+        if record.mapping_version != bound_mapping(self.manifest.mapping_version, self.decision_rules):
+            raise WorkspaceError("Incompatible input mapping or decision rules")
+
+    def with_rules(self, record, rules):
+        # Reuse the exact bytes read for the baseline, even if the files change mid-preview.
+        mapping = bound_mapping(self.manifest.mapping_version, rules)
+        return SnapshotRecord.build(mapping, record.payload), self.model_copy(update={"decision_rules": rules})
+
+    def rule_details(self):
+        if self.decision_rules is None:
+            return {}
+        return {"decision_rules": self.decision_rules.model_dump(exclude_none=True)}
 
 
 def manifest_name(directory: Path) -> str:

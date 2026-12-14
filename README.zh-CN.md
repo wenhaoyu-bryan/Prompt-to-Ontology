@@ -33,6 +33,18 @@ p2o check return-eligibility --data sample-data/retail-returns \
 | [电商退货](sample-data/retail-returns/README.zh-CN.md) | 指定 UTC 申请时间的一条订单明细 | `eligible` / `ineligible` / `unknown` |
 | [发版准备度](sample-data/release-readiness/) | Git 提交及采集到的 GitHub 证据 | `ready` / `blocked` / `unknown` |
 
+### 让 Coding Agent 调整规则
+
+试着给台灯增加一条 14 天的退货上限。Agent 可以先查可用字段，校验 JSON 草稿，再用同一批订单对比修改前后的判定。预览全程只读，业务包和已安装的工作区保持原样。
+
+```sh
+p2o rules describe return-eligibility --json
+p2o rules validate return-eligibility sample-data/rule-examples/retail-returns.json --json
+p2o rules preview sample-data/retail-returns --rules sample-data/rule-examples/retail-returns.json
+```
+
+5 条明细中，只有 `LINE-A` 从可退变成不可退。把额外上限调到 21 天，A 又可退。`LINE-B` 仍受购买时 14 天政策限制，`LINE-C` 仍缺签收记录。预览命令加上 `--json` 可查看每条规则读到的事实和判定依据。[两个业务包的规则示例](docs/decision-rules.md)还提供了 v0.5.0 发布前的真实记录，可以离线试算发版条件。
+
 ### 使用独立工作区
 
 先验证目录，再安装业务包。每个工作区使用独立的 SQLite 文件保存数据、政策和版本历史。默认目录为 `~/.p2o/workspaces`，可通过 `P2O_HOME` 指定其他绝对路径作为存储根目录。

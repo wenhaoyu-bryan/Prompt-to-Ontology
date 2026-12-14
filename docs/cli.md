@@ -31,6 +31,17 @@ Inspect `decisions[0].status` and `reason_code`. The included commit returns `bl
 
 All package commands below work for both domains. Use a different workspace for each package type. For GitHub, use `check release-readiness --workspace NAME --commit SHA` and the same optional snapshot and evaluator pair. `--db` is specific to the Retail Returns runtime.
 
+## Configure business rules
+
+Run `p2o rules describe return-eligibility --json` or `p2o rules describe release-readiness --json` to discover typed facts and operators offline. Add `decision-rules.json` in a package directory. Both adapters evaluate these extra requirements together with the built-in checks. [Try both examples and inspect the trace](decision-rules.md).
+
+```sh
+p2o rules validate return-eligibility sample-data/rule-examples/retail-returns.json --json
+p2o rules preview sample-data/retail-returns --rules sample-data/rule-examples/retail-returns.json --json
+```
+
+For a coding agent, inspect `cases[].changes` and compare `before` and `after`. The preview runs the full proposed rule file against the same business records and leaves the current package untouched. Use `package test` to check independent expectations before installing a reviewed change.
+
 ## Install a workspace
 
 Install the CLI once as shown above. For a temporary experiment, set `P2O_HOME` to an empty absolute directory first. Each command starts a new process. After installation, the workspace keeps its own copy of the inputs and tests.
@@ -55,6 +66,7 @@ Copy the [sample manifest](../sample-data/retail-returns/p2o.json) and supply th
 | `p2o.json` | Identifies the package, its own `X.Y.Z` version, capability, CSV mapping and supported evaluator. For this example the package type is `retail-returns`. |
 | `orders.csv`, `order_lines.csv`, `fulfillment_events.csv` | Order facts, purchase attributes and delivery evidence. |
 | `policies.json` | Policy effective dates, window lengths and final-sale exclusions. The installed evaluator implements the decision logic. |
+| `decision-rules.json` | Optional CLI conditions. Their digest contributes to the snapshot ID. |
 | `questions.json` | Optional line IDs and UTC times to exercise. |
 | `rules.json` | Optional documentation linking rules to source fields and questions. Requires `questions.json`. |
 | `gold.json` | Optional expected results for every question and line in order. Only used for testing. The sample fixture spells the missing event `delivered_event`. The runtime returns `delivery_event`. |
@@ -81,7 +93,7 @@ p2o package show --workspace shop-a --json
 
 | Flag | What is read | Version behavior |
 | --- | --- | --- |
-| `--data DIR` | [Three CSV files and policies.json](retail-returns-mcp.md#use-your-own-orders) | Computes the snapshot ID in memory. A supplied pin must match these exact mapped inputs. |
+| `--data DIR` | [Three CSV files and policies.json](retail-returns-mcp.md#use-your-own-orders), plus optional decision rules | Computes the snapshot ID in memory. A supplied pin must match these exact mapped inputs. |
 | `--workspace NAME` | Installed CLI package | Checks the active or pinned inputs in one workspace. |
 | `--db FILE` | Existing Retail Returns runtime SQLite database | Uses the active snapshot or an explicitly pinned snapshot. An absent database or version is an error. |
 
@@ -95,11 +107,11 @@ p2o check return-eligibility --db "$SHOP_DB" --line LINE-B \
   --evaluation-version "$EVALUATION_VERSION" --json
 ```
 
-Set `SHOP_DB` to the database file. Set `SNAPSHOT_ID` and `EVALUATION_VERSION` to the recorded values. If the requested snapshot or evaluator is unavailable the command fails. A separate unpinned lookup explicitly requests the current data. A file-only check stores no history. Retain the original inputs or [import them into the runtime](retail-returns-mcp.md#use-your-own-orders) to make future recalculation possible.
+Set `SHOP_DB` to the database file. Set `SNAPSHOT_ID` and `EVALUATION_VERSION` to the recorded values. If the requested snapshot or evaluator is unavailable the command fails. A separate unpinned lookup explicitly requests the current data. A file-only check stores no history. Keep the original files or install a named workspace to retain the decision rules for future recalculation.
 
 ## Read a Retail Returns result
 
-Without `--json`, the CLI prints a short summary. With `--json`, stdout contains one object with `schema_version` set to `p2o.check.v1`, `workspace` set to the selected name (or `retail-returns` for `--data` and `--db`), `capability` set to `return-eligibility`, `subject_type` set to `OrderLine` and a `decisions` array even for one line. Each item matches the [web decision](retail-returns-mcp.md#tool-contract), including the policy, UTC timestamps, missing evidence, source record IDs and input, mapping and evaluation versions. `web_path` is `null` for a named workspace. For `--db` and `--data` the relative path works on an application with the same snapshot and evaluator. The MCP adapter adds a host-specific `web_url`.
+Without `--json`, the CLI prints a short summary. With `--json`, stdout contains one object with `schema_version` set to `p2o.check.v1`, `workspace` set to the selected name (or `retail-returns` for `--data` and `--db`), `capability` set to `return-eligibility`, `subject_type` set to `OrderLine` and a `decisions` array even for one line. Without package rules each item matches the [web decision](retail-returns-mcp.md#tool-contract), including the policy, UTC timestamps, missing evidence, source record IDs and input, mapping and evaluation versions. `web_path` is `null` for a named workspace or a configured rule set. Otherwise the relative path works on an application with the same snapshot and evaluator. The MCP adapter adds a host-specific `web_url`.
 
 | Sample | Status | Reason | Evidence to show |
 | --- | --- | --- | --- |
@@ -113,10 +125,10 @@ Use `reason_code` and `missing_evidence` to decide what to ask for next. An orde
 
 | Exit | Meaning | JSON mode |
 | --- | --- | --- |
-| 0 | Successful command, including negative and unknown decisions | Read `decisions` for checks or a `p2o.package-result.v1` object for package commands |
+| 0 | Successful command, including negative and unknown decisions | Read `decisions` for checks, `p2o.rule-preview.v1` for a rule preview or `p2o.package-result.v1` for package commands |
 | 2 | Bad arguments, partial version pin or request before the order or capture | `invalid_request` |
 | 3 | Missing subject, unreadable or invalid input, missing snapshot or unsupported evaluator | `subject_not_found`, `source_unavailable`, `invalid_data`, `snapshot_unavailable`, `evaluator_unavailable` or `workspace_error` |
-| 4 | Package acceptance mismatch | `acceptance_failed` with per-line `error.failures` |
+| 4 | Package acceptance mismatch | `acceptance_failed` with per-subject `error.failures` |
 
 On failure stdout stays empty. Read `error.code` and `error.message` from the JSON object on stderr. No partial batch is returned. For a script that parses stderr, invoke the installed `p2o` directly so the package manager cannot add installation logs.
 

@@ -5,6 +5,7 @@ from typing import Annotated, Literal
 
 from pydantic import AwareDatetime, BaseModel, ConfigDict, Field, model_validator
 
+from p2o.declarative import Fact, RuleSet, RuleTrace
 from p2o.execution import Scope, SnapshotProvenance, SnapshotRequestError, SubjectNotFoundError
 from p2o.rules import Requirement, decide
 
@@ -17,6 +18,14 @@ EVALUATOR = "release-readiness-v1"
 Sha = Annotated[str, Field(pattern=r"^[0-9a-f]{40}$")]
 Text = Annotated[str, Field(min_length=1)]
 VERSION_KEYS = ("VERSION", "frontend/package.json", "frontend/package-lock.json", "frontend/package-lock.json#packages-root")
+
+RULE_FIELDS = {
+    "repository": Fact(kind="string", description="Repository owner/name"),
+    "version": Fact(kind="string", description="Candidate version from VERSION", missing_key="VERSION"),
+    "required_check_count": Fact(kind="number", description="Number of checks required by the package policy"),
+    "ci_attempt": Fact(kind="number", description="Attempt of the matching main push run", missing_key="main_push_ci"),
+    "capture_age_minutes": Fact(kind="number", description="Fractional minutes from capture to query"),
+}
 
 
 class CommitNotFoundError(SubjectNotFoundError):
@@ -131,18 +140,28 @@ class Readiness(SnapshotProvenance):
         return self.commit
 
 
+class ConfiguredReadiness(Readiness):
+    rule_evaluation: RuleTrace
+
+
 def _success(status, conclusion):
     if status != "completed" or conclusion is None:
         return None
     return conclusion == "success"
 
 
-def _ci_facts(inputs: Inputs):
+def _matching_run(inputs: Inputs):
     capture, policy = inputs.capture, inputs.policy
     run = capture.run
-    if not run or (run.head_sha, run.branch, run.event, run.workflow) != (
+    if run and (run.head_sha, run.branch, run.event, run.workflow) == (
         capture.commit, policy.branch, "push", policy.workflow,
     ):
+        return run
+    return None
+
+
+def _ci_facts(policy: Policy, run: Run | None):
+    if not run:
         yield Requirement("main_push_ci", None, "ci_failed", "missing_main_push_ci")
         return
     jobs = {j.name: j for j in run.jobs}
@@ -183,7 +202,9 @@ def _tag_fact(capture: Capture, version: str):
     return Requirement("unused_version", True, "release_exists"), None
 
 
-def evaluate(inputs: Inputs, provenance: SnapshotProvenance, commit: str, at: datetime) -> Readiness:
+def evaluate(
+    inputs: Inputs, provenance: SnapshotProvenance, commit: str, at: datetime, *, rules: RuleSet | None = None,
+) -> Readiness:
     capture, policy = inputs.capture, inputs.policy
     if commit != capture.commit:
         raise CommitNotFoundError("Commit is absent from this capture. Use the full recorded SHA.")
@@ -201,11 +222,20 @@ def evaluate(inputs: Inputs, provenance: SnapshotProvenance, commit: str, at: da
     protection = capture.protected_checks
     facts.append(Requirement("protected_checks", set(protection) == set(policy.required_checks)
                              if protection is not None else None, "check_policy_changed", "missing_check_policy"))
-    facts.extend(_ci_facts(inputs))
+    matched = _matching_run(inputs)
+    facts.extend(_ci_facts(policy, matched))
     detail = None
     if version:
         tag_fact, detail = _tag_fact(capture, version)
         facts.append(tag_fact)
+    trace = None
+    if rules:
+        trace = rules.evaluate({
+            "repository": policy.repository, "version": version, "required_check_count": len(policy.required_checks),
+            "ci_attempt": matched.attempt if matched else None,
+            "capture_age_minutes": (at - capture.captured_at) / timedelta(minutes=1),
+        })
+        facts.extend(trace.requirements())
     verdict = decide(facts, allow="ready", deny="blocked", success="publication_checks_passed")
     base = f"https://github.com/{policy.repository}"
     tag = f"v{version}"
@@ -217,8 +247,11 @@ def evaluate(inputs: Inputs, provenance: SnapshotProvenance, commit: str, at: da
         run_url=f"{base}/actions/runs/{run.id}/attempts/{run.attempt}" if run else None,
         run=run, protected_checks=protection, tag_detail=detail,
     )
-    return Readiness(
+    output = ConfiguredReadiness if trace else Readiness
+    return output(
         **provenance.model_dump(), repository=policy.repository, commit=commit, requested_at=at,
         version=version, status=verdict.status, reason_code=verdict.reason_code, policy=policy,
-        failed_requirements=list(verdict.failed), missing_evidence=list(verdict.missing), evidence=evidence,
+        failed_requirements=list(verdict.failed), evidence=evidence,
+        missing_evidence=trace.missing_evidence(verdict.missing, RULE_FIELDS) if trace else list(verdict.missing),
+        **({"rule_evaluation": trace} if trace else {}),
     )

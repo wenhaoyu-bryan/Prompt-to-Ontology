@@ -7,6 +7,7 @@
 ## Run a scenario
 
 - [Local CLI](cli.md) installs, tests, replaces and rolls back Retail Returns and Release Readiness in separate workspaces.
+- [JSON decision rules](decision-rules.md) show a coding agent how to discover fields, change package conditions and review decisions with evidence.
 - [Release Readiness](../sample-data/release-readiness/) explains why a specific GitHub commit passed CI and still had no new version to publish.
 - [Local Docker setup](local-docker-setup.md) covers prerequisites, model configuration, and troubleshooting.
 - [Retail Returns MCP](retail-returns-mcp.md) explains how to connect a coding agent, compare decisions, and recalculate from historical inputs. See the [Retail Returns sample data](../sample-data/retail-returns/).

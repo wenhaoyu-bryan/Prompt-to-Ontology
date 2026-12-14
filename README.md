@@ -33,6 +33,18 @@ For coding agents, add `--json` and read each decision’s `status`, `reason_cod
 | [Retail Returns](sample-data/retail-returns/) | An order line at a UTC request time | `eligible` / `ineligible` / `unknown` |
 | [Release Readiness](sample-data/release-readiness/) | A Git commit and captured GitHub evidence | `ready` / `blocked` / `unknown` |
 
+### Change a rule with a coding agent
+
+Ask an agent to try a 14-day return limit for desk lamps. It can discover the available fields, validate a JSON proposal and compare each decision with the current policy. The preview leaves the package and installed workspaces unchanged.
+
+```sh
+p2o rules describe return-eligibility --json
+p2o rules validate return-eligibility sample-data/rule-examples/retail-returns.json --json
+p2o rules preview sample-data/retail-returns --rules sample-data/rule-examples/retail-returns.json
+```
+
+Only `LINE-A` changes status. A 21-day limit would let it pass. `LINE-B` still has a 14-day purchase policy and `LINE-C` still lacks delivery evidence. Add `--json` to inspect both decisions and the facts each rule used. [Try both packages and review the proposed changes](docs/decision-rules.md), including the actual capture just before the v0.5.0 release.
+
 ### Keep a versioned workspace
 
 Test a directory before installing it. Each workspace stores its own data, policy and history in SQLite under `~/.p2o/workspaces`. Set `P2O_HOME` to an absolute directory to change the storage root.

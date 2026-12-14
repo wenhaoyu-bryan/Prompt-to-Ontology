@@ -12,6 +12,7 @@ import sys
 
 from pydantic import ValidationError
 
+from p2o.declarative import FILENAME, FORMAT, OPERATORS
 from p2o.execution import (
     EvaluationVersionUnavailableError,
     ExecutionRequest,
@@ -20,7 +21,8 @@ from p2o.execution import (
     SubjectNotFoundError,
 )
 from p2o.workspace import WorkspaceError
-from p2o.packages import AcceptanceError, installed_name, manifest_name
+from p2o.packages import AcceptanceError, installed_name, manifest_name, read_rule_file
+from p2o.preview import preview_rules
 
 
 def adapter_for(name):
@@ -107,6 +109,20 @@ def parser():
     github.add_argument("--package", type=_source_path, required=True, help="Directory with p2o.json and policy.json.")
     github.add_argument("--output", type=_source_path, required=True, help="New directory to create.")
     github.add_argument("--json", action="store_true")
+    rules = actions.add_parser("rules", help="Describe, validate or preview package rules.", allow_abbrev=False)
+    rule_commands = rules.add_subparsers(required=True, dest="operation")
+    describe = rule_commands.add_parser("describe", help="List supported fields and operators.", allow_abbrev=False)
+    validate = rule_commands.add_parser("validate", help="Check one JSON file offline.", allow_abbrev=False)
+    preview = rule_commands.add_parser("preview", help="Compare rules without installing them.", allow_abbrev=False)
+    for command in (describe, validate):
+        command.add_argument("capability", choices=("return-eligibility", "release-readiness"))
+    validate.add_argument("file", type=_source_path)
+    preview.add_argument("directory", type=_source_path, help="Local package with baseline rules and inputs.")
+    preview.add_argument("--rules", required=True, action=Once, type=_source_path, help="Complete proposed rule file.")
+    preview.add_argument("--line", action="append", help="Return line ID. Repeat to check a batch with --at.")
+    preview.add_argument("--at", type=_timestamp, action=Once, help="UTC return request time or release check time.")
+    for command in (describe, validate, preview):
+        command.add_argument("--json", action="store_true", help="Machine-readable output.")
     package = actions.add_parser("package", help="Install, test or replace a local package.", allow_abbrev=False)
     commands = package.add_subparsers(required=True, dest="operation")
     for name, help_text in (
@@ -127,6 +143,53 @@ def parser():
                          help="Local workspace name under P2O_HOME.")
         sub.add_argument("--json", action="store_true", help="Machine-readable output.")
     return root
+
+
+def run_rules(args):
+    if args.operation == "preview":
+        adapter = adapter_for(manifest_name(args.directory))
+        result = preview_rules(adapter, args.directory, args.rules, lines=args.line, at=args.at)
+        if args.json:
+            print(json.dumps(result, ensure_ascii=False))
+        else:
+            print(f"{result['compared']} decisions compared, {result['status_changed']} changed status")
+            for case in result["cases"]:
+                old, new = case["before"], case["after"]
+                outcomes = " ".join(f"{r['id']}={r['outcome']}" for r in new["rule_evaluation"]["results"])
+                print(f"{case['subject_id']}  {old['status']} -> {new['status']}  {new['reason_code']}  {outcomes}")
+        return
+    name = "retail-returns" if args.capability == "return-eligibility" else args.capability
+    adapter = adapter_for(name)
+    if args.operation == "validate":
+        rules = read_rule_file(args.file, adapter.rule_fields)
+        ids = [rule.id for rule in rules.rules]
+        if args.json:
+            print(json.dumps({"capability": args.capability, "format": FORMAT, "status": "valid",
+                              "rule_ids": ids, "sha256": rules.digest}))
+        else:
+            print(f"valid  {args.capability}  {', '.join(ids)}  sha256={rules.digest}")
+        return
+    fields = {
+        key: {**field.model_dump(exclude_none=True), "operators": OPERATORS[field.kind]}
+        for key, field in adapter.rule_fields.items()
+    }
+    if args.json:
+        print(json.dumps({
+            "capability": adapter.domain.capability, "file": FILENAME, "format": FORMAT,
+            "fields": fields, "groups": ["all", "any", "not"],
+            "syntax": {
+                "document": {"format": FORMAT, "rules": [
+                    {"id": "unique_id", "when": "optional condition", "require": "condition"},
+                ]},
+                "comparison": ["field", "op", "value"],
+                "condition": "comparison, all/any of conditions, or not of a condition",
+                "effect": "additional_requirement",
+            },
+        }))
+    else:
+        print(f"{adapter.domain.capability}  {FILENAME}  {FORMAT}  groups=all,any,not")
+        for key, field in fields.items():
+            print(f"{key}  {field['kind']}  {','.join(field['operators'])}  {field['description']}")
 
 
 def manage_package(args):
@@ -207,6 +270,9 @@ def main(argv=None) -> int:
     argv = sys.argv[1:] if argv is None else argv
     try:
         args = parser().parse_args(argv)
+        if args.action == "rules":
+            run_rules(args)
+            return 0
         if args.action == "collect":
             from release_readiness.github import collect
             saved = collect(args.package, args.output)
@@ -240,6 +306,9 @@ def main(argv=None) -> int:
         print(json.dumps(output, ensure_ascii=False))
     else:
         for row in result.decisions:
+            if trace := getattr(row, "rule_evaluation", None):
+                summary = " ".join(f"{r.id}={r.outcome}" for r in trace.results)
+                print(f"{row.subject_id}  rules  {summary}")
             if args.capability == "release-readiness":
                 print(f"{row.repository}@{row.commit}  {row.status} ({row.reason_code})  version={row.version}")
                 print(f"captured_at={row.evidence.captured_at.isoformat()}  CI={row.evidence.run_url or 'unknown'}")

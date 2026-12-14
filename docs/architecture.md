@@ -73,6 +73,8 @@ The [SQLite lookup index](../backend/retail_returns/lookup.py) stores offsets in
 
 The [collector](../backend/release_readiness/github.py) runs explicitly. The decision reads a fixed capture. Tag ordering uses the same [pure functions](../backend/release_readiness/versions.py) as the publication script. Business packages provide data and configuration. A new domain currently needs a Python adapter. Neither package can run scripts from an input directory.
 
+**P4.5 lets agents change package requirements.** The two CLI adapters expose a vocabulary of typed facts with `p2o rules describe`. The [condition interpreter](../backend/p2o/declarative.py) evaluates [package JSON](decision-rules.md), produces an evidence trace and adds requirements to the same ordered decision as the built-in constraints. The installed revision stores the rules. A digest binds them to the mapping so a threshold edit creates a distinct input snapshot. Reopening a revision validates the binding. Without the file, existing mappings, snapshots and responses are unchanged. The Web and MCP services do not load CLI package rules.
+
 **P5 adds graph operations.** Adapt Pet Food graph reads to the same scope and evidence checks. Keep graph traversal in its adapter. Extract a shared rule operator only when both domains agree on its inputs, missing facts, boundaries and evidence. Use measured bottlenecks to choose between an optimized data access path and a native implementation.
 
 ## Delivery order
@@ -84,5 +86,6 @@ The [collector](../backend/release_readiness/github.py) runs explicitly. The dec
 | P2 | Local execution and minimal CLI | One offline command produces an evidence-backed decision. Verify positive, negative, unknown and invalid inputs without model credentials. |
 | P3 | Packages and workspaces | Install, test, bind and replace a local package without editing platform code or changing another workspace. |
 | P4 | Project release readiness | Exercise the same contract with a second decision using a repository, revision, required checks and evidence of completion. |
+| P4.5 | Declarative package rules | Adjust conditions for both cases using JSON. Keep built-in checks, acceptance fixtures, evidence and historical pins intact. |
 | P5 | Pet Food and MCP build operations | Reuse scope, evidence, review and execution contracts for graph exploration and external draft tools. |
 | P6 | Agent-assisted design | Give an agent source material. Validate the proposed changes and their impact, approve in the workspace, then verify the published version through all clients. |

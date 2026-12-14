@@ -1,0 +1,10 @@
+{
+  "format": "p2o.rules.v1",
+  "rules": [
+    {
+      "id": "lamp_limit",
+      "when": { "field": "sku", "op": "eq", "value": "LT-001" },
+      "require": { "field": "elapsed_days", "op": "lte", "value": 14 }
+    }
+  ]
+}
