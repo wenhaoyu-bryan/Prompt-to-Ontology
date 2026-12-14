@@ -2,12 +2,12 @@
 
 import csv
 import logging
-from pathlib import Path
 import sqlite3
 from typing import Annotated, Literal
 
 from fastapi import APIRouter, HTTPException, Query
 
+from .runtime import service
 from .service import (
     Comparison,
     Eligibility,
@@ -15,7 +15,6 @@ from .service import (
     OrderLineNotFoundError,
     RecordNotFoundError,
     RetailOntology,
-    RetailReturnsService,
     ReturnBeforeOrderError,
     SnapshotRequestError,
     SnapshotUnavailableError,
@@ -23,11 +22,6 @@ from .service import (
 )
 
 
-BACKEND = Path(__file__).resolve().parents[1]
-service = RetailReturnsService(
-    BACKEND.parent / "sample-data" / "retail-returns",
-    BACKEND / ".runtime" / "retail-returns" / "dataset.sqlite3",
-)
 router = APIRouter(prefix="/api/retail-returns", tags=["Retail returns"])
 logger = logging.getLogger(__name__)
 
@@ -45,9 +39,10 @@ def return_ontology() -> RetailOntology:
 def return_comparison(
     node: Annotated[str | None, Query(min_length=1)] = None,
     node_type: Literal["OrderLine", "FulfillmentEvent", "Order", "PolicyVersion"] | None = None,
+    requested_at: UtcTimestamp | None = None,
 ) -> Comparison:
     try:
-        return service.comparison(node=node, node_type=node_type)
+        return service.comparison(node=node, node_type=node_type, requested_at=requested_at)
     except RecordNotFoundError as exc:
         raise HTTPException(404, str(exc)) from None
     except (SnapshotRequestError, ReturnBeforeOrderError) as exc:

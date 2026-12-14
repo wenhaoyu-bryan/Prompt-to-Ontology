@@ -14,7 +14,7 @@ import { useTranslation } from "react-i18next";
 import { Link, useSearchParams } from "react-router-dom";
 import { api } from "../providers/dataProvider";
 import { RETAIL_ONTOLOGY, workspacePath } from "../providers/workspaceContext";
-import { DraftPolicyImpact, RuleCoverage } from "./retailReturnsPolicy";
+import { DraftPolicyImpact, RuleCoverage, useRuleCoverage } from "./retailReturnsPolicy";
 import "./retailReturns.css";
 
 const COMPARISON_URL = "/retail-returns/comparison";
@@ -424,7 +424,8 @@ function ReturnComparison({ onCheck, zh }) {
   const sameDelivery = first?.delivered_at && cases.every((item) => item.delivered_at === first.delivered_at);
   const differingDecisions = new Set(cases.map((item) => item.status)).size > 1;
   const maxDays = Math.max(1, ...cases.map((item) => Math.max(item.policy.return_window_days, item.elapsed_days ?? 0)));
-  const canPreview = Boolean(comparison?.snapshot_id && first);
+  const review = useRuleCoverage(comparison);
+  const canPreview = Boolean(first && review.coverage?.rules.length);
 
   return (
     <section className="rr-page rr-page--comparison" aria-labelledby="retail-returns-title">
@@ -432,8 +433,10 @@ function ReturnComparison({ onCheck, zh }) {
         <div>
           {comparison?.store && <div className="rr-dataset">{comparison.store}</div>}
           <h1 id="retail-returns-title">
-            {sameProduct && differingDecisions
-              ? zh ? "同款台灯，为什么一单能退？" : "Same lamp. Different return decisions."
+            {comparison && !first
+              ? zh ? "查询退货资格" : "Check return eligibility"
+              : sameProduct && differingDecisions
+              ? zh ? "同款商品，为什么退货判定不同？" : "Same product. Different return decisions."
               : zh ? "退货资格对比" : "Compare return decisions"}
           </h1>
           <p>{zh ? "按下单时间选政策，从签收时间起算退货窗口。" : "Purchase selects the policy version. Delivery starts the return window."}</p>
@@ -483,13 +486,20 @@ function ReturnComparison({ onCheck, zh }) {
                 <summary>{zh ? "按订单明细查询" : "Check an order line"}</summary>
                 <CheckOrderForm requestedAt={comparison.requested_at} onCheck={onCheck} zh={zh} />
               </details>
-              {canPreview && <details className="rr-reference">
+              <details className="rr-reference">
                 <summary>{zh ? "规则与验收题" : "Rules and acceptance cases"}</summary>
-                <RuleCoverage zh={zh} />
-              </details>}
+                <RuleCoverage zh={zh} review={review} />
+              </details>
             </div>
           </>
-        ) : <Alert type="info" showIcon title={zh ? "当前没有退货判定记录" : "No return decisions are available"} />
+        ) : (
+          <section className="rr-live">
+            <CheckOrderForm onCheck={onCheck} zh={zh} />
+            <Link className="rr-open-workspace" to={workspacePath("/objects", { ontology: RETAIL_ONTOLOGY })}>
+              {zh ? "在工作区查看对象" : "View objects in the workspace"} <ArrowRightOutlined aria-hidden="true" />
+            </Link>
+          </section>
+        )
       ) : (
         <div className="rr-comparison rr-loading" role="status" aria-label={zh ? "正在加载退货判定" : "Loading return decisions"}>
           <Skeleton active paragraph={{ rows: 4 }} />

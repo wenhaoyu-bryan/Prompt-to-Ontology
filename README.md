@@ -10,11 +10,10 @@ Prompt-to-Ontology is an open-source ontology workbench. Run business rules from
 
 ## Quick start
 
-**CLI developer preview** · Use Git and Python 3.11+ on macOS or Linux. These commands install the preview branch in its own directory. After installation, checks run offline without Docker, an API key or a server.
+**Local CLI** · Use Git and Python 3.11+ on macOS or Linux. Once installed, checks run offline without Docker, a model key or a server.
 
 ```sh
-git clone --depth 1 --branch codex/release-readiness-p4 \
-  https://github.com/wenhaoyu-bryan/Prompt-to-Ontology.git p2o-cli
+git clone --depth 1 https://github.com/wenhaoyu-bryan/Prompt-to-Ontology.git p2o-cli
 cd p2o-cli
 python3 -m venv .venv
 . .venv/bin/activate
@@ -25,7 +24,41 @@ p2o check return-eligibility --data sample-data/retail-returns \
 
 Two customers received the same lamp on the same day. On day 20, `LINE-A` is `eligible` under a 30-day policy. `LINE-B` is `ineligible` under a 14-day policy. `LINE-C` is `unknown` because delivery evidence is missing. [Try a 21-day policy in the browser](https://wenhaoyu-bryan.github.io/Prompt-to-Ontology/#demo).
 
-For coding agents, add `--json` and read each decision’s `status`, `reason_code` and `evidence` in `decisions`. Exit code 0 means the check ran successfully. [Test packages, pin snapshots or check GitHub release readiness](https://github.com/wenhaoyu-bryan/Prompt-to-Ontology/blob/62a14ea00d729f563eaaab6f7e151942bf704488/docs/cli.md).
+For coding agents, add `--json` and read each decision’s `status`, `reason_code` and `evidence` in `decisions`. Exit code 0 means the check ran successfully. [Test packages, pin snapshots or check GitHub release readiness](docs/cli.md).
+
+### Run a business package
+
+| Package | Subject | Positive / negative / missing evidence |
+| --- | --- | --- |
+| [Retail Returns](sample-data/retail-returns/) | An order line at a UTC request time | `eligible` / `ineligible` / `unknown` |
+| [Release Readiness](sample-data/release-readiness/) | A Git commit and captured GitHub evidence | `ready` / `blocked` / `unknown` |
+
+### Keep a versioned workspace
+
+Test a directory before installing it. Each workspace stores its own data, policy and history in SQLite under `~/.p2o/workspaces`. Set `P2O_HOME` to an absolute directory to change the storage root.
+
+```sh
+p2o package test sample-data/retail-returns
+p2o package install sample-data/retail-returns --workspace shop-a
+p2o check return-eligibility --workspace shop-a \
+  --line LINE-B --at 2026-12-06T12:00:00Z --json
+p2o package show --workspace shop-a
+```
+
+The sample checks five decisions. `package replace` runs the incoming tests before switching revisions. Use `package rollback` to restore a revision or pass `--snapshot-id` and `--evaluation-version` to recheck historical inputs without switching. [Replace, pin and roll back](docs/cli.md#install-a-workspace) · [Use your own CSV files](docs/retail-returns-mcp.md#use-your-own-orders)
+
+Replacing a CLI package leaves the web app and MCP data unchanged.
+
+### Check a GitHub release
+
+Why did [four passing CI jobs](https://github.com/wenhaoyu-bryan/Prompt-to-Ontology/actions/runs/49062331475) produce no new release? Query this project's recorded evidence.
+
+```sh
+p2o check release-readiness --data sample-data/release-readiness \
+  --commit a0f4aa7d964f4c8195c251311f4697fe2756782e --at 2026-12-14T06:00:00Z --json
+```
+
+The result is `blocked` with `version_already_released`. The version files still specified the published `v0.4.1`. [Collect a fresh snapshot](sample-data/release-readiness/#collect-fresh-evidence) with GitHub CLI. Collection uses read-only requests. Publishing stays with maintainers and GitHub Actions.
 
 ## Web app
 
@@ -47,6 +80,8 @@ The order time determines which policy applies. The return window starts at deli
 - **Trace the decision.** Open the applied policy, deadline, and source records. A missing delivery record yields `unknown`.
 - **Recalculate historical inputs.** A pinned link identifies the SQLite input snapshot and evaluator version. Replay requires that both are still available.
 - **Preview a draft.** Try changing `RET-02` from 14 to 21 days on the same snapshot. The active policy continues to govern eligibility queries.
+
+**Use your own orders.** [Import three CSVs and a policy file](docs/retail-returns-mcp.md#use-your-own-orders). The web app and MCP can check any imported line by ID and UTC request time. Sample questions and expected answers are optional.
 
 [Sample data](sample-data/retail-returns) · [Design notes](https://github.com/wenhaoyu-bryan/Prompt-to-Ontology/wiki/Retail-Returns-Ontology-Design)
 
@@ -73,7 +108,7 @@ The evaluator runs locally without a model API key. [Setup for each client and e
 
 ## Explore the Pet Food workbench
 
-Open **Pet Food workspace** in the sidebar. This reference workflow uses Neo4j for graph queries and shows how to review a proposed change before applying it.
+Select **Pet Food** in the [ontology workspace](http://localhost:5173/workspace). This reference workflow uses Neo4j for graph queries and shows how to review a proposed change before applying it.
 
 | What to try | Available inputs and result |
 | --- | --- |
@@ -81,7 +116,7 @@ Open **Pet Food workspace** in the sidebar. This reference workflow uses Neo4j f
 | **Draft an ontology** | CSV, flat JSON, NDJSON, or supported PostgreSQL/MySQL DDL. Optional Markdown alongside DDL adds context for the Build Agent. Save, export, or edit definitions in Ontology Manager. The runtime continues to use the configured YAML schema. |
 | **Query and evaluate** | Explore objects and paths, run fixed reference questions, or inspect the tools and graph paths used by the Analyst Agent. Evaluations cover the configured checks on the sample data. |
 
-[Assisted build and supported inputs](docs/assisted-build.md) · [Query workbench](docs/query-workbench.md) · [Evaluation and model setup](docs/question-set-evaluation.md)
+[Assisted build and supported inputs](docs/assisted-build.md) · [Query workbench](docs/agents/query-workbench.md) · [Evaluation and model setup](docs/agents/question-set-evaluation.md)
 
 ## What this project is investigating
 
@@ -107,6 +142,8 @@ Earlier recordings and English subtitles are available in the [`archive/v0.3.1` 
 [Release history](docs/release-history.md) traces the supply-chain prototype, Pet Food workbench, and Retail Returns preview.
 
 ## Development and documentation
+
+The [shared execution core](backend/p2o/) evaluates both CLI packages against versioned inputs. [Architecture](docs/architecture.md)
 
 `frontend/` contains the React and Vite app. `backend/` contains FastAPI, the ontology workflows, and the MCP adapter. `ontology/` holds the Pet Food YAML definitions, and `sample-data/` holds the reference inputs and evaluation cases.
 

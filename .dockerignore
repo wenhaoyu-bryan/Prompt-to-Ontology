@@ -2,10 +2,15 @@
 **/node_modules
 **/__pycache__
 **/.runtime
+**/.p2o
+**/*.sqlite3
+**/*.sqlite3-*
 **/.env
 **/.env.*
 !**/.env.example
 **/venv
+**/.venv
+**/*.egg-info
 **/dist
 **/test-results
 **/.DS_Store

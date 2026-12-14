@@ -32,7 +32,7 @@
   "workbench_guide": "产品指南",
   "start_label": "快速开始",
   "start_heading": "在终端复核这笔订单",
-  "start_description": "CLI 开发预览支持 macOS 和 Linux。准备好 Git 和 Python 3.11+，复制命令即可运行。安装后无需 Docker、后端服务或模型密钥。",
+  "start_description": "CLI 支持 macOS 和 Linux。准备好 Git 和 Python 3.11+，复制命令即可运行。安装后无需 Docker、后端服务或模型密钥。",
   "agent_guide": "MCP 接入指南",
   "setup_selector": "本地运行方式",
   "copy": "复制",
@@ -152,7 +152,7 @@
       "many": "{count} 条判定发生变化：{changes}。",
       "line": "{id}（{before} → {after}）"
     },
-    "cli_detail": "按现行政策查询 {id}，预期返回 {status}。21 天草稿仅在网页试算。CLI 单独为业务数据生成快照，ID 与网页样例不同。"
+    "cli_detail": "按现行政策查询 {id}，预期返回 {status}。21 天草稿仅在网页试算。使用同一版样例时，可以核对快照和证据 ID。"
   },
   "preview_note": "仅试算，不更改生效政策。",
   "cli_guide": "CLI 指南与发版检查示例",

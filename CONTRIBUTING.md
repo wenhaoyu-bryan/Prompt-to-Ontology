@@ -13,9 +13,11 @@ Start with an [issue](https://github.com/wenhaoyu-bryan/Prompt-to-Ontology/issue
 | `ontology/` and `sample-data/` | Runtime ontology definitions and public inputs or acceptance cases. Keep SQLite files, Neo4j data, and generated state in the local runtime. |
 | `docs/`, `media/`, and `scripts/` | Product and developer documentation, public recording assets, and repository-wide automation. |
 
-Retail Returns stores versioned inputs in SQLite. Its MCP server is a separate Compose process from the same backend image and calls the FastAPI eligibility endpoint. The Pet Food workbench reads its YAML definitions from `ontology/pet_food/` and uses Neo4j for graph instances. See the [MCP contract](docs/retail-returns-mcp.md#tool-contract) and [ontology kernel](docs/ontology-kernel.md).
+Retail Returns stores versioned inputs in SQLite. Its MCP server is a separate Compose process from the same backend image and calls the FastAPI eligibility endpoint. The Pet Food workbench reads its YAML definitions from `ontology/pet_food/` and uses Neo4j for graph instances. See the [MCP contract](docs/retail-returns-mcp.md#tool-contract) and [ontology kernel](docs/graph/ontology-kernel.md).
 
 ## Run locally
+
+For the [standalone CLI](docs/cli.md), install the checkout with `python -m pip install .` inside a Python 3.11+ virtual environment. The `p2o` entry point and [execution contract](backend/p2o/execution.py) live under `backend/p2o/`. The CLI package has an explicit file list in `pyproject.toml`. CI checks the installed command outside the source tree.
 
 With Git and Docker Compose v2, run these commands from the repository root.
 

@@ -10,11 +10,10 @@ Prompt-to-Ontology 是一个开源本体工作台。用 `p2o` 在终端里执行
 
 ## 快速开始
 
-**CLI 开发预览** · 需要 Git 和 Python 3.11+。以下命令从独立分支安装到新目录，适用于 macOS 和 Linux。安装后可离线运行，无需 Docker、模型密钥或后端服务。
+**本地 CLI** · 在 macOS 或 Linux 上准备好 Git 和 Python 3.11+。安装后可离线运行，无需 Docker、模型密钥或后端服务。
 
 ```sh
-git clone --depth 1 --branch codex/release-readiness-p4 \
-  https://github.com/wenhaoyu-bryan/Prompt-to-Ontology.git p2o-cli
+git clone --depth 1 https://github.com/wenhaoyu-bryan/Prompt-to-Ontology.git p2o-cli
 cd p2o-cli
 python3 -m venv .venv
 . .venv/bin/activate
@@ -25,7 +24,41 @@ p2o check return-eligibility --data sample-data/retail-returns \
 
 同款台灯，同一天签收。第 20 天申请退货时，`LINE-A` 适用 30 天政策，结果为 `eligible`。`LINE-B` 适用 14 天政策，结果为 `ineligible`。`LINE-C` 缺少签收记录，返回 `unknown`。[在线把 14 天改成 21 天试算](https://wenhaoyu-bryan.github.io/Prompt-to-Ontology/zh/#demo)。
 
-给 Coding Agent 调用时，加上 `--json`，读取 `decisions` 中每一项的 `status`、`reason_code` 和 `evidence`。退出码 0 表示判定已完成。还可以[测试业务包、固定快照或检查 GitHub 发版条件](https://github.com/wenhaoyu-bryan/Prompt-to-Ontology/blob/62a14ea00d729f563eaaab6f7e151942bf704488/docs/cli.md)。
+给 Coding Agent 调用时，加上 `--json`，读取 `decisions` 中每一项的 `status`、`reason_code` 和 `evidence`。退出码 0 表示判定已完成。还可以[测试业务包、固定快照或检查 GitHub 发版条件](docs/cli.md)。
+
+### 运行一个业务包
+
+| 业务包 | 判定对象 | 通过 / 拒绝 / 证据不足 |
+| --- | --- | --- |
+| [电商退货](sample-data/retail-returns/README.zh-CN.md) | 指定 UTC 申请时间的一条订单明细 | `eligible` / `ineligible` / `unknown` |
+| [发版准备度](sample-data/release-readiness/) | Git 提交及采集到的 GitHub 证据 | `ready` / `blocked` / `unknown` |
+
+### 使用独立工作区
+
+先验证目录，再安装业务包。每个工作区使用独立的 SQLite 文件保存数据、政策和版本历史。默认目录为 `~/.p2o/workspaces`，可通过 `P2O_HOME` 指定其他绝对路径作为存储根目录。
+
+```sh
+p2o package test sample-data/retail-returns
+p2o package install sample-data/retail-returns --workspace shop-a
+p2o check return-eligibility --workspace shop-a \
+  --line LINE-B --at 2026-12-06T12:00:00Z --json
+p2o package show --workspace shop-a
+```
+
+退货样例覆盖 5 条明细。`package replace` 在切换版本前先跑新包的验收题。`package rollback` 可以恢复指定修订版。只想重算历史输入时，传入 `--snapshot-id` 和 `--evaluation-version` 即可，不会切换当前版本。[替换、固定快照和回滚](docs/cli.md#install-a-workspace) · [使用自己的 CSV](docs/retail-returns-mcp.md#use-your-own-orders)
+
+替换 CLI 工作区里的业务包不会更改网页或 MCP 使用的数据。
+
+### 检查 GitHub 发版条件
+
+[四项 CI 都通过](https://github.com/wenhaoyu-bryan/Prompt-to-Ontology/actions/runs/49062331475)，为什么没发新版？可以直接查询这个仓库当时的证据快照。
+
+```sh
+p2o check release-readiness --data sample-data/release-readiness \
+  --commit a0f4aa7d964f4c8195c251311f4697fe2756782e --at 2026-12-14T06:00:00Z --json
+```
+
+判定是 `blocked`，原因是 `version_already_released`。当时版本文件仍写着已经发布的 `v0.4.1`。也可以用 GitHub CLI [重新采集证据](sample-data/release-readiness/#collect-fresh-evidence)。采集只读，实际发布仍由维护者和 GitHub Actions 完成。
 
 ## 网页工作台
 
@@ -47,6 +80,8 @@ docker compose up --build
 - **核对判定。** 查看适用政策、截止时间和实际使用的来源记录。缺签收证据时返回「无法判定」。
 - **重算历史输入。** 固定链接记录 SQLite 输入快照和判定代码版本。两者仍可用时，可以重新计算当时的结果。
 - **试算草稿政策。** 在同一快照上把 `RET-02` 的退货窗口从 14 天改为 21 天，查看会影响哪些判定。试算期间，现行政策继续生效。
+
+**换成自己的订单。** [导入三张 CSV 和一份政策文件](docs/retail-returns-mcp.md#use-your-own-orders)后，在网页或 MCP 输入订单明细 ID 和 UTC 申请时间即可查询。无需演示题或标准答案。
 
 [样例数据](sample-data/retail-returns) · [本体设计笔记](https://github.com/wenhaoyu-bryan/Prompt-to-Ontology/wiki/从一笔退货判定理解本体设计)
 
@@ -73,7 +108,7 @@ codex mcp add retail-returns --url http://127.0.0.1:8767/mcp
 
 ## Pet Food 工作台能做什么
 
-从侧栏进入**宠物食品工作区**。这个参考案例用 Neo4j 查询图谱，展示候选改动如何经过人工审核再应用。
+在[本体工作区](http://localhost:5173/workspace)选择**宠物食品**。这个参考案例用 Neo4j 查询图谱，展示候选改动如何经过人工审核再应用。
 
 | 操作 | 支持的输入和结果 |
 | --- | --- |
@@ -81,7 +116,7 @@ codex mcp add retail-returns --url http://127.0.0.1:8767/mcp
 | **设计本体草稿** | 支持 CSV、扁平 JSON、NDJSON 及受支持的 PostgreSQL/MySQL DDL。可搭配 Markdown 给 Build Agent 补充语义。草稿可保存、导出或在本体管理器编辑。运行时仍使用已配置的 YAML 模型。 |
 | **问答和评测** | 可以浏览对象和关系路径，运行固定参考题，或核对 Analyst Agent 的工具调用和图谱路径。评测覆盖样例数据上已配置的检查。 |
 
-[辅助构建与支持的输入](docs/assisted-build.md) · [问答工作台](docs/query-workbench.md) · [评测与模型配置](docs/question-set-evaluation.md)
+[辅助构建与支持的输入](docs/assisted-build.md) · [问答工作台](docs/agents/query-workbench.md) · [评测与模型配置](docs/agents/question-set-evaluation.md)
 
 ## 正在研究的问题
 
@@ -107,6 +142,8 @@ https://github.com/user-attachments/assets/0e0b9ad5-71e1-483a-8989-9ebf2512f713
 [发布历史](docs/release-history.md) 记录了供应链原型、Pet Food 工作台和退货预览三个阶段。
 
 ## 开发与文档
+
+两个 CLI 业务包都使用[统一执行内核](backend/p2o/)对指定版本的输入进行判定。[架构说明](docs/architecture.md)
 
 `frontend/` 是 React 和 Vite 应用。`backend/` 包含 FastAPI、本体工作流和 MCP 接口。`ontology/` 存放 Pet Food 的 YAML 定义，`sample-data/` 存放案例输入和验收数据。
 

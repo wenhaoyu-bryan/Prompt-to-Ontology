@@ -1,5 +1,33 @@
 import { expect, test } from "@playwright/test";
 
+test("a data-only snapshot supports direct checks and a selected shipment without sample questions", async ({ page }) => {
+  // Keep the shared CI dataset intact. Only suppress optional review material.
+  await page.route("**/api/retail-returns/rule-coverage*", route =>
+    route.fulfill({ json: { requirements_version: null, rules: [] } }));
+  await page.route("**/api/retail-returns/comparison*", async route => {
+    if (new URL(route.request().url()).searchParams.has("requested_at")) return route.continue();
+    const response = await route.fetch();
+    await route.fulfill({ response, json: { ...await response.json(), cases: [], requested_at: null } });
+  });
+  await page.goto("/returns");
+  await page.getByRole("button", { name: "Sign In", exact: true }).click();
+  const main = page.getByRole("main");
+  await main.getByLabel("Order line ID").fill("LINE-B");
+  await main.getByLabel("Requested at (UTC)").fill("2026-12-06T12:00:00Z");
+  await expect(main.getByRole("button", { name: "Simulate policy change" })).toHaveCount(0);
+  await main.getByRole("button", { name: "Check eligibility" }).click();
+  await expect(page.getByRole("dialog")).toContainText("EV-B-DEL");
+
+  await page.goto("/rule-studio?ontology=retail-returns&node_type=FulfillmentEvent&node=EV-C-SHIP");
+  await expect(main.getByText(/No acceptance cases are configured/)).toBeVisible();
+  await expect(main.getByRole("tab", { name: "Preview policy draft" })).toBeDisabled();
+  await main.getByLabel("Requested at (UTC)").fill("2026-12-06T12:00:00Z");
+  await main.getByRole("button", { name: "Check eligibility" }).click();
+  await expect(main.getByRole("row", { name: /LINE-C/ })).toContainText("Undetermined");
+  await page.reload();
+  await expect(main.getByRole("row", { name: /LINE-C/ })).toContainText("Undetermined");
+});
+
 test("the returns ontology compares imported orders and opens decision evidence", async ({ page }) => {
   await page.goto("/login");
   await page.getByRole("button", { name: "Sign In", exact: true }).click();

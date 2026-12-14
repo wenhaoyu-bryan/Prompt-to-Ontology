@@ -2,7 +2,7 @@ import { useEffect, useState } from "react";
 import { api } from "./dataProvider";
 
 export const RETAIL_ONTOLOGY = "retail-returns";
-const DATA_FIELDS = ["snapshot_id", "evaluation_version", "order_line_id", "requested_at", "node", "node_type"];
+const DATA_FIELDS = ["snapshot_id", "evaluation_version", "order_line_id", "requested_at", "node", "node_type", "selection_at"];
 // These tools all operate on the reference runtime until they support workspace bindings.
 export const TOOL_ROUTES = [
   "/dashboard", "/agent", "/verified-qa", "/review", "/graph-governance", "/agent-traces",
@@ -38,21 +38,22 @@ export function workspacePath(path, context, extra = {}) {
 }
 
 export function useRetailWorkspace(context, enabled = true) {
-  const { snapshot_id, evaluation_version, order_line_id, requested_at, node, node_type } = context;
+  const { snapshot_id, evaluation_version, order_line_id, requested_at, node, node_type, selection_at } = context;
   const [result, setResult] = useState(null);
   const [attempt, setAttempt] = useState(0);
   const hasDecision = [snapshot_id, evaluation_version, order_line_id, requested_at].some((value) => value !== null);
   const validQuery = !hasDecision || (order_line_id && requested_at &&
     ((snapshot_id === null && evaluation_version === null) || (snapshot_id && evaluation_version)));
   const scope = hasDecision ? "decision" : node != null || node_type != null ? "selection" : "comparison";
-  const requestKey = JSON.stringify([snapshot_id, evaluation_version, order_line_id, requested_at, node, node_type, attempt]);
+  const requestKey = JSON.stringify([snapshot_id, evaluation_version, order_line_id, requested_at, node, node_type, selection_at, attempt]);
 
   useEffect(() => {
     if (!enabled || !validQuery) return;
     const controller = new AbortController();
     const url = hasDecision ? "/retail-returns/eligibility" : "/retail-returns/comparison";
     api.get(url, {
-      params: hasDecision ? { snapshot_id, evaluation_version, order_line_id, requested_at } : { node, node_type },
+      params: hasDecision ? { snapshot_id, evaluation_version, order_line_id, requested_at }
+        : { node, node_type, requested_at: node ? selection_at : null },
       signal: controller.signal,
     }).then(({ data }) => {
       if (controller.signal.aborted) return;
@@ -63,7 +64,7 @@ export function useRetailWorkspace(context, enabled = true) {
       if (!controller.signal.aborted) setResult({ requestKey, capsule: null, error: error.response?.status ?? 0 });
     });
     return () => controller.abort();
-  }, [enabled, evaluation_version, hasDecision, order_line_id, requestKey, requested_at, snapshot_id, node, node_type, validQuery]);
+  }, [enabled, evaluation_version, hasDecision, order_line_id, requestKey, requested_at, snapshot_id, node, node_type, selection_at, validQuery]);
 
   const current = enabled && result?.requestKey === requestKey ? result : null;
   return {

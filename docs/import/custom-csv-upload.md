@@ -101,4 +101,4 @@ custom_pf_003,Custom Kitten Formula,ExampleBrand,Cat,Kitten,38,20,0.6,1400
 
 ## Graph Snapshots
 
-All graph mutations (including custom CSV applies) now generate before/after snapshots. See [Graph Snapshot, Diff & Rollback](graph-snapshot-diff-rollback.md) for details.
+All graph mutations (including custom CSV applies) now generate before/after snapshots. See [Graph Snapshot, Diff & Rollback](../graph/graph-snapshot-diff-rollback.md) for details.
