@@ -48,6 +48,8 @@ The order time determines which policy applies. The return window starts at deli
 - **Recalculate historical inputs.** A pinned link identifies the SQLite input snapshot and evaluator version. Replay requires that both are still available.
 - **Preview a draft.** Try changing `RET-02` from 14 to 21 days on the same snapshot. The active policy continues to govern eligibility queries.
 
+**Use your own orders.** [Import three CSVs and a policy file](docs/retail-returns-mcp.md#use-your-own-orders). The web app and MCP can check any imported line by ID and UTC request time. Sample questions and expected answers are optional.
+
 [Sample data](sample-data/retail-returns) · [Design notes](https://github.com/wenhaoyu-bryan/Prompt-to-Ontology/wiki/Retail-Returns-Ontology-Design)
 
 ## Coding agents via MCP

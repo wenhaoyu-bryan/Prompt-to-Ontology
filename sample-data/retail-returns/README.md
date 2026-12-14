@@ -15,6 +15,8 @@ Northline Home shortened its return window on November 8, 2026. The order timest
 
 Start Prompt-to-Ontology and open **Retail returns**. Its backend imports the three CSVs and [policies.json](policies.json) into a local runtime snapshot and computes both decisions on request. Open an order's evidence to see the source record and field for its purchase, delivery, policy version, and the calculated deadline. The case requests use [questions.json](questions.json) for their line IDs and request times. [Quick start](../../README.md#quick-start)
 
+For your own store, [import only the three CSVs and policies.json](../../docs/retail-returns-mcp.md#use-your-own-orders). Open `/returns` to check an order line using the actual request time. The bundled questions, rule explanations and verifier are optional.
+
 ## Two more scenarios
 
 The same request timestamp, `2026-12-06T12:00:00Z`, applies to all four orders.

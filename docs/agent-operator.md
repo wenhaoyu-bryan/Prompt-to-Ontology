@@ -1,4 +1,6 @@
-# Agent Operator
+# Agent Operator for the Pet Food graph
+
+This guide describes the existing graph suggestion service. Its patterns and supported link types are specific to this implementation. Other agents can use different models or tools to propose changes. The platform validates proposals and preserves review and publication authority. See [architecture and priorities](architecture.md).
 
 ## Why Agent Cannot Directly Mutate the Graph
 

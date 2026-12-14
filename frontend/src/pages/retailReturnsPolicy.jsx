@@ -3,24 +3,34 @@ import { Alert, Button, InputNumber, Select } from "antd";
 import { api } from "../providers/dataProvider";
 import "./retailReturnsPolicy.css";
 
-export function RuleCoverage({ zh }) {
-  const [coverage, setCoverage] = useState(null);
-  const [failed, setFailed] = useState(false);
+export function useRuleCoverage(snapshot) {
+  const [result, setResult] = useState(null);
+  const snapshot_id = snapshot?.snapshot_id;
+  const evaluation_version = snapshot?.evaluation_version;
 
   useEffect(() => {
+    if (!snapshot_id || !evaluation_version) return;
     const controller = new AbortController();
-    api.get("/retail-returns/rule-coverage", { signal: controller.signal }).then(({ data }) => {
-      if (!controller.signal.aborted) setCoverage(data);
+    api.get("/retail-returns/rule-coverage", {
+      params: { snapshot_id, evaluation_version }, signal: controller.signal,
+    }).then(({ data }) => {
+      if (!controller.signal.aborted) setResult({ snapshot_id, evaluation_version, coverage: data });
     }).catch(() => {
-      if (!controller.signal.aborted) setFailed(true);
+      if (!controller.signal.aborted) setResult({ snapshot_id, evaluation_version, failed: true });
     });
     return () => controller.abort();
-  }, []);
+  }, [snapshot_id, evaluation_version]);
+  return result && result.snapshot_id === snapshot_id && result.evaluation_version === evaluation_version ? result : {};
+}
 
+export function RuleCoverage({ zh, review }) {
+  const { coverage, failed } = review;
   return (
     <div className="rr-policy-section">
       {failed ? (
         <Alert type="error" title={zh ? "无法加载规则与验收题" : "Rules and acceptance cases could not be loaded"} />
+      ) : coverage && !coverage.rules.length ? (
+        <p>{zh ? "此快照未配置验收题。仍可按订单明细查询。" : "No acceptance cases are configured. You can still check individual order lines."}</p>
       ) : coverage ? (
         <>
           <p>{zh ? "需求版本" : "Requirements version"} <code>{coverage.requirements_version}</code></p>

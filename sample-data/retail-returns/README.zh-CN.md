@@ -15,6 +15,8 @@ Northline Home 在 2026 年 11 月 8 日缩短了退货期限。订单的下单�
 
 启动 Prompt-to-Ontology，打开**电商退货**。后端把三张 CSV 和 [policies.json](policies.json) 导入本地运行时，再按请求计算两单的判定。打开订单详情可查看下单、签收和政策版本的来源，以及计算出的截止日。案例的订单行 ID 和申请时间来自 [questions.json](questions.json)。 [快速开始](../../README.zh-CN.md#快速开始)
 
+使用自己的订单时，[只需三张 CSV 和 policies.json](../../docs/retail-returns-mcp.md#use-your-own-orders)。在 `/returns` 输入订单明细 ID 和 UTC 申请时间即可查询。演示题、验收说明和标准答案均可省略。
+
 ## 另外两个场景
 
 四个场景的申请时间均为 `2026-12-06T12:00:00Z`。

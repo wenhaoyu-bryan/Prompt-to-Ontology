@@ -1,4 +1,4 @@
-"""Connect the bundled acceptance cases to rules and preview a draft return window."""
+"""Connect optional acceptance cases to rules and preview a draft return window."""
 
 import csv
 import logging
@@ -9,8 +9,8 @@ from fastapi import APIRouter, HTTPException, Query
 from pydantic import BaseModel, Field
 
 from . import api
+from .examples import ReviewInputs, ReviewQuestion, RuleMetadata
 from .service import (
-    ComparisonRequest,
     Eligibility,
     EvaluationVersionUnavailableError,
     Evidence,
@@ -23,46 +23,11 @@ from .service import (
     SnapshotUnavailableError,
     UtcTimestamp,
     evaluate,
-    require_unique,
 )
 
 
 router = APIRouter(prefix="/api/retail-returns", tags=["Retail returns"])
 logger = logging.getLogger(__name__)
-BUNDLED_REVIEW_DIR = api.BACKEND.parent / "sample-data" / "retail-returns"
-
-
-class ReviewQuestion(ComparisonRequest):
-    order_line_ids: Annotated[tuple[Key, ...], Field(min_length=1)]
-    question_en: Key
-    question_zh: Key
-
-
-class QuestionBank(BaseModel):
-    questions: Annotated[list[ReviewQuestion], Field(min_length=1)]
-
-
-class RuleSource(BaseModel):
-    file: Literal["orders.csv", "fulfillment_events.csv", "policies.json", "order_lines.csv"]
-    fields: Annotated[list[Key], Field(min_length=1)]
-
-
-class RuleMetadata(BaseModel):
-    id: Key
-    title_en: Key
-    title_zh: Key
-    rationale_en: Key
-    rationale_zh: Key
-    sources: Annotated[list[RuleSource], Field(min_length=1)]
-
-
-class RuleDefinition(RuleMetadata):
-    question_ids: Annotated[list[Key], Field(min_length=1)]
-
-
-class RuleManifest(BaseModel):
-    requirements_version: Key
-    rules: Annotated[list[RuleDefinition], Field(min_length=1)]
 
 
 class CoveredRule(RuleMetadata):
@@ -70,7 +35,7 @@ class CoveredRule(RuleMetadata):
 
 
 class RuleCoverage(BaseModel):
-    requirements_version: str
+    requirements_version: str | None
     rules: list[CoveredRule]
 
 
@@ -119,15 +84,13 @@ class PolicyImpact(SnapshotProvenance):
     unavailable: list[UnavailableCase]
 
 
-def _load_rule_coverage() -> RuleCoverage:
-    manifest = RuleManifest.model_validate_json((BUNDLED_REVIEW_DIR / "rules.json").read_bytes())
-    bank = QuestionBank.model_validate_json((BUNDLED_REVIEW_DIR / "questions.json").read_bytes())
-    require_unique([question.id for question in bank.questions], "acceptance question ID")
-    require_unique([rule.id for rule in manifest.rules], "return rule ID")
-    questions_by_id = {question.id: question for question in bank.questions}
+def _load_rule_coverage(review: ReviewInputs) -> RuleCoverage:
+    manifest = review.manifest
+    if manifest is None:
+        return RuleCoverage(requirements_version=None, rules=[])
+    questions_by_id = {question.id: question for question in review.questions}
     rules = []
     for rule in manifest.rules:
-        require_unique(rule.question_ids, f"acceptance question ID for {rule.id}")
         rules.append(CoveredRule(
             **rule.model_dump(exclude={"question_ids"}),
             questions=[questions_by_id[question_id] for question_id in rule.question_ids],
@@ -136,10 +99,22 @@ def _load_rule_coverage() -> RuleCoverage:
 
 
 @router.get("/rule-coverage")
-def rule_coverage() -> RuleCoverage:
+def rule_coverage(
+    snapshot_id: Annotated[str | None, Query(min_length=1)] = None,
+    evaluation_version: Annotated[str | None, Query(min_length=1)] = None,
+) -> RuleCoverage:
     try:
-        return _load_rule_coverage()
-    except (OSError, ValueError, KeyError):
+        record = None
+        if snapshot_id is not None or evaluation_version is not None:
+            record = api.service.load_snapshot(snapshot_id, evaluation_version).record
+        return _load_rule_coverage(api.service.review_inputs(record))
+    except SnapshotRequestError as exc:
+        raise HTTPException(422, str(exc)) from None
+    except EvaluationVersionUnavailableError as exc:
+        raise HTTPException(409, str(exc)) from None
+    except SnapshotUnavailableError as exc:
+        raise HTTPException(410, str(exc)) from None
+    except (OSError, ValueError, KeyError, sqlite3.Error):
         logger.exception("Retail Returns rule coverage could not be loaded")
         raise HTTPException(503, "Retail Returns rule coverage is unavailable") from None
 
@@ -152,8 +127,10 @@ def policy_impact(
     evaluation_version: Annotated[str | None, Query(min_length=1)] = None,
 ) -> PolicyImpact:
     try:
-        coverage = _load_rule_coverage()
         snapshot = api.service.load_snapshot(snapshot_id, evaluation_version)
+        coverage = _load_rule_coverage(api.service.review_inputs(snapshot.record))
+        if not coverage.rules:
+            raise HTTPException(422, "No acceptance cases are configured for this snapshot")
         dataset = snapshot.dataset
         baseline_policy = next((policy for policy in dataset.policies.versions if policy.policy_id == policy_id), None)
         if baseline_policy is None:

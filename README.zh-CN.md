@@ -48,6 +48,8 @@ docker compose up --build
 - **重算历史输入。** 固定链接记录 SQLite 输入快照和判定代码版本。两者仍可用时，可以重新计算当时的结果。
 - **试算草稿政策。** 在同一快照上把 `RET-02` 的退货窗口从 14 天改为 21 天，查看会影响哪些判定。试算期间，现行政策继续生效。
 
+**换成自己的订单。** [导入三张 CSV 和一份政策文件](docs/retail-returns-mcp.md#use-your-own-orders)后，在网页或 MCP 输入订单明细 ID 和 UTC 申请时间即可查询。无需演示题或标准答案。
+
 [样例数据](sample-data/retail-returns) · [本体设计笔记](https://github.com/wenhaoyu-bryan/Prompt-to-Ontology/wiki/从一笔退货判定理解本体设计)
 
 ## Coding Agent 接入

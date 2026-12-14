@@ -79,7 +79,7 @@ class SnapshotStore:
         return snapshot
 
     @classmethod
-    def _activate(cls, connection: sqlite3.Connection, snapshot: SnapshotRecord) -> None:
+    def _activate(cls, connection: sqlite3.Connection, snapshot: SnapshotRecord, review: str | None = None) -> None:
         connection.execute(
             """INSERT INTO snapshots (snapshot_id, mapping_version, payload) VALUES (?, ?, ?)
             ON CONFLICT (snapshot_id) DO NOTHING""",
@@ -87,6 +87,22 @@ class SnapshotStore:
         )
         if cls._read(connection, snapshot.snapshot_id) != snapshot:
             raise ValueError("Retail Returns snapshot conflicts with stored content")
+        # Optional review material can change independently of the immutable inputs.
+        # This additive table leaves existing v1 databases readable without a write.
+        connection.execute(
+            """CREATE TABLE IF NOT EXISTS snapshot_reviews (
+                snapshot_id TEXT PRIMARY KEY NOT NULL REFERENCES snapshots(snapshot_id),
+                material TEXT NOT NULL
+            )"""
+        )
+        if review is None:
+            connection.execute("DELETE FROM snapshot_reviews WHERE snapshot_id = ?", (snapshot.snapshot_id,))
+        else:
+            connection.execute(
+                """INSERT INTO snapshot_reviews (snapshot_id, material) VALUES (?, ?)
+                ON CONFLICT (snapshot_id) DO UPDATE SET material = excluded.material""",
+                (snapshot.snapshot_id, review),
+            )
         connection.execute(
             """INSERT INTO active_snapshot (slot, snapshot_id) VALUES (1, ?)
             ON CONFLICT (slot) DO UPDATE SET snapshot_id = excluded.snapshot_id
@@ -105,21 +121,39 @@ class SnapshotStore:
                 return None
             return self._read(connection, snapshot_id)
 
-    def load_active(self, initial: Callable[[], SnapshotRecord]) -> SnapshotRecord:
+    def read_review(self, snapshot_id: str) -> str | None:
+        try:
+            self.path.stat()
+        except FileNotFoundError:
+            return None
+        uri = f"{self.path.resolve().as_uri()}?mode=ro"
+        with closing(sqlite3.connect(uri, uri=True)) as connection:
+            if not connection.execute(
+                "SELECT 1 FROM sqlite_master WHERE type = 'table' AND name = 'snapshot_reviews'"
+            ).fetchone():
+                return None
+            row = connection.execute(
+                "SELECT material FROM snapshot_reviews WHERE snapshot_id = ?", (snapshot_id,)
+            ).fetchone()
+            return row[0] if row else None
+
+    def load_active(self, initial: Callable[[], tuple[SnapshotRecord, str | None]]) -> SnapshotRecord:
         snapshot = self.read()
         if snapshot is not None:
             return snapshot
         with self._write() as connection:
             snapshot = self._read(connection)
             if snapshot is None:
-                snapshot = initial()
-                self._activate(connection, snapshot)
+                snapshot, review = initial()
+                self._activate(connection, snapshot, review)
             return snapshot
 
-    def activate(self, snapshot: SnapshotRecord, read_legacy: Callable[[], SnapshotRecord | None]) -> None:
+    def activate(
+        self, snapshot: SnapshotRecord, read_legacy: Callable[[], SnapshotRecord | None], *, review: str | None = None,
+    ) -> None:
         with self._write() as connection:
             if self._read(connection) is None:
                 legacy = read_legacy()
                 if legacy is not None:
                     self._activate(connection, legacy)
-            self._activate(connection, snapshot)
+            self._activate(connection, snapshot, review)

@@ -81,11 +81,15 @@ class RetailReturnsMcpTests(unittest.TestCase):
 
         source = self.temporary / "revised-source"
         shutil.copytree(FIXTURE, source)
+        for name in ("questions.json", "rules.json", "gold.json"):
+            (source / name).unlink()
         policies = source / "policies.json"
         book = json.loads(policies.read_text(encoding="utf-8"))
         next(policy for policy in book["versions"] if policy["policy_id"] == "RET-02")["return_window_days"] = 21
         policies.write_text(json.dumps(book), encoding="utf-8")
         self.service.import_dataset(source)
+        shutil.rmtree(source)
+        self.enterContext(patch.object(api, "service", RetailReturnsService(source, self.temporary / "dataset.sqlite3")))
 
         current = self.rpc("tools/call", {"name": TOOL_NAME, "arguments": arguments})["structuredContent"]
         self.assertEqual(current["status"], "eligible")
@@ -96,6 +100,12 @@ class RetailReturnsMcpTests(unittest.TestCase):
         web = self.web.get("/api/retail-returns/eligibility", params=historic)
         self.assertEqual(web.status_code, 200, web.text)
         self.assertEqual(web.json(), {k: v for k, v in pinned.items() if k != "web_url"})
+        for pin in ({}, {key: historic[key] for key in ("snapshot_id", "evaluation_version")}):
+            missing = {**arguments, **pin, "order_line_id": "LINE-C"}
+            result = self.rpc("tools/call", {"name": TOOL_NAME, "arguments": missing})["structuredContent"]
+            self.assertEqual((result["status"], result["reason_code"]), ("unknown", "missing_delivery"))
+            self.assertEqual(self.web.get("/api/retail-returns/eligibility", params=missing).json(),
+                             {k: v for k, v in result.items() if k != "web_url"})
 
     def test_missing_api_route_is_not_reported_as_a_missing_order(self):
         with patch.dict(os.environ, {"RETAIL_RETURNS_API_URL": "http://testserver/missing-prefix"}):

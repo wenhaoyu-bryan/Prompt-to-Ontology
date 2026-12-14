@@ -2,7 +2,8 @@
 
 from concurrent.futures import ThreadPoolExecutor
 from contextlib import closing
-from datetime import timedelta
+from datetime import datetime, timedelta
+from hashlib import sha256
 import json
 from pathlib import Path
 import shutil
@@ -299,7 +300,7 @@ class RetailReturnsTests(unittest.TestCase):
 
     def test_evaluation_honors_exact_deadline_and_missing_or_final_sale_evidence(self):
         dataset = self.service.load()
-        requested_at = dataset.comparison[0].requested_at
+        requested_at = datetime.fromisoformat(REQUESTED_AT)
         short_window = evaluate(dataset, "LINE-B", requested_at)
         deadline = short_window.deadline_at
         self.assertEqual(evaluate(dataset, "LINE-B", deadline).status, "eligible")
@@ -345,14 +346,104 @@ class RetailReturnsTests(unittest.TestCase):
                 self.assertEqual(replay.status_code, 200, replay.text)
                 self.assertEqual(replay.json(), original)
 
-    def test_import_rejects_a_comparison_without_an_order_line(self):
+    def test_no_questions_or_demo_record_ids_are_required_even_after_restart(self):
+        (self.sources / "questions.json").unlink()
+        for file, row in [
+            ("orders.csv", "BUY-7,2026-11-19T09:00:00Z"),
+            ("order_lines.csv", "ITEM-7,BUY-7,KT-7,Kettle,false"),
+            ("fulfillment_events.csv", "SHIP-7,ITEM-7,shipped,2026-11-21T09:00:00Z"),
+        ]:
+            path = self.sources / file
+            path.write_text(path.read_text().splitlines()[0] + "\n" + row + "\n")
+        self.service.import_dataset(self.sources)
+        shutil.rmtree(self.sources)
+        with patch.object(api, "service", RetailReturnsService(FIXTURE, self.snapshot)):
+            case = self.eligibility("ITEM-7").json()
+            self.assertEqual((case["status"], case["reason_code"]), ("unknown", "missing_delivery"))
+            self.assertEqual(self.comparison()["cases"], [])
+            self.assertIsNone(self.comparison()["requested_at"])
+            selected = self.client.get(URL, params={
+                "node_type": "FulfillmentEvent", "node": "SHIP-7", "requested_at": REQUESTED_AT,
+            })
+            self.assertEqual(selected.json()["cases"], [case])
+            self.assertEqual(self.eligibility("LINE-A").status_code, 404)
+
+    def test_demo_changes_do_not_change_the_snapshot_or_old_evidence(self):
+        original = self.comparison()
+        path = self.sources / "questions.json"
+        path.write_text(path.read_text().replace(REQUESTED_AT, "2026-11-30T12:00:00Z"))
+        self.service.import_dataset(self.sources)
+        changed = self.comparison()
+        self.assertEqual(changed["snapshot_id"], original["snapshot_id"])
+        self.assertNotEqual(changed["requested_at"], original["requested_at"])
+        self.assertEqual(changed["cases"][1]["status"], "eligible")
+        path.unlink()
+        self.service.import_dataset(self.sources)
+        self.assertEqual(self.comparison()["cases"], [])
+        old = original["cases"][1]
+        self.assertEqual(self.client.get(ELIGIBILITY_URL + "?" + urlsplit(old["web_path"]).query).json(), old)
+        with closing(sqlite3.connect(self.snapshot)) as db:
+            stored = db.execute("SELECT payload FROM snapshots").fetchall()
+        self.assertEqual(len(stored), 1)
+        self.assertEqual(set(json.loads(stored[0][0])), {"orders", "order_lines", "events", "policies"})
+
+    def pre_split_snapshot(self):
+        payload = read_dataset(self.sources).model_dump(mode="json")
+        payload["comparison"] = [
+            {"id": f"RET-Q0{index}", "order_line_ids": [line], "requested_at": REQUESTED_AT}
+            for index, line in enumerate(["LINE-A", "LINE-B"], 1)
+        ]
+        canonical = json.dumps(payload, ensure_ascii=False, separators=(",", ":"), sort_keys=True)
+        digest = sha256(f"{MAPPING_VERSION}\0{canonical}".encode()).hexdigest()
+        return canonical, digest
+
+    def test_pre_split_json_and_sqlite_pins_keep_the_original_digest(self):
+        canonical, digest = self.pre_split_snapshot()
+        self.legacy.parent.mkdir(parents=True)
+        self.legacy.write_text(json.dumps(json.loads(canonical), indent=2))
+        self.assertEqual(self.comparison()["snapshot_id"], digest)
+        old = self.eligibility("LINE-B").json()
+        self.service.import_dataset(self.sources)
+        self.assertNotEqual(self.comparison()["snapshot_id"], digest)
+        with patch.object(api, "service", RetailReturnsService(self.sources, self.snapshot)):
+            self.assertEqual(self.eligibility(
+                "LINE-B", snapshot_id=digest, evaluation_version=EVALUATION_VERSION,
+            ).json(), old)
+
+    def test_malformed_optional_questions_disable_only_the_demo(self):
         questions_file = self.sources / "questions.json"
         questions = json.loads(questions_file.read_text())
         questions["questions"][0]["order_line_ids"] = []
         questions_file.write_text(json.dumps(questions))
-        with self.assertRaisesRegex(ValueError, "order_line_ids"):
+        self.service.import_dataset(self.sources)
+        self.assertEqual(self.comparison()["cases"], [])
+        self.assertEqual(self.eligibility("LINE-B").json()["reason_code"], "outside_window")
+
+    def test_unrelated_or_unreadable_review_files_never_replace_decision_inputs(self):
+        original = self.eligibility("LINE-B").json()
+        questions = self.sources / "questions.json"
+        for content in (questions.read_text().replace("LINE-A", "ABSENT"), "{"):
+            questions.write_text(content)
+            (self.sources / "rules.json").write_text("{")
             self.service.import_dataset(self.sources)
-        self.assertFalse(self.snapshot.exists())
+            self.assertEqual(self.comparison()["cases"], [])
+            self.assertEqual(self.eligibility("LINE-B").json(), original)
+
+    def test_old_sqlite_pair_still_works_without_bundled_questions(self):
+        canonical, digest = self.pre_split_snapshot()
+        self.snapshot.parent.mkdir(parents=True)
+        with closing(sqlite3.connect(self.snapshot)) as db, db:
+            db.executescript("""
+                PRAGMA user_version = 1;
+                CREATE TABLE snapshots(snapshot_id TEXT PRIMARY KEY, mapping_version TEXT, payload TEXT);
+                CREATE TABLE active_snapshot(slot INTEGER PRIMARY KEY, snapshot_id TEXT REFERENCES snapshots);
+            """)
+            db.execute("INSERT INTO snapshots VALUES (?, ?, ?)", (digest, MAPPING_VERSION, canonical))
+            db.execute("INSERT INTO active_snapshot VALUES (1, ?)", (digest,))
+        shutil.rmtree(self.sources)
+        comparison = self.comparison()
+        self.assertEqual(comparison["snapshot_id"], digest)
+        self.assertEqual([c["status"] for c in comparison["cases"]], ["eligible", "ineligible"])
 
     def test_import_rejects_shipment_after_known_delivery(self):
         events = self.sources / "fulfillment_events.csv"

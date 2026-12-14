@@ -1,4 +1,4 @@
-"""Import and evaluate the bundled return records independently of Pet Food."""
+"""Validate, snapshot and evaluate Retail Returns business inputs."""
 
 import csv
 from dataclasses import dataclass
@@ -8,8 +8,10 @@ from pathlib import Path
 from typing import Annotated, Literal, get_origin
 from urllib.parse import urlencode
 
-from pydantic import AfterValidator, AwareDatetime, BaseModel, Field, model_validator
+from pydantic import AwareDatetime, BaseModel, Field, model_validator
 
+from .examples import ReviewInputs, read_examples, read_legacy_examples
+from .fields import Key, UtcTimestamp, require_unique, require_utc
 from .snapshots import SnapshotRecord, SnapshotStore
 
 
@@ -17,21 +19,10 @@ ORDERS = "orders.csv"
 ORDER_LINES = "order_lines.csv"
 EVENTS = "fulfillment_events.csv"
 POLICIES = "policies.json"
-COMPARISON_IDS = ("RET-Q01", "RET-Q02")
 ORDER_LINE_NOT_FOUND = "Order line not found"
 # Bump these separately when changing source bindings or evaluation behavior.
 MAPPING_VERSION = "retail-returns-csv-v1"
 EVALUATION_VERSION = "retail-returns-v1"
-
-
-def require_utc(value: datetime) -> datetime:
-    if value.utcoffset() != timedelta(0):
-        raise ValueError("Return records require UTC timestamps")
-    return value
-
-
-UtcTimestamp = Annotated[AwareDatetime, AfterValidator(require_utc)]
-Key = Annotated[str, Field(min_length=1)]
 
 
 class Order(BaseModel):
@@ -68,12 +59,6 @@ class PolicyBook(BaseModel):
     window_start_event: Literal["delivered"]
     deadline_inclusive: Literal[True]
     versions: Annotated[list[PolicyVersion], Field(min_length=1)]
-
-
-class ComparisonRequest(BaseModel):
-    id: Key
-    order_line_ids: tuple[Key]
-    requested_at: UtcTimestamp
 
 
 class SourceRecord(BaseModel):
@@ -117,7 +102,7 @@ class Eligibility(SnapshotProvenance):
 
 class Comparison(SnapshotProvenance):
     store: str
-    requested_at: UtcTimestamp
+    requested_at: UtcTimestamp | None
     cases: list[Eligibility]
 
 
@@ -177,11 +162,6 @@ class SnapshotRequestError(ValueError):
     pass
 
 
-def require_unique(values, label):
-    if len(set(values)) != len(values):
-        raise ValueError(f"Duplicate {label} in return dataset")
-
-
 def policy_at_purchase(versions: list[PolicyVersion], ordered_at: datetime) -> PolicyVersion:
     return max(
         (policy for policy in versions if policy.effective_from <= ordered_at),
@@ -194,7 +174,6 @@ class Dataset(BaseModel):
     order_lines: dict[str, OrderLine]
     events: dict[str, FulfillmentEvent]
     policies: PolicyBook
-    comparison: tuple[ComparisonRequest, ComparisonRequest]
 
     @model_validator(mode="after")
     def validate_references(self):
@@ -222,19 +201,6 @@ class Dataset(BaseModel):
             delivery_time = delivered.get(event.order_line_id)
             if event.event_type == "shipped" and delivery_time and event.event_at > delivery_time:
                 raise ValueError(f"Shipment {event.event_id} occurs after delivery")
-        requested_at = self.comparison[0].requested_at
-        line_ids = []
-        for request in self.comparison:
-            line_id = request.order_line_ids[0]
-            line = self.order_lines.get(line_id)
-            if line is None:
-                raise ValueError(f"Unknown comparison line {line_id}")
-            if request.requested_at != requested_at:
-                raise ValueError("Comparison cases must use one return request timestamp")
-            if request.requested_at < self.orders[line.order_id].ordered_at:
-                raise ValueError(f"Return request for {line_id} precedes its order")
-            line_ids.append(line_id)
-        require_unique(line_ids, "order line in the comparison")
         return self
 
     def related_lines(self, node: str, node_type: str | None) -> list[str]:
@@ -297,16 +263,11 @@ def read_csv(path, id_field, record_type):
 
 
 def read_dataset(source_dir: Path) -> Dataset:
-    questions = json.loads((source_dir / "questions.json").read_text(encoding="utf-8"))["questions"]
-    comparison = [row for row in questions if row["id"] in COMPARISON_IDS]
-    if sorted(row["id"] for row in comparison) != sorted(COMPARISON_IDS):
-        raise ValueError("Expected one record for each demo comparison question")
     dataset = Dataset(
         orders=read_csv(source_dir / ORDERS, "order_id", Order),
         order_lines=read_csv(source_dir / ORDER_LINES, "order_line_id", OrderLine),
         events=read_csv(source_dir / EVENTS, "event_id", FulfillmentEvent),
         policies=PolicyBook.model_validate_json((source_dir / POLICIES).read_bytes()),
-        comparison=tuple(sorted(comparison, key=lambda row: row["id"])),
     )
     dataset.validate_deadlines()
     return dataset
@@ -417,17 +378,36 @@ class RetailReturnsService:
             return None
         dataset = Dataset.model_validate_json(payload)
         dataset.validate_deadlines()
+        # Pre-split links hashed the original comparison as well as business data.
+        original = json.loads(payload)
+        if "comparison" in original:
+            canonical = json.dumps(original, ensure_ascii=False, separators=(",", ":"), sort_keys=True)
+            return SnapshotRecord.build(MAPPING_VERSION, canonical)
         return build_snapshot(dataset).record
 
-    def _initial_snapshot(self) -> SnapshotRecord:
+    def _initial_snapshot(self) -> tuple[SnapshotRecord, str | None]:
         legacy = self._read_legacy()
         if legacy is not None:
-            return legacy
-        return build_snapshot(read_dataset(self.sample_dir)).record
+            return legacy, None
+        return build_snapshot(read_dataset(self.sample_dir)).record, read_examples(self.sample_dir).serialize()
+
+    def review_inputs(self, record: SnapshotRecord | None = None) -> ReviewInputs:
+        # Inspecting requirements before the first import must not activate a dataset.
+        if record is None:
+            record = self.store.read() or self._read_legacy()
+            if record is None:
+                return read_examples(self.sample_dir)
+        material = self.store.read_review(record.snapshot_id)
+        if material is not None:
+            return ReviewInputs.model_validate_json(material)
+        legacy = json.loads(record.payload).get("comparison")
+        return read_legacy_examples(legacy, self.sample_dir) if legacy else ReviewInputs()
 
     def import_dataset(self, source_dir: Path) -> Dataset:
         dataset = read_dataset(source_dir)
-        self.store.activate(build_snapshot(dataset).record, self._read_legacy)
+        self.store.activate(
+            build_snapshot(dataset).record, self._read_legacy, review=read_examples(source_dir).serialize(),
+        )
         return dataset
 
     def load_snapshot(
@@ -479,20 +459,34 @@ class RetailReturnsService:
         snapshot = self.load_snapshot(snapshot_id, evaluation_version)
         return evaluate(snapshot.dataset, order_line_id, requested_at, provenance=snapshot.provenance())
 
-    def comparison(self, *, node: str | None = None, node_type: str | None = None) -> Comparison:
+    def comparison(
+        self, *, node: str | None = None, node_type: str | None = None, requested_at: datetime | None = None,
+    ) -> Comparison:
         snapshot = self.load_snapshot()
         dataset = snapshot.dataset
         provenance = snapshot.provenance()
         if node_type is not None and node is None:
             raise SnapshotRequestError("Provide a node with node_type")
-        line_ids = (dataset.related_lines(node, node_type) if node is not None
-                    else [case.order_line_ids[0] for case in dataset.comparison])
-        requested_at = dataset.comparison[0].requested_at
+        if requested_at is not None and node is None:
+            raise SnapshotRequestError("Select a record to supply a request time")
+        line_ids = dataset.related_lines(node, node_type) if node is not None else []
+        if requested_at is None:
+            pair = self.review_inputs(snapshot.record).comparison_pair()
+            if pair:
+                candidate = pair[0].requested_at
+                if node is None:
+                    line_ids = [case.order_line_ids[0] for case in pair]
+                if all(
+                    line_id in dataset.order_lines
+                    and dataset.orders[dataset.order_lines[line_id].order_id].ordered_at <= candidate
+                    for line_id in line_ids
+                ):
+                    requested_at = candidate
         return Comparison(
             **provenance.model_dump(),
             store=dataset.policies.shop,
             requested_at=requested_at,
-            cases=[
+            cases=[] if requested_at is None else [
                 evaluate(dataset, line_id, requested_at, provenance=provenance)
                 for line_id in line_ids
             ],

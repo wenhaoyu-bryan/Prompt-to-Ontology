@@ -55,9 +55,25 @@ Open the returned `web_url` to see the policy and source records the rule used. 
 
 The rule selects the policy in effect when the order was placed and counts the return window from the recorded delivery time. The deadline is inclusive. The [bundled dataset](../sample-data/retail-returns/) contains the input records. `gold.json` is used only by the dataset verifier. The MCP tool delegates to `GET /api/retail-returns/eligibility`, the same endpoint the web app uses for an individual check.
 
+## Use your own orders
+
+Make a directory with [orders.csv](../sample-data/retail-returns/orders.csv), [order_lines.csv](../sample-data/retail-returns/order_lines.csv), [fulfillment_events.csv](../sample-data/retail-returns/fulfillment_events.csv) and [policies.json](../sample-data/retail-returns/policies.json). Keep the field names and UTC timestamps. Use your own IDs. An event file containing only the header is valid. A missing delivery can produce an `unknown` decision. A missing required column or broken reference prevents activation.
+
+From `backend/` in an isolated installation with its Python dependencies, run `python -m retail_returns /path/to/orders`. This **activates** the imported snapshot locally. It keeps prior snapshots. The import command works without a running web server, Neo4j or model credentials. The full web app still uses the graph service. The general decision CLI is [planned](architecture.md).
+
+Open [Retail Returns](http://localhost:5173/returns) and enter a line ID and UTC request time. From the workspace, select a line, order, event or policy and open **View rules**. Enter the request time when no example is provided. In MCP, call `check_return_eligibility` with the same inputs. Activating a snapshot does not publish a schema design draft.
+
+### Optional review material
+
+- The sample comparison reads the two single-line requests `RET-Q01` and `RET-Q02` from `questions.json`. They must share a timestamp and reference different valid lines. With no usable pair, `GET /api/retail-returns/comparison` returns an empty `cases` list and a null `requested_at`. An explicit selection can supply `node_type`, `node` and `requested_at`.
+- A matching `rules.json` links the questions to requirements for coverage and draft previews. Without it, coverage is empty and draft simulation is disabled. `policies.json` still governs eligibility. `gold.json` is never imported.
+- The optional review files are stored separately in SQLite. Reimporting identical business data replaces or clears the review material for that snapshot. A decision pin fixes the business inputs and evaluator version. It does not freeze the review questions.
+
 ## Recalculate from historical inputs
 
 The backend keeps immutable data snapshots and a current-snapshot pointer in SQLite under `.runtime/retail-returns/` in the `backend_runtime` volume. On first use it migrates an existing `dataset.json`, or loads the bundled sample if none exists. The original file is retained. Keep the volume when replacing containers to keep access to historical links.
+
+Older snapshots that included comparison requests keep their original IDs. The first reimport under the new format creates a business-only snapshot, even if the four files are unchanged. Later question edits leave that new ID unchanged. Back up the database before upgrading. Older builds require embedded comparison requests and cannot read newly imported snapshots.
 
 An evidence link recorded before snapshot support runs against current data. New links pin the snapshot and evaluation version. Evidence shows the policy ID, source mapping and evaluation version used. Recalculation requires a readable snapshot and its supported evaluation code version. When a snapshot or evaluation version is unavailable, the page displays the reason and offers a separate current lookup.
 

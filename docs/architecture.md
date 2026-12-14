@@ -5,7 +5,7 @@ The first user journey is a coding agent checking a real business decision again
 ## What exists
 
 - [Retail Returns](../backend/retail_returns/service.py) evaluates a line at an explicit request time. Python validates the relationships, selects the policy in force at purchase and checks delivery evidence. Web and MCP call that service. [SQLite](../backend/retail_returns/snapshots.py) holds immutable JSON inputs and a pointer to the active snapshot. Historical input recalculation requires a supported evaluator version.
-- The [graph workbench kernel](ontology-kernel.md) uses YAML definitions, typed records and Neo4j. Design drafts have their own review lifecycle. Saving a draft does not activate a runtime.
+- The [graph workbench kernel](ontology-kernel.md) uses YAML definitions, typed records and Neo4j. Its [rule engine](../backend/rule_engine.py) still selects `PetFoodProduct` and emits `TRIGGERS_RISK` edges. Design drafts have their own review lifecycle. Saving a draft does not activate a runtime.
 - The import utility is domain-specific. The shared CLI and independent package installation below are planned.
 
 ## Target boundary
@@ -41,9 +41,24 @@ Provide discoverable help, a stable JSON result on stdout, diagnostics on stderr
 
 ## Storage choices
 
-SQLite exposes declared columns and keys via [table_xinfo and foreign_key_list](https://www.sqlite.org/pragma.html#pragma_foreign_key_list). The snapshot database only declares a reference from `active_snapshot.snapshot_id` to `snapshots.snapshot_id`. The line-to-order and event-to-line links are inside the payload. To infer candidate bindings from another database, inspect the **source** schema and data quality. PostgreSQL also exposes [referential constraints](https://www.postgresql.org/docs/current/infoschema-referential-constraints.html). Neither schema can establish that the return clock starts at delivery.
+SQLite exposes declared columns and keys via [table_xinfo](https://www.sqlite.org/pragma.html#pragma_table_xinfo) and [foreign_key_list](https://www.sqlite.org/pragma.html#pragma_foreign_key_list). Both the active pointer and the optional review material reference `snapshots.snapshot_id`. The line-to-order and event-to-line links are inside the payload. To infer candidate bindings from another database, inspect the **source** schema and data quality. PostgreSQL also exposes [referential constraints](https://www.postgresql.org/docs/current/infoschema-referential-constraints.html). Neither schema can establish that the return clock starts at delivery.
 
 Keep snapshot storage, source inspection, graph traversal and document search separate. Introduce a graph reader for relationship queries and an optional search reader for candidate SOP passages only when needed. A retrieved passage needs a source revision and an approved rule before it can affect a decision. Add indexes or normalized fact tables when reproducible measurements show repeated deserialization or scans dominate. Track cold CLI time, warm p95, memory and evidence parity on fixed 1x and 100x datasets before considering a new database or native code.
+
+## Implementation sequence for the core
+
+For P2, use the existing Python evaluator behind a local operation. Bind a workspace and a read-only snapshot once per invocation. Validate the requested capability and its required source fields before reading records. Keep the application release, policy, mapping and evaluator versions independent. A package manifest and remote storage are later steps.
+
+| Situation | Contract for the agent | Operator action |
+| --- | --- | --- |
+| No binding for delivery time | Configuration error identifying the missing field | Connect the source column and validate the mapping |
+| Valid mapping, shipment only | Successful `unknown` with missing delivery evidence | Obtain the delivery record |
+| Valid evidence, return window expired | Successful negative decision with policy, timestamps and evidence IDs | Inspect the deadline or preview a policy change |
+| Missing snapshot or unsupported evaluator | Explicit version error | Restore the required inputs or start a separate current lookup |
+
+The current service reads, hashes and parses the entire payload for one decision. First measure snapshot loading separately from the pure evaluator. For batch checks, load and validate once, index delivery events by line, then reuse the immutable inputs. For larger stores, consider a rebuildable index keyed by workspace, snapshot and line. Check old links and exact evidence equality against the original evaluator before changing the read path.
+
+For P4, ask whether a particular repository revision is ready for release. A missing required check is different from a failed check and from a missing binding to CI results. The second evaluator should reuse request scoping, reason codes, evidence references and tests without importing any retail types. Leave graph traversal, document retrieval and publishing outside this operation.
 
 ## Delivery order
 

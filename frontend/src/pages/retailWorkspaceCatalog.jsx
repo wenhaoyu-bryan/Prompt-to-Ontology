@@ -3,6 +3,7 @@ import {
   Button,
   Card,
   Empty,
+  Input,
   Skeleton,
   Space,
   Table,
@@ -15,7 +16,7 @@ import { hasRetailDecisionContext, useRetailOntology } from "../providers/retail
 import { evidenceTypeLabel } from "./workspaceExplore";
 import { workspacePath, useRetailWorkspace } from "../providers/workspaceContext";
 import { DateValue, StatusTag } from "./retailReturns";
-import { DraftPolicyImpact, RuleCoverage } from "./retailReturnsPolicy";
+import { DraftPolicyImpact, RuleCoverage, useRuleCoverage } from "./retailReturnsPolicy";
 
 const { Title, Text } = Typography;
 
@@ -79,8 +80,10 @@ export function RetailRulesWorkspace({ context }) {
   const zh = i18n.language.startsWith("zh");
   const { capsule, loading, error, reload, scope } = useRetailWorkspace(context);
   const [params, setParams] = useSearchParams();
+  const review = useRuleCoverage(capsule);
 
   const cases = capsule?.cases ?? [];
+  const canPreview = Boolean(cases.length && review.coverage?.rules.length);
   const pinnedContext = capsule && scope === "decision" ? {
     ...context,
     snapshot_id: capsule.snapshot_id,
@@ -91,6 +94,7 @@ export function RetailRulesWorkspace({ context }) {
     capsule?.evaluation_version,
     context.node_type,
     context.node,
+    context.selection_at,
     context.order_line_id,
     context.requested_at,
   ].join(":");
@@ -106,7 +110,9 @@ export function RetailRulesWorkspace({ context }) {
     <Alert
       showIcon
       type="error"
-      title={error === 404 && scope === "selection"
+      title={error === 422 && scope === "selection"
+        ? (zh ? "请输入不早于下单时间的 UTC 时间，并确认所选记录类型。" : "Check the record type and enter a UTC time on or after purchase.")
+        : error === 404 && scope === "selection"
         ? (zh ? "当前快照中找不到此记录。" : "This record is not in the current snapshot.")
         : error === 409 || error === 410
         ? (zh ? "此链接的快照或判定版本不可用" : "The linked snapshot or evaluator version is unavailable")
@@ -115,7 +121,9 @@ export function RetailRulesWorkspace({ context }) {
         <Button size="small" onClick={reload}>{zh ? "重试" : "Retry"}</Button>
       ) : undefined}
     />
-  ) : !cases.length ? (
+  ) : !cases.length && scope !== "selection" ? (
+    <Link to="/returns">{zh ? "按订单明细查询退货资格" : "Check an order line"}</Link>
+  ) : !cases.length && capsule?.requested_at ? (
     <Empty image={Empty.PRESENTED_IMAGE_SIMPLE} description={zh ? "该上下文没有可验证的判定" : "No decisions are available in this context"} />
   ) : null;
 
@@ -129,12 +137,12 @@ export function RetailRulesWorkspace({ context }) {
           </Text>
         </div>
         <Space wrap>
-          {scope === "comparison" && <Link to="/returns">{zh ? "对比判定" : "Compare decisions"}</Link>}
+          {scope === "comparison" && cases.length > 0 && <Link to="/returns">{zh ? "对比判定" : "Compare decisions"}</Link>}
           <Link to={workspacePath("/workspace/sources", pinnedContext)}>{zh ? "查看来源" : "View sources"}</Link>
         </Space>
       </div>
       <Tabs
-        activeKey={params.get("tab") === "preview" ? "preview" : "rules"}
+        activeKey={params.get("tab") === "preview" && canPreview ? "preview" : "rules"}
         onChange={(tab) => {
           const next = new URLSearchParams(params);
           if (tab === "preview") next.set("tab", tab);
@@ -147,11 +155,24 @@ export function RetailRulesWorkspace({ context }) {
             label: zh ? "规则与验收题" : "Rules and acceptance cases",
             children: (
               <Space orientation="vertical" size={16} style={{ width: "100%" }}>
-                {loadState || (
+                {scope === "selection" && (capsule || error === 422) && (
+                  <form key={draftKey} onSubmit={(event) => {
+                    event.preventDefault();
+                    const next = new URLSearchParams(params);
+                    next.set("selection_at", new FormData(event.currentTarget).get("time").trim());
+                    setParams(next);
+                  }}>
+                    <Space wrap>
+                      <Text code>{context.node}</Text>
+                      <label htmlFor="selection-time">{zh ? "申请时间（UTC）" : "Requested at (UTC)"}</label>
+                      <Input id="selection-time" name="time" required defaultValue={context.selection_at || capsule?.requested_at || ""}
+                        placeholder="2026-12-06T12:00:00Z" />
+                      <Button htmlType="submit">{zh ? "查询退货资格" : "Check eligibility"}</Button>
+                    </Space>
+                  </form>
+                )}
+                {loadState || (cases.length > 0 && (
                   <Card size="small" title={zh ? "当前上下文的判定" : "Decisions in this context"}>
-                    {scope === "selection" && <Text type="secondary">
-                      {context.node} · {zh ? "申请时间" : "Requested at"} <DateValue value={capsule.requested_at} zh={zh} detailed />
-                    </Text>}
                     <Table
                       size="small"
                       rowKey="order_line_id"
@@ -161,17 +182,18 @@ export function RetailRulesWorkspace({ context }) {
                       scroll={{ x: 450 }}
                     />
                   </Card>
-                )}
-                <Card size="small" title={zh ? "规则目录" : "Rule catalog"} styles={{ body: { padding: 0 } }}>
-                  <RuleCoverage zh={zh} />
-                </Card>
+                ))}
+                {capsule && <Card size="small" title={zh ? "规则目录" : "Rule catalog"} styles={{ body: { padding: 0 } }}>
+                  <RuleCoverage zh={zh} review={review} />
+                </Card>}
               </Space>
             ),
           },
           {
             key: "preview",
+            disabled: !canPreview,
             label: zh ? "试算草稿" : "Preview policy draft",
-            children: loadState || (
+            children: canPreview && (
               <>
                 <Text type="secondary">
                   {zh ? "使用此快照上的验收题试算草稿。" : "Preview the draft using the acceptance cases on this snapshot."}
