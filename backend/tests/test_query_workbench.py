@@ -80,6 +80,77 @@ class QueryWorkbenchTests(unittest.TestCase):
         plan.assert_not_called()
         self.assertFalse(answer['answer_llm_used'])
 
+    def test_risk_tool_uses_current_evaluations_even_if_saved_edges_disagree(self):
+        driver = MagicMock()
+        session = driver.session.return_value.__enter__.return_value
+        for fat, saved_risks, expected_ids in (
+            (25, [], ['RR001']),
+            (15, [{'rule_id': 'RR001', 'ev': 'Old fat value'}], []),
+        ):
+            with self.subTest(fat=fat):
+                product = {'id': 'PF998420', 'target_species': 'dog', 'fat_100g': fat}
+                session.run.side_effect = [
+                    SimpleNamespace(single=lambda: {'p': product}),
+                    SimpleNamespace(single=lambda: None),
+                    [SimpleNamespace(data=lambda: {'id': 'ING008', 'name': 'wheat'})],
+                    saved_risks,
+                ]
+                with patch.object(agent, 'get_driver', return_value=driver):
+                    result = agent.tool_get_product_risk_explanation('PF998420')
+
+                self.assertEqual([risk['rule_id'] for risk in result['data']['risks']], expected_ids)
+                self.assertEqual(result['paths'][0]['target_id'], 'ING008')
+                self.assertNotIn('Old fat value', str(result['evidence']))
+                if expected_ids:
+                    self.assertIn('fat_100g', result['evidence'][0])
+
+    def test_risk_conclusion_distinguishes_incomplete_evidence_from_no_triggers(self):
+        product = {'id': 'PF998420', 'product_name': 'QA Walkthrough Oat Treat'}
+        missing = {'rule_id': 'RR001', 'evidence': 'fat_100g is missing'}
+        trigger = {'rule_id': 'RR003', 'name': 'Chicken allergen', 'sev': 'medium', 'ev': 'Contains chicken'}
+        for question, unknown, no_trigger in (
+            ('Explain PF998420 risks', 'cannot determine', 'no risk rules triggered'),
+            ('解释 PF998420 的风险', '无法判定', '未触发'),
+        ):
+            for risks, incomplete in (([], [missing]), ([trigger], [missing]), ([], [])):
+                with self.subTest(question=question, risks=risks, incomplete=incomplete):
+                    tool_result = agent._wrap('get_product_risk_explanation', {
+                        'product': product, 'risks': risks, 'not_evaluable': incomplete,
+                    })
+                    with patch.object(agent, '_execute_tool', return_value=tool_result):
+                        answer = agent.chat(question, {'execution_mode': 'deterministic'})['answer']
+
+                    # The workbench displays only the first section until the user expands the answer.
+                    conclusion = answer.split('\n## ', 1)[0].lower()
+                    if incomplete:
+                        self.assertIn(unknown, conclusion)
+                        self.assertNotIn(no_trigger, conclusion)
+                        self.assertIn(missing['evidence'], answer)
+                    else:
+                        self.assertIn(no_trigger, conclusion)
+                        self.assertNotIn(unknown, conclusion)
+                    if risks:
+                        self.assertIn('1', conclusion)
+                        self.assertIn(trigger['ev'], answer)
+
+    def test_model_planned_risk_evaluation_keeps_an_undetermined_conclusion(self):
+        call = {'tool': 'get_product_rule_evaluations', 'args': {'product_id_or_name': 'PF998420'}}
+        result = agent._wrap(call['tool'], {
+            'product_id': 'PF998420',
+            'evaluations': [{
+                'rule_id': 'RR001', 'status': 'not_evaluable', 'evidence': 'fat_100g is missing',
+            }],
+        })
+        with patch.object(agent, '_llm_plan', return_value=[call]), \
+             patch.object(agent, '_execute_tool', return_value=result), \
+             patch.object(agent, '_llm_compose_answer', return_value='## Conclusion\n\nNo risks were found.'):
+            answer = agent.chat('解释 PF998420 的风险')
+
+        self.assertIn('无法判定', answer['answer'].split('\n## ', 1)[0])
+        self.assertIn('fat_100g is missing', answer['answer'])
+        self.assertTrue(answer['planner_llm_used'])
+        self.assertFalse(answer['answer_llm_used'])
+
     def test_trace_preserves_failure_status_and_tool_arguments(self):
         with patch.object(service, 'load_traces', return_value=[]), patch.object(service, 'save_traces'):
             trace = service.create_trace('Explain PF999', 'No such product', 'run-unit', {
