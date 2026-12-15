@@ -59,7 +59,7 @@ p2o package show --workspace shop-a
 
 退货样例覆盖 5 条明细。`package replace` 在切换版本前先跑新包的验收题。`package rollback` 可以恢复指定修订版。只想重算历史输入时，传入 `--snapshot-id` 和 `--evaluation-version` 即可，不会切换当前版本。[替换、固定快照和回滚](docs/cli.md#install-a-workspace) · [使用自己的 CSV](docs/retail-returns-mcp.md#use-your-own-orders)
 
-替换 CLI 工作区里的业务包不会更改网页或 MCP 使用的数据。
+**让其他 Agent 查询已审核的版本。** 本地替换业务包后，共享查询仍使用上次确认的版本。[配置业务包判定](docs/shared-workspaces.md)后，网页可对比历史结果，MCP 可以返回固定快照的证据链接。原有退货演示继续使用独立的数据库。
 
 ### 检查 GitHub 发版条件
 
@@ -98,6 +98,10 @@ docker compose up --build
 [样例数据](sample-data/retail-returns) · [本体设计笔记](https://github.com/wenhaoyu-bryan/Prompt-to-Ontology/wiki/从一笔退货判定理解本体设计)
 
 ## Coding Agent 接入
+
+**独立工作区。** [本机开启共享](docs/shared-workspaces.md)后，Agent 可以用 `list_workspaces` 和 `check_workspace` 查询退货和发版准备度，用 `p2o check … --workspace NAME --approved --json` 核对证据。Agent 可用 CLI [提交规则文件](docs/shared-workspaces.md#review-a-rule-proposal)，审核人在网页检查影响，再由本机维护者应用。MCP 只读。
+
+**退货演示。** 下面的默认配置开放原有的 `check_return_eligibility` 工具。
 
 在本地运行应用后，Coding Agent 可以通过只读 MCP 调用网页使用的同一套退货规则。工具会返回判定结果、政策版本、截止时间、来源记录 ID 和证据链接。在线 Demo 展示预先计算的样例结果。
 

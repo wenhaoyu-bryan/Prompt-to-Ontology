@@ -2,12 +2,14 @@ import { useRef, useState } from "react";
 import { Alert, Button, Empty, Form, Input, Modal, Space, Spin, Table, Tag, Typography } from "antd";
 import { ApartmentOutlined, ArrowLeftOutlined, ArrowRightOutlined, DatabaseOutlined, PlusOutlined } from "@ant-design/icons";
 import { useTranslation } from "react-i18next";
-import { Link, useLocation, useNavigate, useSearchParams } from "react-router-dom";
+import { Link, useLocation, useNavigate, useOutletContext, useSearchParams } from "react-router-dom";
 import { hasRetailDecisionContext, useRetailOntology } from "../providers/retailOntology";
 import { ontologyName, useOntologyCatalog } from "../providers/ontologyCatalog";
 import {
   readWorkspaceContext, RETAIL_ONTOLOGY, useRetailWorkspace, workspacePath, workspaceReturnLocation,
 } from "../providers/workspaceContext";
+
+import "./decisionEvidence.css";
 
 const { Text, Title } = Typography;
 
@@ -33,6 +35,8 @@ export default function WorkspaceHome() {
   const [saving, setSaving] = useState(false);
   const [saveError, setSaveError] = useState(false);
   const saveInFlight = useRef(false);
+  const { shared, recentChecks } = useOutletContext();
+  const packages = shared.data?.workspaces || [];
   const createLabel = zh ? "新建本体" : "New ontology";
 
   function showCreate() {
@@ -69,9 +73,34 @@ export default function WorkspaceHome() {
           {returnLocation && <Link to={returnLocation}>
             <Space size={6}><ArrowLeftOutlined aria-hidden="true" />{zh ? "返回上次工作页" : "Return to previous view"}</Space>
           </Link>}
-          <Button type="primary" icon={<PlusOutlined aria-hidden="true" />} onClick={showCreate} disabled={loading || error}>{createLabel}</Button>
+          <Button type={packages.length ? "default" : "primary"} icon={<PlusOutlined aria-hidden="true" />} onClick={showCreate} disabled={loading || error}>{createLabel}</Button>
         </Space>
       </div>
+      {shared.error && <Alert type="warning" title={zh ? "无法获取共享工作区" : "Shared workspaces unavailable"}
+        action={<Button onClick={shared.retry}>{zh ? "重试" : "Retry"}</Button>} />}
+      {packages.length > 0 && <section className="shared-workspaces">
+        <div className="decision-heading">
+          <h2>{zh ? "CLI 共享工作区" : "Shared CLI workspaces"}</h2>
+          <Link to="/workspace/check">{zh ? "新查询" : "New query"}</Link>
+        </div>
+        {packages.map((entry) => <div className="shared-workspace-row" key={entry.workspace}>
+          <div><strong>{entry.workspace}</strong><small>{entry.capability}</small></div>
+          {entry.error ? <small>{entry.error === "approval_required"
+            ? (zh ? "等待 CLI 审核" : "Awaiting CLI approval") : (zh ? "不可用" : "Unavailable")}</small> :
+            <Space wrap size="middle">
+              {entry.reviews_enabled && <Link to={"/workspace/check?workspace=" + entry.workspace + "&view=reviews"}>{zh ? "规则审核" : "Rule reviews"}</Link>}
+              {entry.reviews_enabled && <Link to={"/workspace/check?workspace=" + entry.workspace + "&view=versions"}>{zh ? "版本记录" : "Revisions"}</Link>}
+              <Link to={"/workspace/check?workspace=" + entry.workspace}>
+                {zh ? "查看判定" : "Inspect decision"} <ArrowRightOutlined aria-hidden="true" />
+              </Link>
+            </Space>}
+        </div>)}
+        {recentChecks.some(r => packages.some(e => e.workspace === r.workspace && !e.error)) &&
+          <div className="shared-workspace-row"><small>{zh ? "本次会话查看过" : "Viewed this session"}</small>
+            <Space wrap>{recentChecks.filter(r => packages.some(e => e.workspace === r.workspace && !e.error)).map(r =>
+              <Link key={r.path} to={r.path}>{r.workspace} · {r.subject} · <code>{r.snapshot}</code></Link>)}</Space>
+          </div>}
+      </section>}
       {error ? (
         <Alert showIcon type="error" title={zh ? "无法加载本体列表。" : "The ontology list could not be loaded."}
           action={<Button onClick={reload}>{zh ? "重试" : "Retry"}</Button>} />

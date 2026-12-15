@@ -81,6 +81,14 @@ class Package:
     def record(self):
         return self.snapshot.record
 
+    def review_policies(self):
+        return [policy.model_dump(mode="json") for policy in self.snapshot.dataset.policies.versions]
+
+    def review_cases(self):
+        for question in self.material.review.questions:
+            for line in question.order_line_ids:
+                yield question.id, line, question.requested_at
+
     def bind(self):
         provenance = self.snapshot.provenance()
         return provenance, bind_returns(self.snapshot.dataset, provenance, rules=self.material.decision_rules)

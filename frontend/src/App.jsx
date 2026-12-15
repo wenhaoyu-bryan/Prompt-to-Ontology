@@ -1,8 +1,8 @@
 import { lazy } from "react";
 import { Refine, Authenticated } from "@refinedev/core";
 import { notificationProvider } from "@refinedev/antd";
-import routerBindings, { CatchAllNavigate } from "@refinedev/react-router-v6";
-import { BrowserRouter, Routes, Route, Navigate } from "react-router-dom";
+import routerBindings from "@refinedev/react-router-v6";
+import { BrowserRouter, Routes, Route, Navigate, useLocation } from "react-router-dom";
 import { App as AntdApp } from "antd";
 
 import "@refinedev/antd/dist/reset.css";
@@ -18,6 +18,7 @@ import WorkspaceHome, { WorkspaceSources } from "./pages/workspace";
 import "./i18n";
 
 // Keep login and the default landing page on the initial path.
+const WorkspaceCheck = lazy(() => import("./pages/workspaceCheck"));
 const DashboardPage = lazy(() => import("./pages/dashboard"));
 const ObjectsPage = lazy(() => import("./pages/objects"));
 const GraphPage = lazy(() => import("./pages/graph"));
@@ -34,10 +35,15 @@ const RetailReturnsPage = lazy(() => import("./pages/retailReturns"));
 const VerifiedQAPage = lazy(() => import("./pages/verifiedQA"));
 
 function ProtectedLayout() {
+  const { pathname, search, hash } = useLocation();
+  // Refine decodes "to" after the query parser. Keep the inner query escaped
+  // through both steps, including UTC offsets and punctuation in record IDs.
+  const target = pathname + search + hash;
+  const login = target === "/" ? "/login" : "/login?to=" + encodeURIComponent(encodeURIComponent(target));
   return (
     <Authenticated
       v3LegacyAuthProviderCompatible={false}
-      fallback={<CatchAllNavigate to="/login" />}
+      fallback={<Navigate replace to={login} />}
     >
       <AppLayout />
     </Authenticated>
@@ -73,6 +79,7 @@ function AppInner() {
           <Route index element={<Navigate to="/workspace" replace />} />
           <Route path="/returns" element={<RetailReturnsPage />} />
           <Route path="/workspace" element={<WorkspaceHome />} />
+          <Route path="/workspace/check" element={<WorkspaceCheck />} />
           <Route path="/workspace/sources" element={<WorkspaceSources />} />
           <Route path="/dashboard" element={<DashboardPage />} />
           <Route path="/objects" element={<ObjectsPage />} />

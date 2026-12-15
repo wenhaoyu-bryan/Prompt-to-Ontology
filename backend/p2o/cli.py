@@ -6,7 +6,6 @@ from datetime import datetime, timezone
 from importlib.metadata import PackageNotFoundError, version
 import json
 from pathlib import Path
-import re
 import sqlite3
 import sys
 
@@ -20,20 +19,10 @@ from p2o.execution import (
     SnapshotUnavailableError,
     SubjectNotFoundError,
 )
-from p2o.workspace import WorkspaceError
+from p2o.runtime import adapter_for, check_workspace, package_for, parse_utc, workspace_json
+from p2o.workspace import ApprovalRequired, WorkspaceError
 from p2o.packages import AcceptanceError, installed_name, manifest_name, read_rule_file
 from p2o.preview import preview_rules
-
-
-def adapter_for(name):
-    # Fixed, lazy imports. Manifests never supply executable module names.
-    if name == "retail-returns":
-        from retail_returns.package import ReturnsWorkspace
-        return ReturnsWorkspace
-    if name == "release-readiness":
-        from release_readiness.package import ReleaseWorkspace
-        return ReleaseWorkspace
-    raise ValueError(f"Unsupported package type: {name}")
 
 
 class Parser(argparse.ArgumentParser):
@@ -62,12 +51,10 @@ def _source_path(value: str) -> Path:
 
 
 def _timestamp(value: str) -> datetime:
-    if re.fullmatch(r"[0-9]{4}-[0-9]{2}-[0-9]{2}T[0-9]{2}:[0-9]{2}:[0-9]{2}(?:\.[0-9]{1,6})?(?:Z|\+00:00)", value):
-        try:
-            return datetime.fromisoformat(value)
-        except ValueError:
-            pass
-    raise argparse.ArgumentTypeError("Expected a UTC timestamp such as 2026-12-06T12:00:00Z")
+    try:
+        return parse_utc(value)
+    except SnapshotRequestError as exc:
+        raise argparse.ArgumentTypeError(str(exc)) from None
 
 
 def parser():
@@ -87,16 +74,17 @@ def parser():
         "release-readiness", help="Check a captured GitHub main commit without publishing anything.",
         allow_abbrev=False,
     )
-    returns.set_defaults(package_name="retail-returns", db=None)
-    release.set_defaults(package_name="release-readiness", db=None)
+    release.set_defaults(db=None)
     for command in (returns, release):
         source = command.add_mutually_exclusive_group(required=True)
         source.add_argument("--data", type=_source_path, help="Local input directory.")
         if command is returns:
             source.add_argument("--db", type=_source_path, help="Existing Retail Returns SQLite database.")
         source.add_argument("--workspace", action=Once, help="Installed workspace name under P2O_HOME.")
+        command.add_argument("--approved", action="store_true", help="Read only approved revisions of --workspace.")
         command.add_argument("--snapshot-id", action=Once, help="Require this snapshot. Supply --evaluation-version too.")
         command.add_argument("--evaluation-version", action=Once, help="Evaluator for the requested snapshot.")
+        command.add_argument("--open", action="store_true", help="Open one verified, pinned workspace decision locally.")
         command.add_argument("--json", action="store_true", help="Write a stable JSON envelope for automation.")
     returns.add_argument("--line", action="append", required=True, metavar="ID", help="Order line ID. Repeat for a batch.")
     returns.add_argument("--at", type=_timestamp, required=True, metavar="UTC", help="Request time, e.g. 2026-12-06T12:00:00Z.")
@@ -128,16 +116,21 @@ def parser():
     for name, help_text in (
         ("install", "Create a workspace from a local business package."),
         ("replace", "Validate and activate a replacement in an existing workspace."),
+        ("propose", "Preview the decision-rules.json in a directory against the installed inputs and tests."),
+        ("apply", "Retest and activate an explicitly reviewed rule proposal."),
         ("test", "Check a directory or retest the installed revision."),
         ("show", "Show installed package, active snapshot and revision history."),
+        ("approve", "Retest and approve the reviewed active revision for local Web and MCP queries."),
         ("rollback", "Retest and activate an earlier revision in this workspace."),
     ):
         sub = commands.add_parser(name, help=help_text, description=help_text, allow_abbrev=False)
-        if name in ("install", "replace"):
+        if name == "apply":
+            sub.add_argument("--review", required=True, action=Once, help="Approved review ID.")
+        if name in ("install", "replace", "propose"):
             sub.add_argument("directory", type=_source_path)
         if name == "test":
             sub.add_argument("directory", type=_source_path, nargs="?")
-        if name == "rollback":
+        if name in ("rollback", "approve"):
             sub.add_argument("--revision", action=Once, required=True, help="Revision ID from package show.")
         sub.add_argument("--workspace", action=Once, required=name != "test",
                          help="Local workspace name under P2O_HOME.")
@@ -158,8 +151,7 @@ def run_rules(args):
                 outcomes = " ".join(f"{r['id']}={r['outcome']}" for r in new["rule_evaluation"]["results"])
                 print(f"{case['subject_id']}  {old['status']} -> {new['status']}  {new['reason_code']}  {outcomes}")
         return
-    name = "retail-returns" if args.capability == "return-eligibility" else args.capability
-    adapter = adapter_for(name)
+    adapter = adapter_for(package_for(args.capability))
     if args.operation == "validate":
         rules = read_rule_file(args.file, adapter.rule_fields)
         ids = [rule.id for rule in rules.rules]
@@ -204,6 +196,14 @@ def manage_package(args):
     workspace = adapter_for(name)(args.workspace)
     if op in ("install", "replace"):
         result = workspace.publish(args.directory, install=op == "install")
+    elif op == "propose":
+        from .reviews import propose
+        result = propose(workspace, args.directory)
+    elif op == "apply":
+        from .reviews import apply_review
+        result = apply_review(workspace, args.review)
+    elif op == "approve":
+        result = workspace.approve(args.revision)
     elif op == "rollback":
         result = workspace.rollback(args.revision)
     else:
@@ -215,11 +215,18 @@ def print_package(args, result):
     if args.json:
         print(json.dumps({"schema_version": "p2o.package-result.v1", **result}, ensure_ascii=False))
         return
+    if args.operation == "propose":
+        print(f"{result['workspace']}  review={result['review_id']}  {result['tests']['status']}")
+        print(f"{result['base']} -> {result['candidate']}  (preview only)")
+        print(result["web_path"])
+        return
     label = result.get("workspace", "local directory")
     summary = (f"{result['shop']}  {result['order_lines']} lines" if "shop" in result
                else f"{result['repository']}  {result['commit']}")
     print(f"{label}  {result['package']} {result['version']}  {summary}")
     print(f"revision={result['revision']}\nsnapshot_id={result['snapshot_id']}")
+    if "approved_revision" in result:
+        print(f"approved_revision={result['approved_revision'] or 'none'}")
     if "tests" in result:
         tests = result["tests"]
         questions = "question" if tests["questions"] == 1 else "questions"
@@ -231,21 +238,25 @@ def print_package(args, result):
 
 
 def run(args):
-    adapter = adapter_for(args.package_name)
-    workspace = adapter(args.workspace) if args.workspace is not None else None
-    request = ExecutionRequest(
-        workspace.scope if workspace else adapter.domain,
-        (args.commit,) if hasattr(args, "commit") else tuple(args.line),
-        args.at or datetime.now(timezone.utc), args.snapshot_id, args.evaluation_version,
-    )
-    if workspace:
-        return workspace.check(request)
+    subjects = (args.commit,) if hasattr(args, "commit") else tuple(args.line)
+    if args.open and (args.workspace is None or len(subjects) != 1):
+        raise SnapshotRequestError("--open requires one subject and an installed --workspace")
+    at = args.at or datetime.now(timezone.utc)
+    if args.workspace is not None:
+        return check_workspace(args.workspace, args.capability, subjects, at,
+                               args.snapshot_id, args.evaluation_version, approved=args.approved or args.open)
+    if args.approved:
+        raise SnapshotRequestError("--approved requires --workspace")
+    adapter = adapter_for(package_for(args.capability))
+    request = ExecutionRequest(adapter.domain, subjects, at, args.snapshot_id, args.evaluation_version)
     return adapter.check_source(request, args.data, args.db)
 
 
 def _diagnostic(exc):
     if isinstance(exc, AcceptanceError):
         return 4, "acceptance_failed", str(exc)
+    if isinstance(exc, ApprovalRequired):
+        return 3, "approval_required", str(exc)
     if isinstance(exc, WorkspaceError):
         return 3, "workspace_error", str(exc)
     if isinstance(exc, SnapshotRequestError):
@@ -282,6 +293,9 @@ def main(argv=None) -> int:
             print_package(args, manage_package(args))
             return 0
         result = run(args)
+        if args.open:
+            from .browser import open_check
+            open_check(result)
     except (ValueError, SubjectNotFoundError, SnapshotUnavailableError,
             EvaluationVersionUnavailableError, OSError, csv.Error, OverflowError, sqlite3.Error) as exc:
         exit_code, code, message = _diagnostic(exc)
@@ -298,11 +312,7 @@ def main(argv=None) -> int:
         return exit_code
 
     if args.json:
-        output = result.as_json()
-        if args.workspace is not None and args.capability == "return-eligibility":
-            # The web app currently has no named CLI workspace resolver.
-            for decision in output["decisions"]:
-                decision["web_path"] = None
+        output = workspace_json(result) if args.workspace is not None else result.as_json()
         print(json.dumps(output, ensure_ascii=False))
     else:
         for row in result.decisions:

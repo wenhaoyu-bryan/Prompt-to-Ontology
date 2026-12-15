@@ -59,7 +59,7 @@ p2o package show --workspace shop-a
 
 The sample checks five decisions. `package replace` runs the incoming tests before switching revisions. Use `package rollback` to restore a revision or pass `--snapshot-id` and `--evaluation-version` to recheck historical inputs without switching. [Replace, pin and roll back](docs/cli.md#install-a-workspace) · [Use your own CSV files](docs/retail-returns-mcp.md#use-your-own-orders)
 
-Replacing a CLI package leaves the web app and MCP data unchanged.
+**Share a reviewed decision.** The CLI keeps local changes private by default. [Enable package checks](docs/shared-workspaces.md) to inspect an approved revision in the browser, compare historical results and give an MCP client a pinned evidence link. The original Retail Returns demo keeps its own database.
 
 ### Check a GitHub release
 
@@ -98,6 +98,10 @@ The order time determines which policy applies. The return window starts at deli
 [Sample data](sample-data/retail-returns) · [Design notes](https://github.com/wenhaoyu-bryan/Prompt-to-Ontology/wiki/Retail-Returns-Ontology-Design)
 
 ## Coding agents via MCP
+
+**Named workspaces.** [Opt in locally](docs/shared-workspaces.md) to expose `list_workspaces` and `check_workspace` for both returns and release readiness. Compare the evidence with `p2o check … --workspace NAME --approved --json`. An agent can [propose a rule file](docs/shared-workspaces.md#review-a-rule-proposal) through the CLI. A reviewer checks the impact in the browser and a local operator applies the approved proposal. MCP has no write tools.
+
+**Retail demo.** The following setup exposes the original `check_return_eligibility` tool.
 
 Run the app locally to let a coding agent query the same return rules as the web app. The read-only MCP tool returns the decision, policy version, deadline, source record IDs, and an evidence link. The online demo shows precomputed sample results.
 

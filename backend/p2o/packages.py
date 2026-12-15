@@ -9,7 +9,7 @@ from pydantic import BaseModel, ConfigDict, Field
 from .declarative import FILENAME, RuleSet
 from .execution import ExecutionRequest, Scope, execute
 from .storage import SnapshotRecord, SnapshotStore
-from .workspace import Revision, Workspace, WorkspaceError
+from .workspace import ApprovalRequired, Revision, Workspace, WorkspaceError
 
 
 class Manifest(BaseModel):
@@ -176,7 +176,18 @@ class PackageWorkspace:
             package = self._load(db)
             if test:
                 return {**package.describe(), "tests": package.test()}
-            return {**package.describe(), "history": self.workspace.history(db)}
+            return {**package.describe(), "history": self.workspace.history(db),
+                    "approved_revision": self.workspace.approved(db)}
+
+    def approve(self, revision: str):
+        """Retest and promote the exact reviewed revision in a single write transaction."""
+        if not self.workspace.path.is_file():
+            raise WorkspaceError("Workspace is not installed")
+        with self.store.writer() as db:
+            package = self._load(db)
+            tests = package.test()
+            self.workspace.approve(db, revision)
+        return {**package.describe(), "tests": tests, "approved_revision": revision}
 
     def rollback(self, revision: str):
         if not self.workspace.path.is_file():
@@ -184,7 +195,7 @@ class PackageWorkspace:
         with self.store.writer() as db:
             package = self._load(db, revision=revision)
             tests = package.test()
-            self.workspace.activate(db, package.revision)
+            self.workspace.activate(db, package.revision, operation="rollback")
         return {**package.describe(), "tests": tests}
 
     @classmethod
@@ -194,10 +205,16 @@ class PackageWorkspace:
 
         return execute(request, scope=cls.domain, evaluation_version=cls.evaluation_version, resolve=resolve)
 
-    def check(self, request: ExecutionRequest):
+    def check(self, request: ExecutionRequest, *, approved=False):
         def resolve(pin):
             with self.workspace.reader() as db:
-                package = self._load(db, snapshot_id=pin, subject_ids=request.subject_ids)
+                if approved:
+                    revision = self.workspace.approved(db, snapshot_id=pin)
+                    if revision is None:
+                        raise ApprovalRequired("No revision approved for sharing in this workspace")
+                    package = self._load(db, revision=revision, subject_ids=request.subject_ids)
+                else:
+                    package = self._load(db, snapshot_id=pin, subject_ids=request.subject_ids)
                 return package.bind()
 
         return execute(request, scope=self.scope, evaluation_version=self.evaluation_version, resolve=resolve)

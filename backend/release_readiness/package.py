@@ -78,6 +78,12 @@ class ReleasePackage:
         material.verify_mapping(record, RULE_FIELDS)
         return cls(record, Inputs.model_validate_json(record.payload), material)
 
+    def review_policies(self):
+        return [self.inputs.policy.model_dump(mode="json")]
+
+    def review_cases(self):
+        yield "capture", self.inputs.capture.commit, self.inputs.capture.captured_at
+
     def bind(self):
         provenance = SnapshotProvenance(
             snapshot_id=self.record.snapshot_id, mapping_version=self.record.mapping_version,

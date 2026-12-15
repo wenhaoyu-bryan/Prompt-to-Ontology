@@ -2,7 +2,7 @@
 
 Connect a local coding agent to the bundled Retail Returns demo. The agent can check a specific order line at a given time, then open the same decision in the web app. The app and MCP tool call the same backend rule using the saved demo records. The rule runs without a model or an API key.
 
-To check local files without starting the server, use the [p2o CLI](cli.md). The MCP tool queries the snapshot available on its configured API server.
+To check local files without starting the server, use the [p2o CLI](cli.md). The MCP tool queries the snapshot available on its configured API server. To inspect a named package or release check, use the [opt-in workspace tools](shared-workspaces.md).
 
 ## Start the local demo
 

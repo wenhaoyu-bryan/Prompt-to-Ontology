@@ -87,7 +87,8 @@ p2o package show --workspace shop-a --json
 
 - A package `revision` covers the input snapshot, manifest and test material. A test-only change gives a new revision while preserving the business `snapshot_id`. Use the revision for rollback and the snapshot plus evaluator for historical checks.
 - Each name has one SQLite file in `$P2O_HOME/workspaces`. The default home is `~/.p2o`. Names start with a lowercase ASCII letter or digit and allow up to 63 lowercase letters, digits, hyphens and underscores. Historical lookups stay within the selected file. This isolates local projects. Use operating system permissions for access control between users.
-- These workspaces belong to the CLI. The web app and MCP continue to use their own configured database. A local replacement does not publish to either service.
+- Use `package approve --workspace NAME --revision SHA` to share an exact revision after inspecting `package test --workspace NAME`. Local installs, replacements and rollbacks leave the shared inputs unchanged. See [shared package checks and rule review](shared-workspaces.md) for setup and access boundaries. The default retail demo keeps its own database.
+- Use `check … --workspace NAME --approved` for approved inputs. `--open` implies `--approved` and verifies a single decision against the local web proxy before opening it. Use `package propose DIR --workspace NAME` to review a replacement rule set in the browser. Only `package apply --workspace NAME --review REVIEW_ID` can activate that proposal. The CLI retests the reviewed material before activation.
 
 ## Choose one Retail Returns source
 
@@ -127,7 +128,7 @@ Use `reason_code` and `missing_evidence` to decide what to ask for next. An orde
 | --- | --- | --- |
 | 0 | Successful command, including negative and unknown decisions | Read `decisions` for checks, `p2o.rule-preview.v1` for a rule preview or `p2o.package-result.v1` for package commands |
 | 2 | Bad arguments, partial version pin or request before the order or capture | `invalid_request` |
-| 3 | Missing subject, unreadable or invalid input, missing snapshot or unsupported evaluator | `subject_not_found`, `source_unavailable`, `invalid_data`, `snapshot_unavailable`, `evaluator_unavailable` or `workspace_error` |
+| 3 | Missing subject, unreadable or invalid input, missing snapshot or unsupported evaluator | `subject_not_found`, `source_unavailable`, `invalid_data`, `snapshot_unavailable`, `evaluator_unavailable`, `approval_required` or `workspace_error` |
 | 4 | Package acceptance mismatch | `acceptance_failed` with per-subject `error.failures` |
 
 On failure stdout stays empty. Read `error.code` and `error.message` from the JSON object on stderr. No partial batch is returned. For a script that parses stderr, invoke the installed `p2o` directly so the package manager cannot add installation logs.

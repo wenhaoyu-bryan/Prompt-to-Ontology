@@ -30,7 +30,7 @@ export default function LoginPage() {
     }}>
       <div style={{ width: '100%', maxWidth: 420, padding: '0 16px' }}>
       <Card style={{ width: '100%', borderRadius: token.borderRadiusLG }} variant="borderless">
-        <Space direction="vertical" size={4} style={{ width: '100%', marginBottom: 32, textAlign: 'center' }}>
+        <Space orientation="vertical" size={4} style={{ width: '100%', marginBottom: 32, textAlign: 'center' }}>
           <AppLogo size={56} className="login-logo" />
           <Title level={4} style={{ margin: 0 }}>{t('auth.loginTitle')}</Title>
           <Text type="secondary">{t('auth.loginSubtitle')}</Text>
