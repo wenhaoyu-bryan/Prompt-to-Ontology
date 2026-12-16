@@ -2,7 +2,7 @@
 
 **[命令行快速开始](#快速开始)** · [在线体验](https://wenhaoyu-bryan.github.io/Prompt-to-Ontology/zh/) · [网页工作台](#网页工作台) · [接入 MCP](#coding-agent-接入) · [English](README.md)
 
-Prompt-to-Ontology 是一个开源本体工作台。用 `p2o` 在终端里执行规则，让 Coding Agent 拿到判定、适用政策和原始记录 ID。
+Prompt-to-Ontology 是一个开源本体工作台。Coding Agent 可以用 `p2o` 把整理好的 JSON [写入本地本体](docs/ontology-cli.md)，也可以执行业务包里的规则，追溯判定所依据的政策和原始记录。
 
 [![最新版本](https://img.shields.io/github/v/release/wenhaoyu-bryan/Prompt-to-Ontology?label=Latest%20release)](https://github.com/wenhaoyu-bryan/Prompt-to-Ontology/releases/latest)
 [![CI](https://github.com/wenhaoyu-bryan/Prompt-to-Ontology/actions/workflows/ci.yml/badge.svg?branch=main)](https://github.com/wenhaoyu-bryan/Prompt-to-Ontology/actions/workflows/ci.yml)
@@ -25,6 +25,21 @@ p2o check return-eligibility --data sample-data/retail-returns \
 同款台灯，同一天签收。第 20 天申请退货时，`LINE-A` 适用 30 天政策，结果为 `eligible`。`LINE-B` 适用 14 天政策，结果为 `ineligible`。`LINE-C` 缺少签收记录，返回 `unknown`。[在线把 14 天改成 21 天试算](https://wenhaoyu-bryan.github.io/Prompt-to-Ontology/zh/#demo)。
 
 给 Coding Agent 调用时，加上 `--json`，读取 `decisions` 中每一项的 `status`、`reason_code` 和 `evidence`。退出码 0 表示判定已完成。还可以[测试业务包、固定快照或检查 GitHub 发版条件](docs/cli.md)。
+
+### 用 Coding Agent 创建本地本体
+
+让 Agent 从文件夹里识别项目、人员、交付物、版本和验收记录，只建立有原文依据的关系。[样例文档](sample-data/project-records/brief.md)提到两个人，其中只有一人明确负责项目。
+
+```sh
+d=sample-data/project-records
+p2o ontology create pilot --schema "$d/schema.json"
+p2o facts import "$d/facts.jsonl" --workspace pilot --source-root "$d"
+p2o relations import "$d/relations.jsonl" --workspace pilot --source-root "$d"
+p2o validate --workspace pilot --source-root "$d" --json
+p2o relations list --workspace pilot --source-id P1 --type OWNED_BY --json
+```
+
+SQLite 在本机保存 6 个对象和 4 条关系，最后一条命令只查到负责人 `U1`。换成自己的资料时，让 Agent 先读 `p2o ontology describe --json`，再[一次性预览、核对出处、写入或回滚](docs/ontology-cli.md)，无需编写 Python 适配器。
 
 ### 运行一个业务包
 

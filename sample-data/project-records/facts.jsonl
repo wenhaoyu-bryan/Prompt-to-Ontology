@@ -1,0 +1,6 @@
+{"type":"Project","id":"P1","properties":{"name":"Harbor inventory pilot"},"evidence":[{"source":"brief.md","locator":"L3"}]}
+{"type":"Person","id":"U1","properties":{"name":"Alex Chen"},"evidence":[{"source":"brief.md","locator":"L4"}]}
+{"type":"Deliverable","id":"D1","properties":{"title":"Stock reconciliation report"},"evidence":[{"source":"brief.md","locator":"L5"}]}
+{"type":"Release","id":"V1","properties":{"version":"0.2.0"},"evidence":[{"source":"brief.md","locator":"L6"}]}
+{"type":"Acceptance","id":"A1","properties":{"approved":true,"on":"2026-03-18"},"evidence":[{"source":"brief.md","locator":"L7"}]}
+{"type":"Person","id":"U2","properties":{"name":"Morgan Lee"},"evidence":[{"source":"brief.md","locator":"L8"}]}

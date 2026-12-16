@@ -23,6 +23,7 @@ from p2o.runtime import adapter_for, check_workspace, package_for, parse_utc, wo
 from p2o.workspace import ApprovalRequired, WorkspaceError
 from p2o.packages import AcceptanceError, installed_name, manifest_name, read_rule_file
 from p2o.preview import preview_rules
+from p2o.ontology.commands import register as register_ontology
 
 
 class Parser(argparse.ArgumentParser):
@@ -58,9 +59,10 @@ def _timestamp(value: str) -> datetime:
 
 
 def parser():
-    root = Parser(prog="p2o", description="Run evidence-backed checks locally.", allow_abbrev=False)
+    root = Parser(prog="p2o", description="Build ontologies and run evidence-backed checks locally.", allow_abbrev=False)
     root.add_argument("--version", action="version", version=f"p2o {_version()}")
     actions = root.add_subparsers(required=True, dest="action")
+    register_ontology(actions, Once)
     check = actions.add_parser(
         "check", help="Evaluate one or more records against one snapshot.", allow_abbrev=False,
     )
@@ -281,6 +283,9 @@ def main(argv=None) -> int:
     argv = sys.argv[1:] if argv is None else argv
     try:
         args = parser().parse_args(argv)
+        if hasattr(args, "handler"):
+            args.handler(args)
+            return 0
         if args.action == "rules":
             run_rules(args)
             return 0

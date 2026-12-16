@@ -1,0 +1,4 @@
+{"type":"OWNED_BY","id":"R1","source_id":"P1","target_id":"U1","properties":{"since":"2026-03-01"},"evidence":[{"source":"brief.md","locator":"L4"}]}
+{"type":"DELIVERS","id":"R2","source_id":"P1","target_id":"D1","evidence":[{"source":"brief.md","locator":"L5"}]}
+{"type":"HAS_RELEASE","id":"R3","source_id":"D1","target_id":"V1","evidence":[{"source":"brief.md","locator":"L6"}]}
+{"type":"REVIEWS","id":"R4","source_id":"A1","target_id":"V1","evidence":[{"source":"brief.md","locator":"L7"}]}

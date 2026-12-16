@@ -2,7 +2,7 @@
 
 **[CLI quick start](#quick-start)** · [Live demo](https://wenhaoyu-bryan.github.io/Prompt-to-Ontology/) · [Web app](#web-app) · [Connect via MCP](#coding-agents-via-mcp) · [中文](README.zh-CN.md)
 
-Prompt-to-Ontology is an open-source ontology workbench. Run business rules from a terminal with `p2o`. Give a coding agent the decision, the policy that applied and the IDs of the records behind it.
+Prompt-to-Ontology is an open-source ontology workbench. Use `p2o` to [build a local ontology](docs/ontology-cli.md) from a coding agent’s JSON or run a business package and trace a decision to its policy and source records.
 
 [![Latest release](https://img.shields.io/github/v/release/wenhaoyu-bryan/Prompt-to-Ontology?label=Latest%20release)](https://github.com/wenhaoyu-bryan/Prompt-to-Ontology/releases/latest)
 [![CI](https://github.com/wenhaoyu-bryan/Prompt-to-Ontology/actions/workflows/ci.yml/badge.svg?branch=main)](https://github.com/wenhaoyu-bryan/Prompt-to-Ontology/actions/workflows/ci.yml)
@@ -25,6 +25,21 @@ p2o check return-eligibility --data sample-data/retail-returns \
 Two customers received the same lamp on the same day. On day 20, `LINE-A` is `eligible` under a 30-day policy. `LINE-B` is `ineligible` under a 14-day policy. `LINE-C` is `unknown` because delivery evidence is missing. [Try a 21-day policy in the browser](https://wenhaoyu-bryan.github.io/Prompt-to-Ontology/#demo).
 
 For coding agents, add `--json` and read each decision’s `status`, `reason_code` and `evidence` in `decisions`. Exit code 0 means the check ran successfully. [Test packages, pin snapshots or check GitHub release readiness](docs/cli.md).
+
+### Build a local ontology
+
+Ask a coding agent to identify the projects, people, deliverables, releases and acceptance records in a folder. Keep only relationships supported by the source. The [sample brief](sample-data/project-records/brief.md) names two people. Only one is identified as the owner.
+
+```sh
+d=sample-data/project-records
+p2o ontology create pilot --schema "$d/schema.json"
+p2o facts import "$d/facts.jsonl" --workspace pilot --source-root "$d"
+p2o relations import "$d/relations.jsonl" --workspace pilot --source-root "$d"
+p2o validate --workspace pilot --source-root "$d" --json
+p2o relations list --workspace pilot --source-id P1 --type OWNED_BY --json
+```
+
+Expect six objects, four links and one owner (`U1`). SQLite runs locally. To use your own data, start with `p2o ontology describe --json`. [Preview a single atomic change, check citations and roll back](docs/ontology-cli.md) without writing an adapter.
 
 ### Run a business package
 
