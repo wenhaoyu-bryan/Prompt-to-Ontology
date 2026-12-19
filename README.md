@@ -73,6 +73,12 @@ p2o ontology impact "$d/missing-review.json" --workspace pilot --filter new-gaps
 
 The second command finds `Project/P1`. Its delivery check goes from `passed` to `unknown` because `Release/V1` would lose its incoming `REVIEWS` link. Both commands leave the workspace untouched. [Preview object and rule edits or compare saved snapshots](docs/ontology-cli.md#analyze-decision-impact).
 
+### Recover missing evidence from the original files
+
+Give the agent a local source directory. [`p2o repair propose`](docs/evidence-repair.md) finds gaps on the active snapshot, cites explicit records or Markdown links and previews the effect on every decision. A mention in prose stays a lead. `p2o repair review` rechecks the sources and highlights any verdicts that would become `unknown`. A human confirms the exact batch in a separate terminal step.
+
+[Try the missing review example](docs/evidence-repair.md#try-it-offline) in an isolated workspace. Recovering a review can reveal a rejection.
+
 ### Run a business package
 
 | Package | Subject | Positive / negative / missing evidence |

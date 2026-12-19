@@ -85,6 +85,8 @@ The [collector](../backend/release_readiness/github.py) runs explicitly. The dec
 
 **P5.5 compares every decision in a local ontology.** [Impact analysis](../backend/p2o/ontology/impact.py) uses the same snapshot validation and candidate construction as `ontology apply`. A read transaction resolves both inputs, then the existing evaluator checks subjects in batches using one graph index per snapshot. Pairing uses decision name, subject type and stable ID across both sides, so edits that remove a subject or introduce a new path remain visible. This is an exhaustive comparison of declared decisions. [Reports](ontology-cli.md#analyze-decision-impact) distinguish observed evidence changes from definition edits. Nothing is activated.
 
+**P5.6 recovers missing evidence for review.** The [source index](../backend/p2o/ontology/source_index.py) reads only the selected local files. [Repair](../backend/p2o/ontology/repair.py) matches observed gaps to typed records, explicit wiki references and named scalar fields. It previews the complete candidate with the P5.5 evaluator. The [review flow](evidence-repair.md) repeats source discovery and comparison before activation. It stores ordinary versioned changes through the existing SQLite writer.
+
 ## Delivery order
 
 | Priority | Change | Acceptance |
@@ -101,4 +103,5 @@ The [collector](../backend/release_readiness/github.py) runs explicitly. The dec
 | P5.3 | User-defined decisions | Bind typed records and explicit link paths to shared rules, inspect evidence gaps, preview changes and recheck a pinned snapshot. |
 | P5.4 | Read-only CLI exploration | Discover types, search records, inspect neighbors and rule dependencies, find cited paths and run a pinned check starting with the workspace name. |
 | P5.5 | Decision impact and evidence gaps | Preview a batch across all subjects, identify new gaps and verify the results against retained snapshots. |
+| P5.6 | Evidence repair | Recheck original sources, preview supported changes, surface new ambiguity and require human confirmation of the same proposal. |
 | P6 | Agent-assisted design | Give an agent source material. Validate the proposed changes and their impact, approve in the workspace, then verify the published version through all clients. |

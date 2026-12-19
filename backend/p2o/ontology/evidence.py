@@ -6,7 +6,7 @@ from pathlib import Path
 import re
 
 
-def _resolve(path):
+def resolve_source(path):
     try:
         return path.resolve(strict=True)
     except RuntimeError:
@@ -14,7 +14,7 @@ def _resolve(path):
 
 
 def verify_sources(rows, root: Path, *, pin=False):
-    root = _resolve(root)
+    root = resolve_source(root)
     if not root.is_dir():
         raise ValueError("Expected a directory for --source-root")
 
@@ -23,7 +23,7 @@ def verify_sources(rows, root: Path, *, pin=False):
         path = Path(name)
         if path.is_absolute() or ".." in path.parts:
             raise ValueError("Evidence sources must be relative to --source-root")
-        resolved = _resolve(root / path)
+        resolved = resolve_source(root / path)
         if not resolved.is_relative_to(root) or not resolved.is_file():
             raise ValueError("Evidence source is outside --source-root or is not a file")
         return resolved.read_text(encoding="utf-8-sig").split("\n")

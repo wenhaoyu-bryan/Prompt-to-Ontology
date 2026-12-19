@@ -8,9 +8,12 @@ import sys
 
 from ..execution import SnapshotRequestError
 from ..runtime import parse_utc
+from ..workspace import ApprovalRequired
+from . import repair
 from .evaluation import Query
 from .explore import Explorer
-from .model import Changes, Schema
+from .model import Changes, Schema, decode_json
+from .source_index import Sources
 from .store import Ontology
 
 
@@ -74,6 +77,29 @@ def register(actions, checks, once):
             p.add_argument("--to-id", required=True, action=once, help="Destination object ID.")
             p.add_argument("--max-hops", action=once, type=int, help="Maximum path length 1–32, default 6.")
 
+    repairs = group("repair", "Search original sources for decision gaps and prepare a local review.")
+    for name, description in (
+        ("propose", "Audit all active decisions, find explicit source claims and preview their impact."),
+        ("review", "Recheck a saved proposal against current sources and the active snapshot."),
+        ("apply", "Human review only. Recheck and confirm the exact proposed batch in a terminal."),
+    ):
+        p = command(repairs, name, description, pin=name == "propose")
+        p.set_defaults(handler=run_repair)
+        p.add_argument("--source-root", required=True, type=Path, action=once,
+                       help="Local source directory. Without a mapping, search Markdown and text for leads only.")
+        if name == "propose":
+            p.add_argument("--decision", action=once, help="Target gaps in one decision. Impact still covers all.")
+            p.add_argument("--id", action=once, help="Limit repairs to one subject of --decision.")
+            p.add_argument("--at", type=parse_utc, action=once, help="Pin the UTC evaluation time.")
+            p.add_argument("--records", action="append", help="Relative authoritative JSONL file. Repeatable.")
+            p.add_argument("--markdown-type", action=once, help="Object type keyed by unique Markdown file stem.")
+            p.add_argument("--wiki-link", action=once, help="Explicit wiki reference type, never a business role.")
+            p.add_argument("--property", action="append", help="Same-name scalar frontmatter property. Repeatable.")
+        else:
+            p.add_argument("file", help="Proposal JSON saved outside the source directory.")
+            if name == "review":
+                p.add_argument("--excerpts", action="store_true", help="Include untrusted original lines locally.")
+
     ont = group("ontology", "Create, inspect and version generic SQLite ontologies.")
     p = command(ont, "create", "Create an isolated ontology workspace.", workspace=False)
     p.add_argument("workspace", metavar="NAME")
@@ -130,29 +156,6 @@ def register(actions, checks, once):
                 p.add_argument("--" + flag, action=once)
 
 
-def _unique(pairs):
-    result = {}
-    for k, v in pairs:
-        if k in result:
-            raise ValueError(f"Duplicate JSON key {k!r}")
-        result[k] = v
-    return result
-
-
-def _constant(_):
-    raise ValueError("Non-finite JSON numbers are not allowed")
-
-
-def _decode(text):
-    try:
-        value = json.loads(text, object_pairs_hook=_unique, parse_constant=_constant)
-        # Reject escaped lone surrogates and numeric overflow before SQLite or stdout.
-        json.dumps(value, ensure_ascii=False, allow_nan=False).encode()
-        return value
-    except RecursionError:
-        raise ValueError("JSON nesting is too deep") from None
-
-
 def _input(name, *, records=False):
     if name == "-":
         text = sys.stdin.read()
@@ -162,9 +165,9 @@ def _input(name, *, records=False):
             raise ValueError("Expected a local JSON file or - for stdin")
         text = path.read_text(encoding="utf-8-sig")
     if not records:
-        return _decode(text)
+        return decode_json(text)
     try:
-        value = _decode(text)
+        value = decode_json(text)
         rows = value if isinstance(value, list) else [value]
     except json.JSONDecodeError as exc:
         if exc.msg != "Extra data":
@@ -173,7 +176,7 @@ def _input(name, *, records=False):
         for number, line in enumerate(text.split("\n"), 1):
             if line.strip():
                 try:
-                    rows.append(_decode(line))
+                    rows.append(decode_json(line))
                 except ValueError as err:
                     raise ValueError(f"JSON Lines row {number}: {err}") from None
     if not rows:
@@ -194,7 +197,7 @@ def _query(args):
         return dict(kind=args.type, row_id=args.id, limit=1)
     query = dict(kind=args.type, **_pagination(args))
     if args.where is not None:
-        where = _decode(args.where)
+        where = decode_json(args.where)
         if not isinstance(where, dict) or not where or not args.type:
             raise SnapshotRequestError("Use --where with a nonempty JSON object and --type")
         query["where"] = where
@@ -304,6 +307,74 @@ def run_explore(args):
     result = {"schema_version": "p2o.explore.v1", "workspace": args.workspace, "operation": args.operation,
               "revision": view.ref.id, **view.provenance().model_dump(), **_discover(Explorer(data), args)}
     result["next_commands"] = [list(cmd) for cmd in dict.fromkeys(map(tuple, _next_commands(result)))]
+    print(json.dumps(result, ensure_ascii=False, allow_nan=False, indent=None if args.json else 2))
+
+
+def _print_review(report, stream):
+    def line(*args):
+        print(*args, file=stream)
+
+    def display(obj):
+        return json.dumps(obj, ensure_ascii=False, allow_nan=False)
+
+    line(report["state"], report["workspace"], "base", report["base_snapshot_id"])
+    line("Searched", report["files"], "files.", "Source mapping", display(report["scope"]),
+         "Target", display(report["target"]))
+    line(report["audited"], "evaluations.", len(report["unresolved"]), "unresolved input gaps.")
+    risks = report["risks"]
+    if any(risks.values()):
+        line("Review carefully.", risks["became_unknown"], "verdicts become unknown.",
+             risks["new_ambiguities"], "new ambiguous bindings.")
+    for kind, edits in (report["changes"] or {}).items():
+        for row in edits:
+            line(kind, display(row))
+    if impact := report["impact"]:
+        counts = impact["summary"]
+        line("Candidate", impact["snapshot_id"])
+        line("Changed verdicts", counts["status_changed"], "Changed basis", counts["basis_changed"],
+             "Removed gaps", counts["gaps_removed"], "New gaps", counts["gaps_added"])
+        for item in impact["items"]:
+            line(display([item["decision"], item["subject_type"], item["subject_id"]]),
+                 item["before"]["status"], "->", item["after"]["status"], item["change"])
+            for gap in item["after"]["gaps"]:
+                if gap["state"] == "new":
+                    line("  New gap", display(gap))
+    for row in report["unresolved"]:
+        line("Unresolved", display([row["decision"], row["subject_id"], row["gap"]["reason"]]), row["reason"])
+    for excerpt in report.get("excerpts", []):
+        line("Source (untrusted)", display([excerpt["source"], excerpt["locator"], excerpt["text"]]))
+    line("Review ID", report["proposal_id"])
+    if impact and (any(risks.values()) or counts["gaps_added"]):
+        line("Warning.", counts["gaps_added"], "new evidence gaps.",
+             risks["became_unknown"], "previously known verdicts become unknown.")
+
+
+def run_repair(args):
+    db = Ontology(args.workspace)
+    if args.operation == "propose":
+        scope = Sources(records=args.records or [], markdown_type=args.markdown_type,
+                        wiki_link=args.wiki_link, properties=args.property or [])
+        target = repair.Target(decision=args.decision, id=args.id)
+        result, _ = repair.propose(db, args.source_root, scope, target, args.at or datetime.now(timezone.utc),
+                                   args.snapshot_id)
+    elif args.operation == "review":
+        result = repair.review(db, args.source_root, _input(args.file), excerpts=args.excerpts)
+        if not args.json:
+            return _print_review(result, sys.stdout)
+    else:
+        if args.file == "-" or not sys.stdin.isatty() or not sys.stderr.isatty():
+            raise ApprovalRequired("Use repair review first. Applying a saved file requires a human terminal")
+        document = _input(args.file)
+        checked = repair.review(db, args.source_root, document, excerpts=True)
+        if not checked["changes"]:
+            raise ApprovalRequired("No supported changes to approve")
+        _print_review(checked, sys.stderr)
+        phrase = "apply " + checked["proposal_id"][:12]
+        print(f"Review all evidence and effects. Type {phrase!r} to apply or Enter to cancel: ",
+              end="", file=sys.stderr, flush=True)
+        if sys.stdin.readline().strip() != phrase:
+            raise ApprovalRequired("Cancelled. No changes were made")
+        result = repair.apply_reviewed(db, args.source_root, _input(args.file), approved_id=checked["proposal_id"])
     print(json.dumps(result, ensure_ascii=False, allow_nan=False, indent=None if args.json else 2))
 
 

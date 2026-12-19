@@ -73,6 +73,12 @@ p2o ontology impact "$d/missing-review.json" --workspace pilot --filter new-gaps
 
 第一条命令检查已有缺口。第二条会找到项目 `P1`，指出版本 `V1` 将失去一条指向它的 `REVIEWS` 关系，交付判定将从 `passed` 变为 `unknown`。两次查询均不会改动工作区。[试算对象和规则改动，或比较已保存的快照](docs/ontology-cli.md#analyze-decision-impact)。
 
+### 回到原始资料查证，先试算再审核
+
+给 Agent 一个本地资料目录，[`p2o repair propose`](docs/evidence-repair.md) 会检查当前快照的证据缺口，按明确的结构化记录、Markdown 属性或双链生成带原文行号的提案，再试算所有判定。正文中只提到某个对象时，保留为查阅线索。`p2o repair review` 重新核对原文，并标出哪些判定会变成 `unknown`。最后由审核人在终端单独确认写入。
+
+[用隔离工作区试一次验收记录缺失](docs/evidence-repair.md#try-it-offline)。找回证据后，可能发现项目验收被拒绝。
+
 ### 运行一个业务包
 
 | 业务包 | 判定对象 | 通过 / 拒绝 / 证据不足 |

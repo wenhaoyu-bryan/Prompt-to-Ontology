@@ -52,6 +52,7 @@ docs/*
 !docs/architecture.md
 !docs/cli.md
 !docs/ontology-cli.md
+!docs/evidence-repair.md
 !docs/decision-rules.md
 !docs/shared-workspaces.md
 !docs/ready-data-contract.md

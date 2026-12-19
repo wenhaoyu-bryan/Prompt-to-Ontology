@@ -108,6 +108,15 @@ jobs:
           assert cli(*check, "--snapshot-id", passed["snapshot_id"],
                      "--evaluation-version", passed["evaluation_version"])["decisions"] == [passed]
 
+          # Recover the link from an independent record. Restoring evidence must preserve a rejection.
+          cli("ontology", "apply", "records/missing-review.json", *local, "--expect-revision", trial["revision"])
+          proposal = cli("repair", "propose", *local, "--records", "review-log.jsonl")
+          assert proposal["state"] == "needs_review"
+          assert proposal["impact"]["summary"]["after"]["failed"] == 1
+          Path("proposal.json").write_text(json.dumps(proposal))
+          assert cli("repair", "review", "proposal.json", *local) == proposal
+          assert cli(*check)["decisions"][0]["status"] == "unknown"
+
           project = cli("package", "install", "project", "--workspace", "project")
           Path("project").rename("detached-project")
           assert cli("package", "test", "--workspace", "project")["tests"]["status"] == "passed"

@@ -32,6 +32,29 @@ class Model(BaseModel):
         return self.model_dump(mode="json", by_alias=True, exclude_defaults=True)
 
 
+def _unique(pairs):
+    result = {}
+    for k, v in pairs:
+        if k in result:
+            raise ValueError(f"Duplicate JSON key {k!r}")
+        result[k] = v
+    return result
+
+
+def _constant(_):
+    raise ValueError("Non-finite JSON numbers are not allowed")
+
+
+def decode_json(text):
+    try:
+        value = json.loads(text, object_pairs_hook=_unique, parse_constant=_constant)
+        # Reject escaped lone surrogates and numeric overflow before SQLite or stdout.
+        json.dumps(value, ensure_ascii=False, allow_nan=False).encode()
+        return value
+    except RecursionError:
+        raise ValueError("JSON nesting is too deep") from None
+
+
 def canonical(value) -> str:
     return json.dumps(value, sort_keys=True, separators=(",", ":"), ensure_ascii=False, allow_nan=False)
 

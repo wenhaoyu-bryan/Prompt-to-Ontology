@@ -215,6 +215,8 @@ The route `P1 → D1 → V1 ← A1` reaches the review through an incoming `REVI
 
 ## Analyze decision impact
 
+After an audit, [trace gaps to the original files](evidence-repair.md) with `p2o repair propose`. You can target one decision and subject while checking the effects on every subject.
+
 Ask a coding agent to review a change before writing anything.
 
 > Inspect the current evidence gaps in `pilot`. Preview this change across every declared decision. Which subjects would change status? Which would keep their status but rely on different evidence? Show any new gaps with the affected record, rule and missing step. Leave the workspace untouched.
