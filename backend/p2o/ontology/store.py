@@ -184,10 +184,14 @@ class Ontology:
             raise WorkspaceError("Stale --expect-revision. Read the current revision and preview again")
         return View.open(db, ref)
 
-    def check(self, query: Query):
+    def population(self, snapshot_id=None):
+        """Resolve once and verify the entire snapshot before traversing links."""
         with self.ws.reader() as db:
-            view = View.open(db, self.ws.resolve(db, snapshot_id=query.snapshot_id))
-            data = view.load(db)
+            view = View.open(db, self.ws.resolve(db, snapshot_id=snapshot_id))
+            return view, view.load(db)
+
+    def check(self, query: Query):
+        view, data = self.population(query.snapshot_id)
         return query.run(self.ws.name, data, view.provenance())
 
     def apply(self, change: Changes, *, expected=None, candidate=None, dry_run=False, source_root=None,

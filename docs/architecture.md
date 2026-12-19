@@ -81,6 +81,8 @@ The [collector](../backend/release_readiness/github.py) runs explicitly. The dec
 
 **P5.3 binds local records to the same rule interpreter.** A [named decision](ontology-cli.md#run-a-decision) defines one subject type, field bindings and a `p2o.rules.v1` policy. [Bindings](../backend/p2o/ontology/declarations.py) are checked against the schema whenever definitions change. [Evaluation](../backend/p2o/ontology/evaluation.py) loads one verified snapshot for a batch and resolves the fields used by `RuleSet.evaluate`. The existing `decide` function combines the requirements. The result includes traversed IDs, citations and missing steps. This is a local read. Web and MCP sharing still requires a separate publication workflow.
 
+**P5.4 lets an agent discover a workspace.** [Exploration](../backend/p2o/ontology/explore.py) reads a verified SQLite population and uses the same directed adjacency index as evaluation. It can find a shortest path without a binding. Rule inspection reports potential dependencies, including conditions that may be skipped at runtime. Only the existing evaluator can determine a decision from its declared bindings. [Follow-up commands](ontology-cli.md#explore-an-unfamiliar-workspace) carry the snapshot ID, so an intervening edit cannot silently change the evidence.
+
 ## Delivery order
 
 | Priority | Change | Acceptance |
@@ -95,4 +97,5 @@ The [collector](../backend/release_readiness/github.py) runs explicitly. The dec
 | P5.1 | Local schema and typed objects | Create a workspace and write validated attributes from JSON without a Python adapter. |
 | P5.2 | Evidence-backed relationships | Preview a batch, check typed endpoints and citations, query in both directions and restore a previous revision. |
 | P5.3 | User-defined decisions | Bind typed records and explicit link paths to shared rules, inspect evidence gaps, preview changes and recheck a pinned snapshot. |
+| P5.4 | Read-only CLI exploration | Discover types, search records, inspect neighbors and rule dependencies, find cited paths and run a pinned check starting with the workspace name. |
 | P6 | Agent-assisted design | Give an agent source material. Validate the proposed changes and their impact, approve in the workspace, then verify the published version through all clients. |

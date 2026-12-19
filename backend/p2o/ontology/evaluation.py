@@ -76,19 +76,30 @@ def _reduce(binding, observations):
 
 
 class Graph:
-    """Index once for a batch. Only walk the named steps, in stable edge ID order."""
+    """One typed, directed index for both discovery and explicit decision bindings."""
 
     def __init__(self, data: Population):
         self.objects = data.facts
-        self.adjacent = defaultdict(list)
+        self.adjacent = defaultdict(lambda: defaultdict(list))
         self.links = {link.name: link for link in data.schema.link_types}
         for key in sorted(data.relations):
             edge = data.relations[key]
             link = self.links[edge.type]
             source = link.source_type, edge.source_id
             target = link.target_type, edge.target_id
-            self.adjacent[source, edge.type, "out"].append((edge, target))
-            self.adjacent[target, edge.type, "in"].append((edge, source))
+            self.adjacent[source][edge.type, "out"].append((edge, target))
+            self.adjacent[target][edge.type, "in"].append((edge, source))
+
+    def neighbors(self, key: Key, direction: str, link: str | None):
+        """Keep parallel claims and their original orientation, returning a self-loop once."""
+        groups = self.adjacent.get(key, {})
+        for kind, side in sorted(groups):
+            if (link and kind != link) or direction not in ("both", side):
+                continue
+            for edge, other in groups[kind, side]:
+                if direction == "both" and side == "in" and key == other:
+                    continue
+                yield side, edge, other
 
     def walk(self, start: Key, binding: Binding):
         # A missing branch must survive subsequent joins. Dropping it could turn a partial
@@ -98,7 +109,7 @@ class Graph:
         for step in binding.path:
             following = []
             for key, route in frontier:
-                matches = self.adjacent.get((key, step.link, step.direction))
+                matches = self.adjacent.get(key, {}).get((step.link, step.direction))
                 if len(following) + len(gaps) + (len(matches) if matches else 1) > MAX_PATHS:
                     raise ValueError(f"Binding exceeds {MAX_PATHS} paths. Narrow the decision scope")
                 if not matches:

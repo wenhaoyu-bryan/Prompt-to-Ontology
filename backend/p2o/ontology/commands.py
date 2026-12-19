@@ -9,6 +9,7 @@ import sys
 from ..execution import SnapshotRequestError
 from ..runtime import parse_utc
 from .evaluation import Query
+from .explore import Explorer
 from .model import Changes, Schema
 from .store import Ontology
 
@@ -25,7 +26,7 @@ def register(actions, checks, once):
         return p
 
     def group(name, purpose):
-        p = actions.add_parser(name, help=purpose, allow_abbrev=False)
+        p = actions.add_parser(name, help=purpose, description=purpose, allow_abbrev=False)
         return p.add_subparsers(required=True, dest="operation")
 
     def writes(p):
@@ -39,6 +40,39 @@ def register(actions, checks, once):
 
     def sources(p):
         p.add_argument("--source-root", action=once, type=Path, help="Verify cited UTF-8 lines under this directory.")
+
+    def page(p):
+        p.add_argument("--limit", action=once, type=int, help="Page size 1–1000, default 50.")
+        p.add_argument("--offset", action=once, type=int, help="Use next_offset with the returned snapshot ID.")
+
+    explore = group("explore", "Discover a local ontology. Start with explore overview --workspace NAME --json.")
+
+    def discovery(name, help_text):
+        p = command(explore, name, help_text, pin=True)
+        p.set_defaults(handler=run_explore)
+        if name not in ("overview", "path"):
+            page(p)
+        return p
+
+    discovery("overview", "Discover types, fields, directed links, sample IDs and available decisions.")
+    p = discovery("search", "Find objects, relations or decisions by text without knowing their types.")
+    p.add_argument("text", help="Case-insensitive substring.")
+    p.add_argument("--kind", choices=("object", "relation", "decision"), action=once)
+    p = discovery("rules", "Trace rules to subject and dependency types, links and field bindings.")
+    p.add_argument("--type", action=once, help="Subject or referenced object type.")
+    p.add_argument("--link", action=once, help="Referenced link type.")
+    p.add_argument("--decision", action=once, help="Exact decision name.")
+    for name, help_text in (("neighbors", "Inspect cited links touching one object."),
+                            ("path", "Find one shortest path between objects without naming the links.")):
+        p = discovery(name, help_text)
+        p.add_argument("--type", required=True, action=once, help="Starting object type.")
+        p.add_argument("--id", required=True, action=once, help="Starting object ID.")
+        p.add_argument("--direction", choices=("both", "out", "in"), action=once, help="Default both.")
+        p.add_argument("--link", action=once, help="Optionally restrict traversal to one link type.")
+        if name == "path":
+            p.add_argument("--to-type", required=True, action=once, help="Destination object type.")
+            p.add_argument("--to-id", required=True, action=once, help="Destination object ID.")
+            p.add_argument("--max-hops", action=once, type=int, help="Maximum path length 1–32, default 6.")
 
     ont = group("ontology", "Create, inspect and version generic SQLite ontologies.")
     p = command(ont, "create", "Create an isolated ontology workspace.", workspace=False)
@@ -77,8 +111,7 @@ def register(actions, checks, once):
         p = command(g, "list", "List records in stable type and ID order.", pin=True)
         p.add_argument("--type", action=once)
         p.add_argument("--where", action=once, help="Exact JSON property matches. Supply --type.")
-        p.add_argument("--limit", action=once, type=int, help="Page size 1–1000, default 50.")
-        p.add_argument("--offset", action=once, type=int, help="Use next_offset with the returned snapshot ID.")
+        page(p)
         if label == "relations":
             for flag in ("source-type", "source-id", "target-type", "target-id"):
                 p.add_argument("--" + flag, action=once)
@@ -135,14 +168,18 @@ def _input(name, *, records=False):
     return rows
 
 
-def _query(args):
-    if args.operation == "get":
-        return dict(kind=args.type, row_id=args.id, limit=1)
+def _pagination(args):
     limit = args.limit if args.limit is not None else 50
     offset = args.offset if args.offset is not None else 0
     if not 1 <= limit <= 1000 or not 0 <= offset <= sys.maxsize - limit - 1:
         raise SnapshotRequestError("Expected --limit 1-1000 and a nonnegative --offset")
-    query = dict(kind=args.type, limit=limit, offset=offset)
+    return dict(limit=limit, offset=offset)
+
+
+def _query(args):
+    if args.operation == "get":
+        return dict(kind=args.type, row_id=args.id, limit=1)
+    query = dict(kind=args.type, **_pagination(args))
     if args.where is not None:
         where = _decode(args.where)
         if not isinstance(where, dict) or not where or not args.type:
@@ -182,6 +219,78 @@ def dispatch(args):
     return db.read(op if args.action == "ontology" else args.action,
                    snapshot_id=getattr(args, "snapshot_id", None),
                    source_root=getattr(args, "source_root", None), **filters)
+
+
+def _discover(explorer, args):
+    if args.operation == "overview":
+        return explorer.overview()
+    if args.operation == "search":
+        return explorer.search(args.text, kind=args.kind, **_pagination(args))
+    if args.operation == "rules":
+        return explorer.rules(subject=args.type, link=args.link, decision=args.decision, **_pagination(args))
+    start = (args.type, args.id)
+    filters = dict(direction=args.direction or "both", link=args.link)
+    if args.operation == "neighbors":
+        return explorer.neighbors(start, **filters, **_pagination(args))
+    return explorer.path(start, (args.to_type, args.to_id), **filters,
+                         max_hops=6 if args.max_hops is None else args.max_hops)
+
+
+def _next_commands(result):
+    """Offer read-only argv vectors. Identifiers are data, never shell fragments."""
+    pin = [f"--workspace={result['workspace']}", f"--snapshot-id={result['snapshot_id']}", "--json"]
+
+    def neighbors(kind, ident):
+        return ["p2o", "explore", "neighbors", f"--type={kind}", f"--id={ident}", *pin]
+
+    op = result["operation"]
+    if op == "overview":
+        for item in result["object_types"]:
+            if item["sample_ids"]:
+                yield neighbors(item["name"], item["sample_ids"][0])
+        if result["decisions"]:
+            yield ["p2o", "explore", "rules", *pin]
+    elif op == "search" and result["items"]:
+        first = result["items"][0]
+        row = first["record"]
+        if first["kind"] == "object":
+            yield neighbors(row["type"], row["id"])
+        elif first["kind"] == "relation":
+            yield neighbors(row["source_type"], row["source_id"])
+            yield neighbors(row["target_type"], row["target_id"])
+            yield ["p2o", "explore", "rules", f"--link={row['type']}", *pin]
+        else:
+            yield ["p2o", "explore", "rules", f"--decision={row['name']}", *pin]
+    elif op == "neighbors":
+        focus = result["focus"]
+        yield ["p2o", "explore", "rules", f"--type={focus['type']}", *pin]
+        for d in result["decisions"]:
+            yield ["p2o", "check", "ontology", f"--decision={d['name']}", f"--id={focus['id']}",
+                   f"--evaluation-version={result['evaluation_version']}", *pin]
+        seen = {(focus["type"], focus["id"])}
+        for item in result["items"]:
+            other = item["object"]
+            key = other["type"], other["id"]
+            if key not in seen:
+                yield neighbors(*key)
+                seen.add(key)
+                if len(seen) == 4:
+                    break
+    elif op == "path":
+        for key in ("start", "end"):
+            yield neighbors(result[key]["type"], result[key]["id"])
+    elif op == "rules":
+        for item in result["items"]:
+            if item["sample_ids"]:
+                yield neighbors(item["subject_type"], item["sample_ids"][0])
+
+
+def run_explore(args):
+    view, data = Ontology(args.workspace).population(args.snapshot_id)
+    result = {"schema_version": "p2o.explore.v1", "workspace": args.workspace, "operation": args.operation,
+              "revision": view.ref.id, **view.provenance().model_dump(), **_discover(Explorer(data), args)}
+    result["next_commands"] = [list(cmd) for cmd in dict.fromkeys(map(tuple, _next_commands(result)))]
+    print(json.dumps(result, ensure_ascii=False, allow_nan=False, indent=None if args.json else 2))
 
 
 def run_check(args):

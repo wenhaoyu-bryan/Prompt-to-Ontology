@@ -2,7 +2,7 @@
 
 **[CLI quick start](#quick-start)** · [Live demo](https://wenhaoyu-bryan.github.io/Prompt-to-Ontology/) · [Web app](#web-app) · [Connect via MCP](#coding-agents-via-mcp) · [中文](README.zh-CN.md)
 
-Prompt-to-Ontology is an open-source ontology workbench. Use `p2o` to [build a local ontology](docs/ontology-cli.md) from a coding agent’s JSON or run a business package and trace a decision to its policy and source records.
+Prompt-to-Ontology is an open-source ontology workbench. Coding agents can use `p2o` to [build a local ontology](docs/ontology-cli.md), [explore unfamiliar records and rules](docs/ontology-cli.md#explore-an-unfamiliar-workspace) and trace a decision to its sources.
 
 [![Latest release](https://img.shields.io/github/v/release/wenhaoyu-bryan/Prompt-to-Ontology?label=Latest%20release)](https://github.com/wenhaoyu-bryan/Prompt-to-Ontology/releases/latest)
 [![CI](https://github.com/wenhaoyu-bryan/Prompt-to-Ontology/actions/workflows/ci.yml/badge.svg?branch=main)](https://github.com/wenhaoyu-bryan/Prompt-to-Ontology/actions/workflows/ci.yml)
@@ -47,6 +47,20 @@ p2o check ontology --workspace pilot --decision delivery-ready --id P1
 ```
 
 `P1` passes. A rejected review yields `failed`. A missing review yields `unknown` with the ID of the release that lacks evidence. [Try both changes without writing, then recheck a pinned snapshot](docs/ontology-cli.md#run-a-decision). To build a different ontology, start with `p2o ontology describe --json`. Bind your own object and link properties without writing a Python adapter.
+
+### Explore an unfamiliar workspace
+
+Give an agent the workspace name. With the `pilot` data above, it can discover the vocabulary and look up a project by a word in its name.
+
+```sh
+p2o explore overview --workspace pilot --json
+p2o explore search Harbor --workspace pilot --json
+p2o explore neighbors --workspace pilot --type Project --id P1 --json
+p2o explore path --workspace pilot --type Project --id P1 --to-type Acceptance --to-id A1 --json
+p2o explore rules --workspace pilot --type Acceptance --json
+```
+
+With just the endpoints, the CLI finds `P1 → D1 → V1 ← A1`. Each step identifies the original link and its citation. A review can still reject the release. Follow the snapshot-pinned `next_commands` to inspect the policy and run `check ontology` for the verdict. [See the agent workflow](docs/ontology-cli.md#explore-an-unfamiliar-workspace).
 
 ### Run a business package
 

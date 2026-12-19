@@ -75,6 +75,17 @@ jobs:
           check = ("check", "ontology", "--workspace", "pilot", *subject)
           passed = cli(*check)["decisions"][0]
           assert passed["status"] == "passed"
+          # Start with the workspace alone, then follow snapshot-pinned read commands.
+          catalog = cli("explore", "overview", "--workspace", "pilot")
+          decision = catalog["decisions"][0]
+          follow = next(a for a in catalog["next_commands"] if "--type=" + decision["subject_type"] in a)
+          focus = cli(*follow[1:-1])
+          verify = next(a for a in focus["next_commands"] if a[1:3] == ["check", "ontology"])
+          assert cli(*verify[1:-1], "--at", subject[-1])["decisions"] == [passed]
+          route = cli("explore", "path", "--workspace", "pilot", "--type", focus["focus"]["type"],
+                      "--id", focus["focus"]["id"], "--to-type", "Acceptance", "--to-id", "A1",
+                      "--snapshot-id", catalog["snapshot_id"])
+          assert route["hops"] == 3 and route["steps"][-1]["direction"] == "in"
           for change, expected in (("missing-review", "unknown"), ("rejected", "failed")):
               trial = cli("ontology", "apply", f"records/{change}.json", *local, "--dry-run", *subject)
               assert trial["decision_preview"]["before"]["decisions"] == [passed]

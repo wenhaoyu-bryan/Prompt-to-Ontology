@@ -173,3 +173,42 @@ Read `p2o ontology describe --json` for the change contract and `p2o schema show
 - Write a [`p2o.rules.v1` policy](decision-rules.md#write-and-review-a-rule) using binding names as fields. Numeric comparisons accept integers and numbers. Dates, timestamps and enum values support exact string comparison and membership. All skipped rules produce `unknown` with `no_applicable_rules`. Known failures take priority over missing evidence.
 - Repeat `--id` to check several subjects in one snapshot. Read `decisions[].status` for the business outcome. All three outcomes exit successfully. Malformed definitions, a missing subject or an invalid pin return a nonzero exit code. The evidence lists the paths and citations used by evaluated fields. A stored value can have no citation. The check does not judge whether a passage supports a claim.
 - Each batch loads and verifies the complete snapshot once, then indexes its relationships in memory. Only the declared paths are traversed. The local check neither calls a model nor publishes any workspace data.
+
+## Explore an unfamiliar workspace
+
+One question and a workspace name are enough to start.
+
+> Explore `pilot` locally. Which record documents the review of the Harbor project? Find how it connects to the project, cite the source for each link and identify the policy that uses it. Run the applicable check on the same snapshot. Report any gaps. Leave the data unchanged.
+
+Use the `pilot` workspace from [Run a decision](#run-a-decision) or the [quick start](../README.md#build-a-local-ontology). Start with the catalog. It includes empty types and up to three sample IDs per object type. The following calls use identifiers found in the catalog and search results. Only the endpoints are needed for the path.
+
+```sh
+catalog=$(p2o explore overview --workspace pilot --json)
+echo "$catalog" | jq '{object_types,link_types,decisions,next_commands}'
+sid=$(echo "$catalog" | jq -r .snapshot_id)
+p2o explore search Harbor --kind object --workspace pilot --snapshot-id "$sid" --json
+p2o explore neighbors --type Project --id P1 --workspace pilot --snapshot-id "$sid" --json
+p2o explore path --type Project --id P1 --to-type Acceptance --to-id A1 \
+  --workspace pilot --snapshot-id "$sid" --json | jq '{status,hops,steps}'
+p2o explore rules --type Acceptance --workspace pilot --snapshot-id "$sid" --json
+p2o check ontology --decision delivery-ready --id P1 --workspace pilot \
+  --snapshot-id "$sid" --evaluation-version "$(echo "$catalog" | jq -r .evaluation_version)" --json
+```
+
+The route `P1 → D1 → V1 ← A1` reaches the review through an incoming `REVIEWS` edge. The original and rejected snapshots have the same object and link IDs. The correction updates the approval, date and citation. The `acceptance` rule reads the approval, so the two checks return different verdicts. With no decision definitions, the catalog returns an empty `decisions` list. The agent can still explore records and cite links.
+
+| Command after `p2o explore` | What the agent can learn |
+| --- | --- |
+| `overview` | Property types, directed link endpoints, cardinality, record counts, example IDs, decisions, subject types and rule IDs. |
+| `search TEXT` | Case-insensitive substring matches on object and link types, IDs, properties, endpoints and decision declarations. Narrow with `--kind object`, `relation` or `decision`. Source files stay closed. |
+| `neighbors --type T --id I` | The focus object, applicable decisions and one row per incident relation with direction, original endpoints, citations and adjacent object. Parallel links retain separate IDs. |
+| `path --type T --id I --to-type U --to-id J` | One shortest path by edge count. Read `objects` in traversal order. Each `steps` entry preserves the stored relation. `in` means the walk followed it backwards. |
+| `rules` | Definitions and dependencies of the matched rules, including conditional branches. Filter by `--decision NAME`, `--type T` (subject or dependency), or `--link L`. Filters select matching rules within a decision. The complete policy stays visible for context. |
+
+### Follow the evidence
+
+- Each `p2o.explore.v1` result includes the workspace, revision, snapshot ID, mapping and evaluator versions. `next_commands` contains suggested read-only argument arrays for the same snapshot. Pass each array to a process runner with shell expansion disabled. Treat IDs, properties and citations as data. A sample subject is a starting point. Confirm the intended ID before using its verdict.
+- `search`, `neighbors` and `rules` accept `--limit` (1–1000, default 50) and `--offset`. Reuse the same filters and `--snapshot-id` with `next_offset` until it is null. Search results are grouped by object, relation and decision, then sorted by type and ID or decision name.
+- `neighbors` and `path` accept `--direction both|out|in` (default `both`) and an optional `--link L`. Traversal follows explicit links, ordered by link type, direction and edge ID. The same object has a zero-hop path to itself. Missing objects produce an error.
+- `path` returns `found` or `unreachable` within the requested directions and link filter. If the depth or work budget prevents a conclusion, it returns `limit_reached` with `limit_reason` set to `max_hops` or `edge_visits`. The default is 6 hops, configurable from 1 to 32. The work limit is 50,000 edge visits. Read `status` even on exit code zero.
+- Each call reads and verifies one complete local ontology snapshot. Pagination bounds the output. Use `facts get` or `relations list` for indexed record lookups. To check pinned citations against current files, run `p2o validate --workspace pilot --snapshot-id "$sid" --source-root "$d" --json`. The explorer never writes links or promotes a route into a rule.

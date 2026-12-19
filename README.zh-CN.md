@@ -2,7 +2,7 @@
 
 **[命令行快速开始](#快速开始)** · [在线体验](https://wenhaoyu-bryan.github.io/Prompt-to-Ontology/zh/) · [网页工作台](#网页工作台) · [接入 MCP](#coding-agent-接入) · [English](README.md)
 
-Prompt-to-Ontology 是一个开源本体工作台。Coding Agent 可以用 `p2o` 把整理好的 JSON [写入本地本体](docs/ontology-cli.md)，也可以执行业务包里的规则，追溯判定所依据的政策和原始记录。
+Prompt-to-Ontology 是一个开源本体工作台。Coding Agent 可以用 `p2o` [创建本地本体](docs/ontology-cli.md)，[探索陌生的对象、关系和规则](docs/ontology-cli.md#explore-an-unfamiliar-workspace)，并追溯每次判定的依据。
 
 [![最新版本](https://img.shields.io/github/v/release/wenhaoyu-bryan/Prompt-to-Ontology?label=Latest%20release)](https://github.com/wenhaoyu-bryan/Prompt-to-Ontology/releases/latest)
 [![CI](https://github.com/wenhaoyu-bryan/Prompt-to-Ontology/actions/workflows/ci.yml/badge.svg?branch=main)](https://github.com/wenhaoyu-bryan/Prompt-to-Ontology/actions/workflows/ci.yml)
@@ -47,6 +47,20 @@ p2o check ontology --workspace pilot --decision delivery-ready --id P1
 ```
 
 `P1` 的结果是 `passed`。验收明确拒绝时返回 `failed`，缺少验收记录时返回 `unknown`，并指出哪个版本缺证据。可以[分别试算这两种情况，再按旧快照重查](docs/ontology-cli.md#run-a-decision)。换成自己的资料时，让 Agent 先读 `p2o ontology describe --json`，再用 JSON 绑定对象和关系属性，无需编写 Python 适配器。
+
+### 让 Agent 探索陌生的工作区
+
+只需告诉 Agent 工作区名称。以上面的 `pilot` 为例，Agent 可以先查看有哪些类型和规则，再用项目名中的一个词找到项目。
+
+```sh
+p2o explore overview --workspace pilot --json
+p2o explore search Harbor --workspace pilot --json
+p2o explore neighbors --workspace pilot --type Project --id P1 --json
+p2o explore path --workspace pilot --type Project --id P1 --to-type Acceptance --to-id A1 --json
+p2o explore rules --workspace pilot --type Acceptance --json
+```
+
+只给出两个端点，CLI 就能找到 `P1 → D1 → V1 ← A1`，并返回每一跳的关系方向和来源。找到验收记录后，还要确认验收是否通过。沿 `next_commands` 提供的命令在同一快照上查看规则、运行 `check ontology`，即可获得判定。[查看完整探索流程](docs/ontology-cli.md#explore-an-unfamiliar-workspace)。
 
 ### 运行一个业务包
 
