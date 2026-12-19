@@ -62,6 +62,17 @@ p2o explore rules --workspace pilot --type Acceptance --json
 
 With just the endpoints, the CLI finds `P1 → D1 → V1 ← A1`. Each step identifies the original link and its citation. A review can still reject the release. Follow the snapshot-pinned `next_commands` to inspect the policy and run `check ontology` for the verdict. [See the agent workflow](docs/ontology-cli.md#explore-an-unfamiliar-workspace).
 
+### Preview what a change would affect
+
+Which decisions would lose evidence if the review link were removed? Give the agent the proposed JSON. It can find all affected subjects without knowing their IDs or rule names.
+
+```sh
+p2o ontology impact --workspace pilot --json
+p2o ontology impact "$d/missing-review.json" --workspace pilot --filter new-gaps --json
+```
+
+The second command finds `Project/P1`. Its delivery check goes from `passed` to `unknown` because `Release/V1` would lose its incoming `REVIEWS` link. Both commands leave the workspace untouched. [Preview object and rule edits or compare saved snapshots](docs/ontology-cli.md#analyze-decision-impact).
+
 ### Run a business package
 
 | Package | Subject | Positive / negative / missing evidence |

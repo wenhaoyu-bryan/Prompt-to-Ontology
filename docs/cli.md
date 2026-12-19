@@ -2,6 +2,8 @@
 
 To model local documents, follow [Create an ontology with a coding agent](ontology-cli.md). Start with [`p2o explore overview`](ontology-cli.md#explore-an-unfamiliar-workspace) to discover an existing ontology, then use [`p2o check ontology`](ontology-cli.md#run-a-decision) to evaluate its policies. The package examples below use the same condition interpreter.
 
+Use [`p2o ontology impact`](ontology-cli.md#analyze-decision-impact) to audit evidence gaps or preview the effects of object, link and policy changes across a local ontology.
+
 A coding agent can answer a concrete question from local files. Why does only one of two lamps delivered on the same day qualify for a return? Run the command from the repository root with uv installed.
 
 ```sh

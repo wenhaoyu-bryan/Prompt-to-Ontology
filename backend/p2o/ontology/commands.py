@@ -82,6 +82,19 @@ def register(actions, checks, once):
     command(ont, "show", "Show identifiers and counts.", pin=True)
     command(ont, "history", "List revisions and recent activations.")
     command(ont, "export", "Emit a reusable JSON document for ontology apply.", pin=True)
+    p = command(ont, "impact", "Recheck all decisions locally. Preview a change or audit evidence gaps.", pin=True)
+    p.set_defaults(handler=run_impact)
+    target = p.add_mutually_exclusive_group()
+    target.add_argument("file", nargs="?", help="Proposed ontology apply JSON or - for stdin. Omit to audit.")
+    target.add_argument("--compare-to", action=once, help="Compare to a retained target snapshot.")
+    p.add_argument("--expect-revision", action=once, help="Require this base revision.")
+    p.add_argument("--expect-snapshot", action=once, help="Require this exact proposed snapshot.")
+    p.add_argument("--at", action=once, type=parse_utc, help="Use one UTC time for both evaluations.")
+    p.add_argument("--filter", action=once, choices=("changed", "status", "gaps", "new-gaps", "all"),
+                   help="Select rows. Default gaps for audits and changed for comparisons.")
+    p.add_argument("--details", action="store_true", help="Include full rule traces, paths and citations.")
+    page(p)
+    sources(p)
     p = writes(command(ont, "apply", "Apply definitions, facts, relations and decisions atomically."))
     sources(p)
     p.add_argument("--decision", action=once, help="Compare this decision in a dry run. Supply --id.")
@@ -250,6 +263,7 @@ def _next_commands(result):
                 yield neighbors(item["name"], item["sample_ids"][0])
         if result["decisions"]:
             yield ["p2o", "explore", "rules", *pin]
+            yield ["p2o", "ontology", "impact", *pin]
     elif op == "search" and result["items"]:
         first = result["items"][0]
         row = first["record"]
@@ -291,6 +305,41 @@ def run_explore(args):
               "revision": view.ref.id, **view.provenance().model_dump(), **_discover(Explorer(data), args)}
     result["next_commands"] = [list(cmd) for cmd in dict.fromkeys(map(tuple, _next_commands(result)))]
     print(json.dumps(result, ensure_ascii=False, allow_nan=False, indent=None if args.json else 2))
+
+
+def run_impact(args):
+    change = Changes.model_validate(_input(args.file)) if args.file is not None else None
+    result = Ontology(args.workspace).impact(
+        change, at=args.at or datetime.now(timezone.utc), snapshot_id=args.snapshot_id, compare_to=args.compare_to,
+        source_root=args.source_root, expected=args.expect_revision, candidate=args.expect_snapshot,
+        show=args.filter, details=args.details, **_pagination(args),
+    )
+    if args.json or args.details:
+        print(json.dumps(result, ensure_ascii=False, allow_nan=False, indent=None if args.json else 2))
+        return
+    summary = result["summary"]
+    print(f"Read-only {result['mode']}  {summary['total']} decision/subject pairs  "
+          f"{summary['after']['with_gaps']} with gaps")
+    if not result["decisions"]:
+        print("No decision definitions in scope. There are no verdicts to compare.")
+    elif result["mode"] != "audit":
+        print("  ".join(f"{key}={summary[key]}" for key in
+                        ("added", "removed", "status_changed", "basis_changed", "policy_only", "unchanged")))
+    for item in result["items"]:
+        previous = (item["before"] or {}).get("status", "-")
+        current = (item["after"] or {}).get("status", "-")
+        print(f"{item['decision']}  {item['subject_type']}/{item['subject_id']}  "
+              f"{previous} -> {current}  {item['change']}")
+        if item["changed_rules"]:
+            print("  Rule results  " + ", ".join(item["changed_rules"]))
+        for gap in (item["after"] or {}).get("gaps", []):
+            at = gap.get("at")
+            where = f"{at['type']}/{at['id']}" if at else ""
+            print(f"  {gap['state']}  {gap.get('field', '')}  {gap['reason']}  {where}  "
+                  f"{gap.get('direction', '')}".rstrip())
+    if result["next_offset"] is not None:
+        print(f"More rows. Continue with --offset {result['next_offset']} on the same inputs.")
+    print(f"base_revision={result['base_revision']}  snapshot_id={result['snapshot_id']}")
 
 
 def run_check(args):

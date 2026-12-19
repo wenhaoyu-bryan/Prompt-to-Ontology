@@ -62,6 +62,17 @@ p2o explore rules --workspace pilot --type Acceptance --json
 
 只给出两个端点，CLI 就能找到 `P1 → D1 → V1 ← A1`，并返回每一跳的关系方向和来源。找到验收记录后，还要确认验收是否通过。沿 `next_commands` 提供的命令在同一快照上查看规则、运行 `check ontology`，即可获得判定。[查看完整探索流程](docs/ontology-cli.md#explore-an-unfamiliar-workspace)。
 
+### 改之前，先看哪些判定会受影响
+
+如果移除一条验收关系，哪些判定会缺少证据？只给 Agent 拟议改动，它就能找出受影响的对象，无需提前指定对象 ID 或规则名。
+
+```sh
+p2o ontology impact --workspace pilot --json
+p2o ontology impact "$d/missing-review.json" --workspace pilot --filter new-gaps --json
+```
+
+第一条命令检查已有缺口。第二条会找到项目 `P1`，指出版本 `V1` 将失去一条指向它的 `REVIEWS` 关系，交付判定将从 `passed` 变为 `unknown`。两次查询均不会改动工作区。[试算对象和规则改动，或比较已保存的快照](docs/ontology-cli.md#analyze-decision-impact)。
+
 ### 运行一个业务包
 
 | 业务包 | 判定对象 | 通过 / 拒绝 / 证据不足 |

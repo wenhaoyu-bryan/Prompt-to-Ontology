@@ -3,6 +3,7 @@
 from collections import defaultdict
 from dataclasses import dataclass
 from datetime import datetime
+from functools import cached_property
 from typing import Literal
 
 from pydantic import BaseModel
@@ -182,15 +183,31 @@ class Query:
     evaluation_version: str | None = None
 
     def run(self, workspace: str, data: Population, source: SnapshotProvenance) -> ExecutionResult[Decision]:
-        definition = data.decisions.get(self.name)
+        return Evaluator(workspace, data, source).run(self)
+
+
+@dataclass
+class Evaluator:
+    """Share the graph index across decision batches in one verified population."""
+
+    workspace: str
+    data: Population
+    source: SnapshotProvenance
+
+    @cached_property
+    def graph(self):
+        return Graph(self.data)
+
+    def run(self, query: Query) -> ExecutionResult[Decision]:
+        definition = self.data.decisions.get(query.name)
         if definition is None:
-            raise SnapshotRequestError(f"Unknown decision {self.name} in this snapshot")
-        scope = Scope(workspace, "ontology", definition.subject_type)
-        request = ExecutionRequest(scope, self.ids, self.at, self.snapshot_id, self.evaluation_version)
+            raise SnapshotRequestError(f"Unknown decision {query.name} in this snapshot")
+        scope = Scope(self.workspace, "ontology", definition.subject_type)
+        request = ExecutionRequest(scope, query.ids, query.at, query.snapshot_id, query.evaluation_version)
 
         def resolve(_):
-            graph = Graph(data)
-            fields = definition.validate_schema(data.schema)
+            graph = self.graph
+            fields = definition.validate_schema(self.data.schema)
 
             def evaluate(subject_id, at):
                 subject = graph.objects.get((scope.subject_type, subject_id))
@@ -205,12 +222,12 @@ class Query:
                                                     "no_applicable_rules"))
                 verdict = decide(requirements, allow="passed", deny="failed", success="requirements_met")
                 return Decision(
-                    **source.model_dump(), decision=self.name, subject_id=subject_id, requested_at=at,
+                    **self.source.model_dump(), decision=query.name, subject_id=subject_id, requested_at=at,
                     status=verdict.status, reason_code=verdict.reason_code, failed_requirements=list(verdict.failed),
                     missing_evidence=trace.missing_evidence(verdict.missing, fields),
                     rule_evaluation=trace, evidence=values.evidence(),
                 )
 
-            return source, evaluate
+            return self.source, evaluate
 
         return execute(request, scope=scope, evaluation_version=VERSION, resolve=resolve)

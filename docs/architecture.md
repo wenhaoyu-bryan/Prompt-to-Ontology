@@ -83,6 +83,8 @@ The [collector](../backend/release_readiness/github.py) runs explicitly. The dec
 
 **P5.4 lets an agent discover a workspace.** [Exploration](../backend/p2o/ontology/explore.py) reads a verified SQLite population and uses the same directed adjacency index as evaluation. It can find a shortest path without a binding. Rule inspection reports potential dependencies, including conditions that may be skipped at runtime. Only the existing evaluator can determine a decision from its declared bindings. [Follow-up commands](ontology-cli.md#explore-an-unfamiliar-workspace) carry the snapshot ID, so an intervening edit cannot silently change the evidence.
 
+**P5.5 compares every decision in a local ontology.** [Impact analysis](../backend/p2o/ontology/impact.py) uses the same snapshot validation and candidate construction as `ontology apply`. A read transaction resolves both inputs, then the existing evaluator checks subjects in batches using one graph index per snapshot. Pairing uses decision name, subject type and stable ID across both sides, so edits that remove a subject or introduce a new path remain visible. This is an exhaustive comparison of declared decisions. [Reports](ontology-cli.md#analyze-decision-impact) distinguish observed evidence changes from definition edits. Nothing is activated.
+
 ## Delivery order
 
 | Priority | Change | Acceptance |
@@ -98,4 +100,5 @@ The [collector](../backend/release_readiness/github.py) runs explicitly. The dec
 | P5.2 | Evidence-backed relationships | Preview a batch, check typed endpoints and citations, query in both directions and restore a previous revision. |
 | P5.3 | User-defined decisions | Bind typed records and explicit link paths to shared rules, inspect evidence gaps, preview changes and recheck a pinned snapshot. |
 | P5.4 | Read-only CLI exploration | Discover types, search records, inspect neighbors and rule dependencies, find cited paths and run a pinned check starting with the workspace name. |
+| P5.5 | Decision impact and evidence gaps | Preview a batch across all subjects, identify new gaps and verify the results against retained snapshots. |
 | P6 | Agent-assisted design | Give an agent source material. Validate the proposed changes and their impact, approve in the workspace, then verify the published version through all clients. |

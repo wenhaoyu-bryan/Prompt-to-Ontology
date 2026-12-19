@@ -10,8 +10,9 @@ from ..packages import Manifest, PackageMaterial
 from ..storage import SnapshotRecord, SnapshotStore
 from ..workspace import Revision, Workspace, WorkspaceError
 from .declarations import Definition
-from .evaluation import Query, VERSION
+from .evaluation import Evaluator, Query, VERSION
 from .evidence import verify_sources
+from .impact import compare
 from .model import Changes, Fact, Population, Relation, Schema, canonical
 
 
@@ -157,6 +158,21 @@ class View:
         return {"items": items[:limit], "next_offset": offset + limit if len(items) > limit else None}
 
 
+def _pin_sources(change, source_root):
+    if source_root is None:
+        return change, None
+    change = change.model_copy(deep=True)
+    return change, verify_sources(chain(change.facts, change.relations), source_root, pin=True)
+
+
+def _propose(original, change, candidate):
+    data, diff = original.merge(change)
+    record = _snapshot(data)
+    if candidate is not None and candidate != record.snapshot_id:
+        raise WorkspaceError("Candidate differs from --expect-snapshot. Preview the inputs again")
+    return data, diff, record
+
+
 class Ontology:
     def __init__(self, workspace: str):
         self.ws = Workspace(workspace)
@@ -194,21 +210,45 @@ class Ontology:
         view, data = self.population(query.snapshot_id)
         return query.run(self.ws.name, data, view.provenance())
 
+    def impact(self, change, *, at, snapshot_id=None, compare_to=None, source_root=None,
+               expected=None, candidate=None, show=None, limit=50, offset=0, details=False):
+        if change is not None and compare_to is not None:
+            raise SnapshotRequestError("Choose a proposed change or --compare-to")
+        if change is None and (source_root is not None or candidate is not None):
+            raise SnapshotRequestError("--source-root and --expect-snapshot require a proposed change")
+        mode = "proposal" if change is not None else "compare" if compare_to is not None else "audit"
+        change, sources = _pin_sources(change, source_root)
+        with self.ws.reader() as db:
+            before = View.open(db, self.ws.resolve(db, snapshot_id=snapshot_id))
+            if expected is not None and before.ref.id != expected:
+                raise WorkspaceError("Stale --expect-revision. Read the base revision and preview again")
+            original = before.load(db)
+            if compare_to is not None:
+                after = View.open(db, self.ws.resolve(db, snapshot_id=compare_to))
+                data = after.load(db)
+            elif change is not None:
+                data, _, record = _propose(original, change, candidate)
+                after = View.from_record(record)
+            else:
+                after, data = before, original
+        baseline = Evaluator(self.ws.name, original, before.provenance())
+        trial = baseline if before.ref == after.ref else Evaluator(self.ws.name, data, after.provenance())
+        report = compare(baseline, trial, at, show=show or ("gaps" if mode == "audit" else "changed"),
+                         limit=limit, offset=offset, details=details)
+        return {"schema_version": "p2o.impact.v1", "workspace": self.ws.name, "mode": mode, "dry_run": True,
+                "base_revision": before.ref.id, "base_snapshot_id": before.ref.snapshot_id,
+                "revision": after.ref.id, **after.provenance().model_dump(), "requested_at": at.isoformat(),
+                "sources": sources, **report}
+
     def apply(self, change: Changes, *, expected=None, candidate=None, dry_run=False, source_root=None,
               review_limit=20, preview: Query | None = None):
         if preview and not dry_run:
             raise SnapshotRequestError("Decision previews require --dry-run")
-        sources = None
-        if source_root is not None:
-            change = change.model_copy(deep=True)
-            sources = verify_sources(chain(change.facts, change.relations), source_root, pin=True)
+        change, sources = _pin_sources(change, source_root)
         with (self.ws.reader() if dry_run else self._write()) as db:
             before = self._current(db, expected)
             original = before.load(db)
-            data, diff = original.merge(change)
-            record = _snapshot(data)
-            if candidate is not None and candidate != record.snapshot_id:
-                raise WorkspaceError("Candidate differs from --expect-snapshot. Preview the inputs again")
+            data, diff, record = _propose(original, change, candidate)
             after = View.from_record(record)
             guarded = (diff["schema_changed"] and bool(before.schema.object_types)) or any(
                 d["removed"] or d["updated"] for d in (diff["facts"], diff["relations"])

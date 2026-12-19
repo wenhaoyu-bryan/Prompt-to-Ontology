@@ -90,10 +90,21 @@ jobs:
               trial = cli("ontology", "apply", f"records/{change}.json", *local, "--dry-run", *subject)
               assert trial["decision_preview"]["before"]["decisions"] == [passed]
               assert trial["decision_preview"]["after"]["decisions"][0]["status"] == expected
+              impact = cli("ontology", "impact", f"records/{change}.json", *local, "--at", subject[-1])
+              assert impact["schema_version"] == "p2o.impact.v1" and impact["dry_run"]
+              assert impact["snapshot_id"] == trial["snapshot_id"]
+              assert impact["summary"]["status_changed"] == 1
+              assert impact["items"][0]["after"]["status"] == expected
+              if expected == "unknown":
+                  gap = impact["items"][0]["after"]["gaps"][0]
+                  assert gap["reason"] == "missing_link:REVIEWS" and gap["at"]["id"] == "V1"
           assert cli(*check)["decisions"] == [passed]
           cli("ontology", "apply", "records/rejected.json", *local,
               "--expect-revision", trial["base_revision"], "--expect-snapshot", trial["snapshot_id"])
           assert cli(*check)["decisions"] == trial["decision_preview"]["after"]["decisions"]
+          actual = cli("ontology", "impact", "--workspace", "pilot", "--snapshot-id", passed["snapshot_id"],
+                       "--compare-to", trial["snapshot_id"], "--at", subject[-1])
+          assert actual["items"] == impact["items"]
           assert cli(*check, "--snapshot-id", passed["snapshot_id"],
                      "--evaluation-version", passed["evaluation_version"])["decisions"] == [passed]
 

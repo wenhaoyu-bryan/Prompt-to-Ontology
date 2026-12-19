@@ -212,3 +212,66 @@ The route `P1 → D1 → V1 ← A1` reaches the review through an incoming `REVI
 - `neighbors` and `path` accept `--direction both|out|in` (default `both`) and an optional `--link L`. Traversal follows explicit links, ordered by link type, direction and edge ID. The same object has a zero-hop path to itself. Missing objects produce an error.
 - `path` returns `found` or `unreachable` within the requested directions and link filter. If the depth or work budget prevents a conclusion, it returns `limit_reached` with `limit_reason` set to `max_hops` or `edge_visits`. The default is 6 hops, configurable from 1 to 32. The work limit is 50,000 edge visits. Read `status` even on exit code zero.
 - Each call reads and verifies one complete local ontology snapshot. Pagination bounds the output. Use `facts get` or `relations list` for indexed record lookups. To check pinned citations against current files, run `p2o validate --workspace pilot --snapshot-id "$sid" --source-root "$d" --json`. The explorer never writes links or promotes a route into a rule.
+
+## Analyze decision impact
+
+Ask a coding agent to review a change before writing anything.
+
+> Inspect the current evidence gaps in `pilot`. Preview this change across every declared decision. Which subjects would change status? Which would keep their status but rely on different evidence? Show any new gaps with the affected record, rule and missing step. Leave the workspace untouched.
+
+`p2o ontology impact` reads one local SQLite ontology. It discovers the decisions and their subjects, including those added or removed by the proposal. No subject ID, decision name or traversal path is required.
+
+| Inputs after `p2o ontology impact` | Read-only operation |
+| --- | --- |
+| `--workspace NAME` | Audit the active snapshot. The default page lists subjects with gaps. |
+| `FILE --workspace NAME` | Preview one complete `ontology apply` proposal. Use `-` for stdin. The default page lists changed subjects. |
+| `--workspace NAME --snapshot-id BASE --compare-to TARGET` | Compare two retained snapshots in that workspace using the installed evaluator. Omitting `--snapshot-id` uses the active snapshot as the base. |
+
+### Try a review
+
+Continue in the shell from [Run a decision](#run-a-decision). The original approved snapshot is the base, even after the rejection was applied. The first proposal removes a relationship. The second changes the acceptance record and its citation. The last proposal adds a rule requiring the review date to match the planned date.
+
+```sh
+base=$(jq -r .decisions[0].snapshot_id "$P2O_HOME/original.json")
+current=$(p2o ontology show --workspace pilot --json | jq -r .snapshot_id)
+p2o ontology impact --workspace pilot --snapshot-id "$base" --json
+p2o ontology impact "$d/missing-review.json" --workspace pilot --snapshot-id "$base" \
+  --filter new-gaps --json | jq '.items[] | {decision,subject_id,change,gaps:.after.gaps}'
+p2o ontology impact "$d/rejected.json" --workspace pilot --snapshot-id "$base" \
+  --source-root "$d" --details --json | jq '.items[] | {edited_records,changed_fields,after:.after.status}'
+p2o ontology impact --workspace pilot --snapshot-id "$base" --compare-to "$current" --json
+jq '.decisions[0] |= (
+      .bindings.reviewed_on = {path:.bindings.accepted.path,property:"on"} |
+      .policy.rules += [{id:"review_date",require:{field:"reviewed_on",op:"eq",value:"2026-03-18"}}]
+    )' "$d/decisions.json" | p2o ontology impact - --workspace pilot --snapshot-id "$base" --json
+```
+
+| Change | What to look for |
+| --- | --- |
+| Remove `R4` | `P1` becomes `unknown`. `after.gaps` identifies `accepted`, the `acceptance` rule and the missing incoming `REVIEWS` link at `Release/V1`. |
+| Reject `A1` | `P1` becomes `failed`. The comparison of saved snapshots confirms the same change. |
+| Check the review date | `P1` still passes. The new rule reads another field, so the result is `basis_changed`. |
+
+### Read the report
+
+The `p2o.impact.v1` response pairs results by decision name, subject type and ID. A missing side is null. Each pair falls into one category, in priority order.
+
+| `change` | Meaning |
+| --- | --- |
+| `added` / `removed` | A new or retired subject or decision. Retargeting a decision to another type produces separate entries even if IDs match. |
+| `status_changed` | The verdict changed between `passed`, `failed` and `unknown`. |
+| `basis_changed` | Same verdict, different observed rule outcomes, inputs, paths, references, gaps or primary reason. |
+| `policy_only` | The definition changed but this subject's observed results and evidence stayed the same. |
+| `unchanged` | No observed differences. Changes to unrelated properties or snapshot IDs alone do not count. |
+
+Read `summary` for totals and `decisions` for each policy's definition changes and coverage. A total of zero means no subjects were checked. `items[].changed_rules` describes differences in evaluated rule outcomes or values. `changed_references` describes records that entered or left the trace or whose citations or endpoints changed. `edited_records` lists edits to records appearing on either side. Use `--details` for both full traces and source references. When several inputs change together, preview them separately to isolate a cause.
+
+`--filter status` selects verdict changes. `changed` also includes changes to coverage, evidence and policy. `gaps` selects subjects with gaps on the target side. `new-gaps` selects subjects with at least one newly observed gap. Within each result, look for `state` equal to `new`, `retained` or `removed`. A removed gap can also mean the rule or subject no longer applies. Use `all` to include unchanged pairs.
+
+The report distinguishes missing links and properties, multiple candidates for a single binding, a property read from an uncited object and a policy with no applicable rule. A gap can coexist with a known verdict. For example, a known rejection still blocks delivery when another field is missing. Citation warnings do not change a verdict. The evaluator inspects only branches it reads. Use `explore rules` for potential dependencies and `validate --source-root DIR` to verify current files.
+
+### Keep the comparison reproducible
+
+- Every call reads and verifies the full inputs. Subjects are evaluated in batches. The page is ordered by decision, subject type and ID. `--limit` (1–1000, default 50) and `--offset` control returned rows. `summary` covers all pairs and `matched` counts rows selected by the filter. Continue with `next_offset` until it is null.
+- Pin `base_snapshot_id` with `--snapshot-id` across calls. For proposals, reuse the same file, `--source-root` setting and returned `snapshot_id` as `--expect-snapshot`. Pass `--at` to hold the UTC time fixed. Missing pins, invalid input or traversal limits fail the whole comparison.
+- A proposal's `snapshot_id` identifies the candidate. Previewing it does not save or activate it. After review, `ontology apply` can use the same input and source root with `--expect-revision` set to `base_revision` and `--expect-snapshot` set to the candidate. A stale base blocks the write. Historical comparisons use retained inputs and the current evaluator version.
