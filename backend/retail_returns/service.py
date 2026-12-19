@@ -9,7 +9,7 @@ from pathlib import Path
 from typing import Annotated, Callable, Literal, get_origin
 from urllib.parse import urlencode
 
-from pydantic import AwareDatetime, BaseModel, Field, model_validator
+from pydantic import PrivateAttr, AwareDatetime, BaseModel, Field, model_validator
 
 from p2o.declarative import Fact, RuleSet, RuleTrace
 from p2o.execution import (
@@ -99,6 +99,9 @@ class Evidence(BaseModel):
 
 
 class Eligibility(SnapshotProvenance):
+    # Retain the executed checks for inspection without changing the public decision payload.
+    _checks: tuple[Requirement, ...] = PrivateAttr(default=())
+
     order_id: str
     order_line_id: str
     sku: str
@@ -384,7 +387,7 @@ def _evaluate(
         "evaluation_version": provenance.evaluation_version,
     })
     output = ConfiguredEligibility if trace else Eligibility
-    return output(
+    result = output(
         **line.model_dump(),
         **provenance.model_dump(),
         ordered_at=order.ordered_at,
@@ -405,6 +408,8 @@ def _evaluate(
         web_path=None if trace else f"/returns?{query}",
         **({"failed_requirements": list(verdict.failed), "rule_evaluation": trace} if trace else {}),
     )
+    result._checks = tuple(requirements)
+    return result
 
 
 def load_inputs(
@@ -435,6 +440,24 @@ def check_returns(
         return provenance, bind_returns(snapshot.dataset, provenance)
 
     return execute(request, scope=scope, evaluation_version=EVALUATION_VERSION, resolve=resolve)
+
+
+def describe_ontology(snapshot: StoredSnapshot) -> RetailOntology:
+    dataset = snapshot.dataset
+    order_ids_with_lines = {line.order_id for line in dataset.order_lines.values()}
+    return RetailOntology(
+        **snapshot.provenance().model_dump(),
+        types=[
+            ontology_object_type(Order, ORDERS, "order_id", dataset.orders.values()),
+            ontology_object_type(OrderLine, ORDER_LINES, "order_line_id", dataset.order_lines.values()),
+            ontology_object_type(FulfillmentEvent, EVENTS, "event_id", dataset.events.values()),
+            ontology_object_type(PolicyVersion, POLICIES, "policy_id", dataset.policies.versions),
+        ],
+        policy_at_purchase={
+            order.order_id: policy_at_purchase(dataset.policies.versions, order.ordered_at).policy_id
+            for order in dataset.orders.values() if order.order_id in order_ids_with_lines
+        },
+    )
 
 
 class RetailReturnsService:
@@ -504,22 +527,7 @@ class RetailReturnsService:
         return self.load_snapshot().dataset
 
     def ontology(self) -> RetailOntology:
-        snapshot = self.load_snapshot()
-        dataset = snapshot.dataset
-        order_ids_with_lines = {line.order_id for line in dataset.order_lines.values()}
-        return RetailOntology(
-            **snapshot.provenance().model_dump(),
-            types=[
-                ontology_object_type(Order, ORDERS, "order_id", dataset.orders.values()),
-                ontology_object_type(OrderLine, ORDER_LINES, "order_line_id", dataset.order_lines.values()),
-                ontology_object_type(FulfillmentEvent, EVENTS, "event_id", dataset.events.values()),
-                ontology_object_type(PolicyVersion, POLICIES, "policy_id", dataset.policies.versions),
-            ],
-            policy_at_purchase={
-                order.order_id: policy_at_purchase(dataset.policies.versions, order.ordered_at).policy_id
-                for order in dataset.orders.values() if order.order_id in order_ids_with_lines
-            },
-        )
+        return describe_ontology(self.load_snapshot())
 
     def check_return_eligibility(
         self,

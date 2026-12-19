@@ -130,6 +130,7 @@ export default function DecisionEvidence({ data, pinned, zh, children }) {
       <div className="decision-heading">
         <span className="decision-identity">{data.workspace} <span>/</span> {source} <code>{row.snapshot_id.slice(0, 10)}</code></span>
         <Space wrap size={8}>
+          <Link to={data.web_path.replace("/workspace/check?", "/graph?") + "&view=trace"}>{zh ? "查看判定依据" : "Trace decision"}</Link>
           {!pinned && <Link to={data.web_path}>{zh ? "打开固定快照" : "Open pinned result"}</Link>}
           <CopyAction zh={zh} icon={<LinkOutlined />} text={window.location.origin + data.web_path}>{zh ? "复制证据链接" : "Copy evidence link"}</CopyAction>
           <CopyAction zh={zh} icon={<CodeOutlined />} text={command}>{zh ? "复制 CLI 命令" : "Copy CLI command"}</CopyAction>
@@ -183,7 +184,10 @@ export function ResultComparison({ pinned, active, zh }) {
     [zh ? "判定版本" : "Evaluator", (row) => row.evaluation_version],
   ];
   return <table className="decision-diff">
-    <caption>{zh ? "相同对象和查询时间" : "Same subject and request time"} · {utc(rows[0].requested_at)}</caption>
+    <caption>{zh ? "相同对象和查询时间" : "Same subject and request time"} · {utc(rows[0].requested_at)}{" "}
+      {pinned.web_path && rows[0].snapshot_id !== rows[1].snapshot_id &&
+        <Link to={pinned.web_path.replace("/workspace/check?", "/graph?") + "&view=trace&compare=" + rows[1].snapshot_id}>{zh ? "对比判定依据" : "Compare decision traces"}</Link>}
+    </caption>
     <thead><tr><th>{zh ? "对比项" : "Field"}</th><th>{zh ? "固定快照" : "Pinned snapshot"}</th>
       <th><Link to={active.web_path}>{zh ? "已审核快照" : "Approved at comparison"} ↗</Link></th></tr></thead>
     <tbody>{fields.map(([label, read], index) => {

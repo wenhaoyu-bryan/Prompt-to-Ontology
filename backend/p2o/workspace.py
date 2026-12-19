@@ -156,6 +156,12 @@ class Workspace:
                 raise SnapshotUnavailableError("Snapshot is not available in the approved history")
         return row[0] if row else None
 
+    def approved_snapshots(self, db):
+        """Unique inputs, most recent approval first. Call after resolving an approval."""
+        rows = db.execute("""SELECT p.snapshot_id FROM p2o_approvals a JOIN p2o_packages p USING (revision)
+                             GROUP BY p.snapshot_id ORDER BY MAX(a.id) DESC""")
+        return [row[0] for row in rows]
+
     def approve(self, db, revision: str):
         if self.active(db) != revision:
             raise WorkspaceError("The reviewed revision is not active. Review package show again")

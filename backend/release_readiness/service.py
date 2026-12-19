@@ -3,7 +3,7 @@
 from datetime import datetime, timedelta
 from typing import Annotated, Literal
 
-from pydantic import AwareDatetime, BaseModel, ConfigDict, Field, model_validator
+from pydantic import PrivateAttr, AwareDatetime, BaseModel, ConfigDict, Field, model_validator
 
 from p2o.declarative import Fact, RuleSet, RuleTrace
 from p2o.execution import Scope, SnapshotProvenance, SnapshotRequestError, SubjectNotFoundError
@@ -124,6 +124,9 @@ class Evidence(Model):
 
 
 class Readiness(SnapshotProvenance):
+    # Retain the executed checks for inspection without changing the public decision payload.
+    _checks: tuple[Requirement, ...] = PrivateAttr(default=())
+
     repository: str
     commit: Sha
     requested_at: AwareDatetime
@@ -248,10 +251,12 @@ def evaluate(
         run=run, protected_checks=protection, tag_detail=detail,
     )
     output = ConfiguredReadiness if trace else Readiness
-    return output(
+    result = output(
         **provenance.model_dump(), repository=policy.repository, commit=commit, requested_at=at,
         version=version, status=verdict.status, reason_code=verdict.reason_code, policy=policy,
         failed_requirements=list(verdict.failed), evidence=evidence,
         missing_evidence=trace.missing_evidence(verdict.missing, RULE_FIELDS) if trace else list(verdict.missing),
         **({"rule_evaluation": trace} if trace else {}),
     )
+    result._checks = tuple(facts)
+    return result

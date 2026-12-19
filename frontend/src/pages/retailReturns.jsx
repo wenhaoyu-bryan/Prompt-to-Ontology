@@ -210,6 +210,9 @@ function DecisionDrawer({ decision, onClose, zh, lookupLabel, showDetailsLink = 
                   {zh ? "打开此判定链接" : "Open this decision"} <ArrowRightOutlined aria-hidden="true" />
                 </Link>
               )}
+              <Link className="rr-decision-link" to={workspacePath("/graph", { ...decision, ontology: RETAIL_ONTOLOGY }, { view: "trace" })}>
+                {zh ? "查看判定依据" : "Trace decision"}
+              </Link>
               <Link className="rr-decision-link" to={workspacePath("/graph", { ...decision, ontology: RETAIL_ONTOLOGY }, { node: decision.order_line_id })}>
                 <ApartmentOutlined aria-hidden="true" /> {zh ? "在图谱中查看" : "View in graph"}
               </Link>

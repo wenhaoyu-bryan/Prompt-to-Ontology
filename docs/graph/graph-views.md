@@ -1,10 +1,10 @@
 # Three views for graph review
 
-[简体中文](graph-views.zh-CN.md) · Read-only design proposal
+[简体中文](graph-views.zh-CN.md) · Read-only graph views
 
 **The same request cites the same four records. Why did it change from eligible to ineligible?** Start with the check, follow the delivery back to its order line and inspect how the model defines a delivery. Keep all three views in the same workspace.
 
-This study builds on the product at `970740b`. The screenshots show a separate prototype using the [public returns sample](../../sample-data/retail-returns/) and captured CLI output. The additional requirement and the project records come from development revision `340ee70`. The application does not yet expose this combined view.
+This study builds on the product at `970740b`. The screenshots show a separate prototype using the [public returns sample](../../sample-data/retail-returns/) and captured CLI output. The additional requirement and the project records come from development revision `340ee70`. [Open the live views](../shared-workspaces.md#browse-graph-views) to inspect the data in your own CLI workspace. The screenshots below preserve the original design study.
 
 | Entry point | Open first | Review question |
 | --- | --- | --- |

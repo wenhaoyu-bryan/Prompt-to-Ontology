@@ -84,7 +84,8 @@ function WorkspaceLayout() {
   const isReturns = currentKey === "/returns";
   const isPackageCheck = currentKey === "/workspace/check";
   const isWorkspaceHome = currentKey === "/workspace";
-  const isWorkspacePage = WORKSPACE_ROUTES.includes(currentKey) || currentKey === "/pipeline";
+  const isWorkspaceGraph = currentKey === "/graph" && new URLSearchParams(location.search).has("workspace");
+  const isWorkspacePage = !isWorkspaceGraph && (WORKSPACE_ROUTES.includes(currentKey) || currentKey === "/pipeline");
   const currentSearch = new URLSearchParams(location.search);
   const currentContext = readWorkspaceContext(currentSearch);
   const [recentChecks, setRecentChecks] = useState([]);
@@ -103,7 +104,7 @@ function WorkspaceLayout() {
     currentContext.ontology !== RETAIL_ONTOLOGY && currentContext.ontology !== REFERENCE_ONTOLOGY &&
     !selectedOntology;
   const unknownOntology = requiresCatalog && !catalogLoading && !catalogError;
-  const referenceToolsAvailable = !isRetail && (navContext.ontology === null || navContext.ontology === REFERENCE_ONTOLOGY);
+  const referenceToolsAvailable = !isWorkspaceGraph && !isRetail && (navContext.ontology === null || navContext.ontology === REFERENCE_ONTOLOGY);
   const draftNavigation = navigationOntology?.kind === "draft";
   const selectedDraft = selectedOntology?.kind === "draft";
   const hasDecisionScope = [
@@ -115,8 +116,8 @@ function WorkspaceLayout() {
   const unsupportedScope =
     (isReturns && currentContext.ontology !== null && currentContext.ontology !== RETAIL_ONTOLOGY) ||
     (currentContext.ontology === RETAIL_ONTOLOGY && !WORKSPACE_ROUTES.includes(currentKey) && !isReturns) ||
-    (isPackageCheck && currentContext.ontology !== null) ||
-    (!isReturns && !isPackageCheck && currentContext.ontology !== RETAIL_ONTOLOGY && hasDecisionScope) ||
+    ((isPackageCheck || isWorkspaceGraph) && currentContext.ontology !== null) ||
+    (!isReturns && !isPackageCheck && !isWorkspaceGraph && currentContext.ontology !== RETAIL_ONTOLOGY && hasDecisionScope) ||
     (selectedDraft && currentKey !== "/schema");
   const shared = useWorkspaceRead(unsupportedScope || requiresCatalog ? null : "/runtime/workspaces");
   const sharedEntries = shared.data?.workspaces || [];
@@ -191,7 +192,31 @@ function WorkspaceLayout() {
       navigate(returnLocation);
       return;
     }
-    if (isPackageCheck && (WORKSPACE_ROUTES.includes(key) || key === "/pipeline" || TOOL_ROUTES.includes(key))) {
+    const graphOrigin = returnLocation?.pathname === "/graph" && new URLSearchParams(returnLocation.search).has("workspace");
+    if (graphOrigin || (isPackageCheck && packageName && key === "/graph")) {
+      const source = new URLSearchParams(graphOrigin ? returnLocation.search : pinnedSearch || location.search);
+      const workspace = source.get("workspace");
+      if (["/graph", "/schema", "/objects"].includes(key)) {
+        if (!graphOrigin && !pinnedSearch) {
+          navigate("/graph?workspace=" + encodeURIComponent(workspace) + "&view=objects");
+          return;
+        }
+        if (key !== "/graph" || !graphOrigin) source.set("view", key === "/schema" ? "model" : key === "/objects" ? "objects" : "trace");
+        navigate("/graph?" + source);
+        return;
+      }
+      if (key === "/workspace/check" && sharedEntries.some(entry => entry.workspace === workspace)) {
+        const query = new URLSearchParams({ workspace });
+        if (source.has("subject_id")) {
+          for (const name of ["capability", "subject_id", "requested_at", "snapshot_id", "evaluation_version"]) {
+            if (source.has(name)) query.set(name, source.get(name));
+          }
+        }
+        navigate(key + "?" + query);
+        return;
+      }
+    }
+    if ((isPackageCheck || graphOrigin) && (WORKSPACE_ROUTES.includes(key) || key === "/pipeline" || TOOL_ROUTES.includes(key))) {
       setChooseFor(key);
       return;
     }
@@ -267,7 +292,7 @@ function WorkspaceLayout() {
     "/models": modelsItem.label,
   }[currentKey] || workspaceItems.find((item) => item.key === currentKey)?.label || t("app.name");
   // Scope describes the data a tool actually reads, independent of the navigation tree.
-  const breadcrumbScope = isPackageCheck && sharedEntries.some(item => item.workspace === packageName)
+  const breadcrumbScope = isWorkspaceGraph || (isPackageCheck && sharedEntries.some(item => item.workspace === packageName))
     ? packageName : TOOL_ROUTES.includes(currentKey) && !unsupportedScope && !unknownOntology ? labelFor(REFERENCE_ONTOLOGY) :
     (!isMobile && ((!isReturns && !isWorkspaceHome) || sidebarCollapsed) ? t("app.name") : null);
 
