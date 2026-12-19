@@ -6,12 +6,15 @@ from typing import Literal
 
 from pydantic import BaseModel, ConfigDict, Field
 
-from p2o.packages import Manifest as BaseManifest, PackageWorkspace, acceptance_report, canonical, check_files
-from p2o.workspace import Revision, WorkspaceError
+from p2o.execution import SnapshotRequestError
+from p2o.packages import (
+    Manifest as BaseManifest, PackageMaterial, PackageWorkspace, acceptance_report, bound_mapping,
+    check_files, read_rules,
+)
 
 from .examples import ReviewInputs, read_examples
 from .service import (
-    EVALUATION_VERSION, EVENTS, MAPPING_VERSION, ORDERS, ORDER_LINES, POLICIES, RETURN_ELIGIBILITY,
+    EVALUATION_VERSION, EVENTS, MAPPING_VERSION, ORDERS, ORDER_LINES, POLICIES, RETURN_ELIGIBILITY, RULE_FIELDS,
     Eligibility, FulfillmentEvent, Order, OrderLine, OrderLineNotFoundError, PolicyBook, PolicyVersion,
     ReturnBeforeOrderError, StoredSnapshot, bind_returns,
     build_snapshot, load_inputs, read_dataset, read_snapshot,
@@ -37,7 +40,7 @@ class Answers(BaseModel):
     answers: list[Answer] = Field(min_length=1)
 
 
-class Material(BaseModel):
+class Material(PackageMaterial):
     manifest: Manifest
     review: ReviewInputs
     gold: Answers | None
@@ -72,29 +75,39 @@ class Package:
 
     @property
     def revision(self):
-        return Revision(self.snapshot.snapshot_id, canonical(self.material))
+        return self.material.revision_for(self.snapshot.snapshot_id)
 
     @property
     def record(self):
         return self.snapshot.record
 
+    def review_policies(self):
+        return [policy.model_dump(mode="json") for policy in self.snapshot.dataset.policies.versions]
+
+    def review_cases(self):
+        for question in self.material.review.questions:
+            for line in question.order_line_ids:
+                yield question.id, line, question.requested_at
+
     def bind(self):
         provenance = self.snapshot.provenance()
-        return provenance, bind_returns(self.snapshot.dataset, provenance)
+        return provenance, bind_returns(self.snapshot.dataset, provenance, rules=self.material.decision_rules)
 
     @classmethod
     def restore(cls, record, metadata, store, db, subject_ids):
         material = Material.model_validate_json(metadata)
-        if record.mapping_version != material.manifest.mapping_version:
-            raise WorkspaceError("Incompatible input mapping")
+        material.verify_mapping(record, RULE_FIELDS)
         return cls(load_inputs(store, record, subject_ids, connection=db), material)
 
     @classmethod
-    def read(cls, directory: Path):
+    def read(cls, directory: Path, *, with_tests=True):
         files = ("p2o.json", ORDERS, ORDER_LINES, EVENTS, POLICIES, "questions.json", "rules.json", "gold.json")
         check_files(directory, files)
         manifest = Manifest.model_validate_json((directory / "p2o.json").read_bytes())
-        snapshot = build_snapshot(read_dataset(directory))
+        rules = read_rules(directory, RULE_FIELDS)
+        snapshot = build_snapshot(read_dataset(directory), bound_mapping(MAPPING_VERSION, rules))
+        if not with_tests:
+            return cls(snapshot, Material(manifest=manifest, review=ReviewInputs(), gold=None, decision_rules=rules))
         review = read_examples(directory, strict=True)
         if review.manifest:
             fields = {
@@ -109,7 +122,23 @@ class Package:
                         raise ValueError(f"Unknown fields in {rule.id} for {source.file}: {sorted(missing)}")
         gold = directory / "gold.json"
         answers = Answers.model_validate_json(gold.read_bytes()) if gold.exists() else None
-        return cls(snapshot, Material(manifest=manifest, review=review, gold=answers))
+        return cls(snapshot, Material(manifest=manifest, review=review, gold=answers, decision_rules=rules))
+
+    def with_rules(self, rules):
+        record, material = self.material.with_rules(self.record, rules)
+        return Package(StoredSnapshot(record, self.snapshot.dataset), material)
+
+    def preview_cases(self, directory, lines, at):
+        if lines or at:
+            if not (lines and at):
+                raise SnapshotRequestError("Use --line and --at together for a direct return preview")
+            yield None, tuple(lines), at
+            return
+        questions = read_examples(directory, strict=True).questions
+        if not questions:
+            raise SnapshotRequestError("No questions supplied. Specify --line and --at")
+        for question in questions:
+            yield question.id, question.order_line_ids, question.requested_at
 
     def test(self):
         questions = self.material.review.questions
@@ -117,7 +146,7 @@ class Package:
         expected = {answer.id: answer.lines for answer in gold.answers} if gold else {}
         if gold and (len(expected) != len(gold.answers) or set(expected) != {q.id for q in questions}):
             raise ValueError("gold.json must cover every question exactly once")
-        decide = bind_returns(self.snapshot.dataset, self.snapshot.provenance())
+        _, decide = self.bind()
         failures = []
         total = 0
         for question in questions:
@@ -148,20 +177,24 @@ class Package:
             "shop": self.snapshot.dataset.policies.shop,
             "order_lines": len(self.snapshot.dataset.order_lines),
             **self.snapshot.provenance().model_dump(),
+            **self.material.rule_details(),
         }
 
 
 class ReturnsWorkspace(PackageWorkspace):
     domain = RETURN_ELIGIBILITY
+    rule_fields = RULE_FIELDS
     evaluation_version = EVALUATION_VERSION
     package_type = Package
     store_type = SnapshotStore
 
     @staticmethod
     def bind_source(directory, db, pin, subject_ids):
+        rules = None
         if directory is not None:
-            snapshot = build_snapshot(read_dataset(directory))
+            rules = read_rules(directory, RULE_FIELDS)
+            snapshot = build_snapshot(read_dataset(directory), bound_mapping(MAPPING_VERSION, rules))
         else:
             snapshot = read_snapshot(SnapshotStore(db), pin, line_ids=subject_ids)
         provenance = snapshot.provenance()
-        return provenance, bind_returns(snapshot.dataset, provenance)
+        return provenance, bind_returns(snapshot.dataset, provenance, rules=rules)

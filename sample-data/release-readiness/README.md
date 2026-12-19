@@ -16,6 +16,8 @@ p2o check release-readiness --workspace project \
 
 The [manifest](p2o.json) selects the adapter. The [policy](policy.json) binds this repository, `main`, `ci.yml` and the four required check names. The [capture](evidence.json) records public inputs observed on December 14, 2026. The [expected result](expected.json) is optional and only compared during acceptance testing. A passing package test means the decision matched that expectation, even when the decision is `blocked`.
 
+[Try an extra requirement](../../docs/decision-rules.md#check-an-additional-release-condition) in a disposable copy. The CLI reads optional `decision-rules.json` and reports rule outcomes alongside the protected checks. Collection carries these rules into the new package.
+
 ## Collect fresh evidence
 
 This optional step needs network access and GitHub CLI (`gh`) with read access to the repository and its Actions runs. It uses GET requests to GitHub.com. Run it from a trusted checkout. Choose a new directory for each capture.

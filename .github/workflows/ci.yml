@@ -38,6 +38,7 @@ jobs:
           cp sample-data/retail-returns/{orders.csv,order_lines.csv,fulfillment_events.csv,policies.json} "$tmp/"
           cp -R sample-data/retail-returns "$tmp/pkg"
           cp -R sample-data/release-readiness "$tmp/project"
+          cp -R sample-data/project-records "$tmp/records"
           cd "$tmp"
           export P2O_HOME="$tmp/p2o"
           "$tmp/env/bin/p2o" package install pkg --workspace shop-a --json >install.json
@@ -55,6 +56,18 @@ jobs:
 
           def cli(*args):
               return json.loads(subprocess.check_output([str(Path(sys.executable).with_name("p2o")), *args, "--json"]))
+
+          # A new schema and its evidence use only the wheel and local JSON.
+          cli("ontology", "create", "pilot", "--schema", "records/schema.json")
+          local = ("--workspace", "pilot", "--source-root", "records")
+          cli("facts", "import", "records/facts.jsonl", *local)
+          changes = cli("relations", "import", "records/relations.jsonl", *local, "--dry-run")
+          cli("relations", "import", "records/relations.jsonl", *local,
+              "--expect-revision", changes["base_revision"], "--expect-snapshot", changes["snapshot_id"])
+          checked = cli("validate", *local)
+          assert checked["facts"] == 6 and checked["relations"] == 4 and checked["sources"]["pinned"] == 10
+          owners = cli("relations", "list", "--workspace", "pilot", "--type", "OWNED_BY", "--source-id", "P1")
+          assert [row["target_id"] for row in owners["items"]] == ["U1"]
 
           project = cli("package", "install", "project", "--workspace", "project")
           Path("project").rename("detached-project")
@@ -75,6 +88,26 @@ jobs:
           data = json.loads(Path("result.json").read_text())
           assert data["schema_version"] == "p2o.check.v1"
           assert [row["status"] for row in data["decisions"]] == ["eligible", "ineligible", "unknown"]
+          # The wheel must discover each adapter's vocabulary and honor package-only changes.
+          for capability, directory, field, op, value, flags in (
+              ("return-eligibility", "detached", "elapsed_days", "lte", 14,
+               ["--line", "LINE-A", "--at", "2026-12-06T12:00:00Z"]),
+              ("release-readiness", "detached-project", "required_check_count", "gte", 5,
+               ["--commit", project["commit"], "--at", project["captured_at"]]),
+          ):
+              vocab = cli("rules", "describe", capability)
+              assert op in vocab["fields"][field]["operators"]
+              rule = {"id": "limit", "require": {"field": field, "op": op, "value": value}}
+              proposal = Path("proposal.json")
+              proposal.write_text(json.dumps({"format": vocab["format"], "rules": [rule]}))
+              valid = cli("rules", "validate", capability, str(proposal))
+              preview = cli("rules", "preview", directory, "--rules", str(proposal))
+              assert preview["rules_sha256"] == valid["sha256"]
+              proposal.rename(Path(directory) / vocab["file"])
+              result = cli("check", capability, "--data", directory, *flags)["decisions"][0]
+              assert result == preview["cases"][0]["after"]
+              assert "rule:limit" in result["failed_requirements"]
+              assert result["rule_evaluation"]["results"][0]["outcome"] == "failed"
           PY
 
       - name: Install backend dependencies

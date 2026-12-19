@@ -53,7 +53,7 @@ def source_revision(ref: str) -> str:
     ).strip()
     inputs = [SAMPLE / name for name in (*CSV_IDS, POLICIES, "questions.json", "rules.json")]
     inputs.extend(ROOT / "backend" / "retail_returns" / name for name in ("service.py", "snapshots.py", "fields.py", "examples.py", "lookup.py"))
-    inputs.extend(ROOT / "backend" / "p2o" / name for name in ("execution.py", "rules.py", "storage.py"))
+    inputs.extend(ROOT / "backend" / "p2o" / name for name in ("declarative.py", "execution.py", "rules.py", "storage.py"))
     for path in inputs:
         tracked = subprocess.check_output(
             ["git", "show", f"{revision}:{path.relative_to(ROOT).as_posix()}"], cwd=ROOT

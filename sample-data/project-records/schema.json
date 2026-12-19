@@ -1,0 +1,21 @@
+{
+  "object_types": [
+    {"name": "Project", "properties": [{"name": "name", "type": "string", "required": true}]},
+    {"name": "Person", "properties": [{"name": "name", "type": "string", "required": true}]},
+    {"name": "Deliverable", "properties": [{"name": "title", "type": "string", "required": true}]},
+    {"name": "Release", "properties": [{"name": "version", "type": "string", "required": true}]},
+    {"name": "Acceptance", "properties": [
+      {"name": "approved", "type": "boolean", "required": true},
+      {"name": "on", "type": "date", "required": true}
+    ]}
+  ],
+  "link_types": [
+    {
+      "name": "OWNED_BY", "source_type": "Project", "target_type": "Person", "cardinality": "MANY_TO_ONE",
+      "properties": [{"name": "since", "type": "date"}]
+    },
+    {"name": "DELIVERS", "source_type": "Project", "target_type": "Deliverable"},
+    {"name": "HAS_RELEASE", "source_type": "Deliverable", "target_type": "Release"},
+    {"name": "REVIEWS", "source_type": "Acceptance", "target_type": "Release", "cardinality": "MANY_TO_ONE"}
+  ]
+}

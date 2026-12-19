@@ -6,7 +6,7 @@ The first user journey is a coding agent checking a real business decision again
 
 - [Retail Returns](../backend/retail_returns/service.py) evaluates a line at an explicit request time. Python validates the relationships, selects the policy in force at purchase and checks delivery evidence. Web and MCP call that service. [SQLite](../backend/retail_returns/snapshots.py) holds immutable JSON inputs and a pointer to the active snapshot. Historical input recalculation requires a supported evaluator version.
 - The [graph workbench kernel](graph/ontology-kernel.md) uses YAML definitions, typed records and Neo4j. Its [rule engine](../backend/rule_engine.py) still selects `PetFoodProduct` and emits `TRIGGERS_RISK` edges. Design drafts have their own review lifecycle. Saving a draft does not activate a runtime.
-- The [local CLI](cli.md) runs both Retail Returns and [Release Readiness](../sample-data/release-readiness/) through the [execution contract](../backend/p2o/execution.py). Each named CLI workspace has a private SQLite file containing revisions of one package type.
+- The [local CLI](cli.md) runs both Retail Returns and [Release Readiness](../sample-data/release-readiness/) through the [execution contract](../backend/p2o/execution.py). Each named CLI workspace has a private SQLite file for either a decision package or a [user-defined ontology](ontology-cli.md).
 
 ## Target boundary
 
@@ -71,9 +71,15 @@ The [SQLite lookup index](../backend/retail_returns/lookup.py) stores offsets in
 | [Retail Returns](../backend/retail_returns/service.py) | Purchase policy, final-sale flag, delivery, inclusive deadline | A final-sale exclusion blocks even when delivery is missing. Without another blocker, missing delivery yields `unknown`. |
 | [Release Readiness](../backend/release_readiness/service.py) | Repository, main SHA, protected checks, CI run and jobs, version files, tags and releases | A failed job blocks even when another job is missing. Without a blocker the missing job yields `unknown`. |
 
-The [collector](../backend/release_readiness/github.py) runs explicitly. The decision reads a fixed capture. Tag ordering uses the same [pure functions](../backend/release_readiness/versions.py) as the publication script. Business packages provide data and configuration. A new domain currently needs a Python adapter. Neither package can run scripts from an input directory.
+The [collector](../backend/release_readiness/github.py) runs explicitly. The decision reads a fixed capture. Tag ordering uses the same [pure functions](../backend/release_readiness/versions.py) as the publication script. Business packages provide data and configuration. A new `p2o check` capability currently needs a Python adapter. Neither package can run scripts from an input directory.
 
-**P5 adds graph operations.** Adapt Pet Food graph reads to the same scope and evidence checks. Keep graph traversal in its adapter. Extract a shared rule operator only when both domains agree on its inputs, missing facts, boundaries and evidence. Use measured bottlenecks to choose between an optimized data access path and a native implementation.
+**P4.5 lets agents change package requirements.** The two CLI adapters expose a vocabulary of typed facts with `p2o rules describe`. The [condition interpreter](../backend/p2o/declarative.py) evaluates [package JSON](decision-rules.md), produces an evidence trace and adds requirements to the same ordered decision as the built-in constraints. The installed revision stores the rules. A digest binds them to the mapping so a threshold edit creates a distinct input snapshot. Reopening a revision validates the binding. Without the file, existing mappings, snapshots and responses are unchanged. The original demo uses its own policy source.
+
+**P5 shares approved package decisions.** The [CLI and server](../backend/p2o/runtime.py) resolve the same installed workspace, capability, subject, UTC time and optional pair of version pins. [HTTP](../backend/workspace_runtime_api.py) exposes explicitly shared names only. The [MCP adapter](../backend/workspace_runtime_mcp.py) calls the HTTP service, and its browser link pins the exact inputs. Read-only checks use a distinct approval history in the workspace database. The CLI stages a rule change against an approved base and its existing assertions. Optional local review records a decision without activating it. Applying the proposal rechecks the revision, activation sequence and assertions, then activates and approves the new inputs in a single transaction. See [local setup and boundaries](shared-workspaces.md).
+
+**P5.1 and P5.2 let an agent write a new ontology.** The model proposes typed definitions, objects and explicit links. The [portable contract](../backend/p2o/ontology/model.py) validates the resulting population. The [SQLite store](../backend/p2o/ontology/store.py) reuses workspace isolation, snapshot identity and activation history. The [CLI](ontology-cli.md) handles files and stdin. These local edits do not grant publishing rights, create an evaluator or expose a workspace to HTTP or MCP.
+
+**Next, connect typed facts to the shared condition interpreter.** Bind a rule to fields and evidence in a pinned snapshot. Test positive, negative and missing inputs without adding a domain-specific rule engine. Preserve the separate review boundary when extending graph operations or exposing an external draft.
 
 ## Delivery order
 
@@ -84,5 +90,9 @@ The [collector](../backend/release_readiness/github.py) runs explicitly. The dec
 | P2 | Local execution and minimal CLI | One offline command produces an evidence-backed decision. Verify positive, negative, unknown and invalid inputs without model credentials. |
 | P3 | Packages and workspaces | Install, test, bind and replace a local package without editing platform code or changing another workspace. |
 | P4 | Project release readiness | Exercise the same contract with a second decision using a repository, revision, required checks and evidence of completion. |
-| P5 | Pet Food and MCP build operations | Reuse scope, evidence, review and execution contracts for graph exploration and external draft tools. |
+| P4.5 | Declarative package rules | Adjust conditions for both cases using JSON. Keep built-in checks, acceptance fixtures, evidence and historical pins intact. |
+| P5 | Shared package runtime | Verify approved rules and evidence across CLI, Web and MCP. |
+| P5.1 | Local schema and typed objects | Create a workspace and write validated attributes from JSON without a Python adapter. |
+| P5.2 | Evidence-backed relationships | Preview a batch, check typed endpoints and citations, query in both directions and restore a previous revision. |
+| P5.3 proposed | Reuse the condition interpreter | Bind a query to stored facts, return missing evidence and test the result against a pinned snapshot. |
 | P6 | Agent-assisted design | Give an agent source material. Validate the proposed changes and their impact, approve in the workspace, then verify the published version through all clients. |

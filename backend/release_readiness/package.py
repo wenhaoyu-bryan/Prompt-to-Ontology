@@ -7,12 +7,14 @@ from typing import Literal
 
 from pydantic import BaseModel, ConfigDict
 
-from p2o.execution import SnapshotProvenance
-from p2o.packages import Manifest as BaseManifest, PackageWorkspace, acceptance_report, canonical, check_files
+from p2o.execution import SnapshotProvenance, SnapshotRequestError
+from p2o.packages import (
+    Manifest as BaseManifest, PackageMaterial, PackageWorkspace, acceptance_report, bound_mapping,
+    canonical, check_files, read_rules,
+)
 from p2o.storage import SnapshotRecord
-from p2o.workspace import Revision, WorkspaceError
 
-from .service import CAPABILITY, EVALUATOR, MAPPING, Capture, Inputs, Policy, Sha, evaluate
+from .service import CAPABILITY, EVALUATOR, MAPPING, RULE_FIELDS, Capture, Inputs, Policy, Sha, evaluate
 
 
 class Manifest(BaseManifest):
@@ -33,7 +35,7 @@ class Expected(BaseModel):
     run_id: int | None
 
 
-class Material(BaseModel):
+class Material(PackageMaterial):
     manifest: Manifest
     expected: Expected | None = None
 
@@ -52,7 +54,7 @@ class ReleasePackage:
 
     @property
     def revision(self):
-        return Revision(self.record.snapshot_id, canonical(self.material))
+        return self.material.revision_for(self.record.snapshot_id)
 
     @classmethod
     def read(cls, directory: Path, *, with_tests=True):
@@ -60,26 +62,34 @@ class ReleasePackage:
         check_files(directory, ["evidence.json"])
         capture = Capture.model_validate_json((directory / "evidence.json").read_bytes())
         inputs = Inputs(policy=policy, capture=capture)
-        record = SnapshotRecord.build(MAPPING, canonical(inputs))
+        rules = read_rules(directory, RULE_FIELDS)
+        record = SnapshotRecord.build(bound_mapping(MAPPING, rules), canonical(inputs))
         expected = None
         if with_tests:
             check_files(directory, ["expected.json"])
             path = directory / "expected.json"
             if path.exists():
                 expected = Expected.model_validate_json(path.read_bytes())
-        return cls(record, inputs, Material(manifest=manifest, expected=expected))
+        return cls(record, inputs, Material(manifest=manifest, expected=expected, decision_rules=rules))
 
     @classmethod
     def restore(cls, record, metadata, store, db, subject_ids):
         material = Material.model_validate_json(metadata)
-        if record.mapping_version != material.manifest.mapping_version:
-            raise WorkspaceError("Incompatible input mapping")
+        material.verify_mapping(record, RULE_FIELDS)
         return cls(record, Inputs.model_validate_json(record.payload), material)
 
+    def review_policies(self):
+        return [self.inputs.policy.model_dump(mode="json")]
+
+    def review_cases(self):
+        yield "capture", self.inputs.capture.commit, self.inputs.capture.captured_at
+
     def bind(self):
-        provenance = SnapshotProvenance(snapshot_id=self.record.snapshot_id, mapping_version=MAPPING,
-                                        evaluation_version=EVALUATOR)
-        return provenance, partial(evaluate, self.inputs, provenance)
+        provenance = SnapshotProvenance(
+            snapshot_id=self.record.snapshot_id, mapping_version=self.record.mapping_version,
+            evaluation_version=EVALUATOR,
+        )
+        return provenance, partial(evaluate, self.inputs, provenance, rules=self.material.decision_rules)
 
     def describe(self):
         provenance, _ = self.bind()
@@ -87,8 +97,18 @@ class ReleasePackage:
             "package": self.material.manifest.name, "version": self.material.manifest.version,
             "revision": self.revision.id, "repository": self.inputs.policy.repository,
             "commit": self.inputs.capture.commit, "captured_at": self.inputs.capture.captured_at.isoformat(),
-            **provenance.model_dump(),
+            **provenance.model_dump(), **self.material.rule_details(),
         }
+
+    def with_rules(self, rules):
+        record, material = self.material.with_rules(self.record, rules)
+        return ReleasePackage(record, self.inputs, material)
+
+    def preview_cases(self, directory, lines, at):
+        if lines:
+            raise SnapshotRequestError("--line is only available for return eligibility")
+        capture = self.inputs.capture
+        yield None, (capture.commit,), at or capture.captured_at
 
     def test(self):
         capture = self.inputs.capture
@@ -107,6 +127,7 @@ class ReleasePackage:
 
 class ReleaseWorkspace(PackageWorkspace):
     domain = CAPABILITY
+    rule_fields = RULE_FIELDS
     evaluation_version = EVALUATOR
     package_type = ReleasePackage
 
