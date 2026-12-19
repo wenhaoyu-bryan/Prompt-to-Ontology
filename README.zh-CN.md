@@ -39,7 +39,14 @@ p2o validate --workspace pilot --source-root "$d" --json
 p2o relations list --workspace pilot --source-id P1 --type OWNED_BY --json
 ```
 
-SQLite 在本机保存 6 个对象和 4 条关系，最后一条命令只查到负责人 `U1`。换成自己的资料时，让 Agent 先读 `p2o ontology describe --json`，再[一次性预览、核对出处、写入或回滚](docs/ontology-cli.md)，无需编写 Python 适配器。
+SQLite 在本机保存 6 个对象和 4 条关系，最后一条命令只查到负责人 `U1`。接下来用 [JSON 规则](sample-data/project-records/decisions.json)检查项目是否有负责人、是否交付了版本，以及每个关联版本是否通过验收。
+
+```sh
+p2o ontology apply "$d/decisions.json" --workspace pilot
+p2o check ontology --workspace pilot --decision delivery-ready --id P1
+```
+
+`P1` 的结果是 `passed`。验收明确拒绝时返回 `failed`，缺少验收记录时返回 `unknown`，并指出哪个版本缺证据。可以[分别试算这两种情况，再按旧快照重查](docs/ontology-cli.md#run-a-decision)。换成自己的资料时，让 Agent 先读 `p2o ontology describe --json`，再用 JSON 绑定对象和关系属性，无需编写 Python 适配器。
 
 ### 运行一个业务包
 

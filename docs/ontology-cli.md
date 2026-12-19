@@ -105,4 +105,71 @@ p2o validate --workspace pilot --snapshot-id "$candidate" --source-root "$d" --j
 
 The last command checks the retained populated snapshot after returning to the empty revision. Rollback does not change source files. Historical records store citations and hashes. Rechecking a citation against an edited file may fail.
 
-Use batches for larger imports. Each distinct snapshot stores a full population. Indexed lookups by ID and endpoint avoid scanning the entire workspace. Property filters scan their candidate rows. This local authoring workflow is separate from [approved Web and MCP checks](shared-workspaces.md). Creating types does not register a new `p2o check` capability or publish the data.
+Use batches for larger imports. Each distinct snapshot stores a full population. Indexed lookups by ID and endpoint avoid scanning the entire workspace. Property filters scan their candidate rows. Generic decisions run locally. The [approved Web and MCP checks](shared-workspaces.md) use separate decision packages.
+
+## Run a decision
+
+Can a project be marked as delivered? The [example declaration](../sample-data/project-records/decisions.json) requires an owner, a release and positive acceptance for every delivery branch. It follows `Project → Deliverable → Release ← Acceptance`. The final step reads incoming `REVIEWS` links. An unlinked approval for a different release cannot satisfy the requirement.
+
+Run these blocks in one shell from the checkout root. The first block starts a fresh workspace. The comparisons below use `jq` to read the JSON.
+
+```sh
+export P2O_HOME="$(mktemp -d)"
+d=sample-data/project-records
+p2o ontology create pilot --schema "$d/schema.json"
+p2o facts import "$d/facts.jsonl" --workspace pilot --source-root "$d"
+p2o relations import "$d/relations.jsonl" --workspace pilot --source-root "$d"
+p2o ontology apply "$d/decisions.json" --workspace pilot
+at=2026-03-20T00:00:00Z
+p2o check ontology --workspace pilot --decision delivery-ready --id P1 --at "$at" --json > "$P2O_HOME/original.json"
+jq '.decisions[0] | {status,rule_evaluation,review:.evidence.bindings.accepted.paths}' "$P2O_HOME/original.json"
+```
+
+Preview two independent changes. [Removing a review link](../sample-data/project-records/missing-review.json) leaves the acceptance record in the database. [Correcting the approval](../sample-data/project-records/rejected.json) records a rejection with a [new citation](../sample-data/project-records/reassessment.md).
+
+```sh
+for change in missing-review rejected; do
+  p2o ontology apply "$d/$change.json" --workspace pilot --source-root "$d" \
+    --dry-run --decision delivery-ready --id P1 --at "$at" --json > "$P2O_HOME/$change.json"
+  jq '.decision_preview | {before:.before.decisions[0].status, after:(.after.decisions[0] |
+      {status,reason_code,missing_evidence,paths:.evidence.bindings.accepted.paths})}' "$P2O_HOME/$change.json"
+done
+```
+
+| Input | Status | Evidence |
+| --- | --- | --- |
+| Original | `passed` | `R2 → R3 ← R4` reaches `A1` with `approved=true`. |
+| Review unlinked | `unknown` | The path stops at `V1` with `missing_link:REVIEWS`. |
+| Review rejected | `failed` | `A1` has `approved=false`. The primary reason is `rule_failed:acceptance`. |
+
+Both previews leave the original decision active. Previewing a new decision or subject returns `before: null`. The candidate snapshot becomes available for historical checks once applied. After reviewing the rejection, apply exactly that change and compare the current result to the original.
+
+```sh
+preview="$P2O_HOME/rejected.json"
+p2o ontology apply "$d/rejected.json" --workspace pilot --source-root "$d" \
+  --expect-revision "$(jq -r .base_revision "$preview")" --expect-snapshot "$(jq -r .snapshot_id "$preview")"
+p2o check ontology --workspace pilot --decision delivery-ready --id P1 --at "$at"
+original="$P2O_HOME/original.json"
+p2o check ontology --workspace pilot --decision delivery-ready --id P1 --at "$at" \
+  --snapshot-id "$(jq -r .decisions[0].snapshot_id "$original")" \
+  --evaluation-version "$(jq -r .decisions[0].evaluation_version "$original")"
+```
+
+The current check fails and the original passes. The CLI only reads the stored snapshot during a check. `--at` records the UTC evaluation time. Use `--snapshot-id` and `--evaluation-version` together to select historical inputs. A missing snapshot or unsupported evaluator fails explicitly. Use `validate --source-root` separately to check the live text against pinned citations.
+
+### Bind your own fields
+
+Read `p2o ontology describe --json` for the change contract and `p2o schema show --workspace pilot --json` for installed definitions. Each entry in `decisions` has a unique `name`, `subject_type`, `bindings` and `policy`. Supply a complete declaration to replace one name. Omitted decisions remain active. Use `{"remove_decisions":["delivery-ready"]}` to remove a decision. Updates and removals require the current `--expect-revision`. Changes to bindings and rules are part of the snapshot, even when all records stay identical.
+
+| Binding | Meaning |
+| --- | --- |
+| `{"property":"name"}` | Read the subject's own property. |
+| `{"path":[{"link":"OWNED_BY"}],"edge_property":"since"}` | Read a property of the last relationship. |
+| `{"path":[{"link":"OWNED_BY"}],"select":"exists"}` | True if at least one path completes. Missing links leave the result unknown. |
+| `{"path":[{"link":"REVIEWS","direction":"in"}],"property":"approved","select":"all"}` | From a release, read the approval on every linked acceptance. |
+
+- A step follows an explicitly named link. The default direction is `out`. The CLI validates every step, property and condition against the resulting schema, including previously installed decisions. Each path allows up to eight steps. A binding that expands beyond 1,024 paths raises an error instead of returning a partial result.
+- The default `select` is `one`. Multiple paths yield `unknown` with `ambiguous: true`. For boolean properties, `all` fails on a known false and `any` passes on a known true. Missing branches remain unknown until the available values decide the outcome. A missing property and an explicit false have different meanings.
+- Write a [`p2o.rules.v1` policy](decision-rules.md#write-and-review-a-rule) using binding names as fields. Numeric comparisons accept integers and numbers. Dates, timestamps and enum values support exact string comparison and membership. All skipped rules produce `unknown` with `no_applicable_rules`. Known failures take priority over missing evidence.
+- Repeat `--id` to check several subjects in one snapshot. Read `decisions[].status` for the business outcome. All three outcomes exit successfully. Malformed definitions, a missing subject or an invalid pin return a nonzero exit code. The evidence lists the paths and citations used by evaluated fields. A stored value can have no citation. The check does not judge whether a passage supports a claim.
+- Each batch loads and verifies the complete snapshot once, then indexes its relationships in memory. Only the declared paths are traversed. The local check neither calls a model nor publishes any workspace data.

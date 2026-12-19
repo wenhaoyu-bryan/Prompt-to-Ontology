@@ -39,7 +39,14 @@ p2o validate --workspace pilot --source-root "$d" --json
 p2o relations list --workspace pilot --source-id P1 --type OWNED_BY --json
 ```
 
-Expect six objects, four links and one owner (`U1`). SQLite runs locally. To use your own data, start with `p2o ontology describe --json`. [Preview a single atomic change, check citations and roll back](docs/ontology-cli.md) without writing an adapter.
+Expect six objects, four links and one owner (`U1`). Now use [a JSON policy](sample-data/project-records/decisions.json) to check whether the project has an owner, a release and approval for every linked version.
+
+```sh
+p2o ontology apply "$d/decisions.json" --workspace pilot
+p2o check ontology --workspace pilot --decision delivery-ready --id P1
+```
+
+`P1` passes. A rejected review yields `failed`. A missing review yields `unknown` with the ID of the release that lacks evidence. [Try both changes without writing, then recheck a pinned snapshot](docs/ontology-cli.md#run-a-decision). To build a different ontology, start with `p2o ontology describe --json`. Bind your own object and link properties without writing a Python adapter.
 
 ### Run a business package
 

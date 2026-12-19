@@ -1,6 +1,6 @@
 """Portable definitions and typed data. No domain registry or database dependencies."""
 
-from dataclasses import dataclass
+from dataclasses import dataclass, field
 from datetime import date, datetime
 import json
 import re
@@ -9,6 +9,9 @@ from typing import Annotated, Literal
 from pydantic import AfterValidator, BaseModel, ConfigDict, Field, model_validator
 from pydantic.json_schema import SkipJsonSchema
 
+from ..declarative import OPERATORS
+from .declarations import DecisionName, Definition, FieldName
+
 
 def _text(value: str) -> str:
     if not value.strip() or value != value.strip() or any(ord(c) < 32 for c in value):
@@ -16,7 +19,7 @@ def _text(value: str) -> str:
     return value
 
 
-Name = Annotated[str, Field(pattern=r"^[A-Za-z][A-Za-z0-9_]{0,63}$")]
+Name = FieldName
 RecordId = Annotated[str, Field(min_length=1, max_length=512), AfterValidator(_text)]
 Scalar = str | bool | int | float
 Key = tuple[str, str]
@@ -165,20 +168,26 @@ class Relation(Fact):
 
 
 class Changes(Model):
-    """One atomic change. Omitted rows stay. Supplied rows replace the same (type, id). Preview before edits."""
+    """One atomic change. Omitted rows stay. Supply complete rows by (type, id) and decisions by name."""
 
     definition: Schema | SkipJsonSchema[None] = Field(default_factory=lambda: None, alias="schema")
     facts: list[Fact] = Field(default_factory=list)
     relations: list[Relation] = Field(default_factory=list)
     remove_facts: list[Identity] = Field(default_factory=list)
     remove_relations: list[Identity] = Field(default_factory=list)
+    decisions: list[Definition] = Field(default_factory=list)
+    remove_decisions: list[DecisionName] = Field(default_factory=list)
 
     @model_validator(mode="after")
     def distinct(self):
         if self.definition is None and "definition" in self.model_fields_set:
             raise ValueError("Omit schema to preserve the existing definitions")
-        if self.definition is None and not (self.facts or self.relations or self.remove_facts or self.remove_relations):
-            raise ValueError("Supply a schema, records or explicit removals")
+        if self.definition is None and not (self.facts or self.relations or self.remove_facts or self.remove_relations
+                                            or self.decisions or self.remove_decisions):
+            raise ValueError("Supply a schema, records, decisions or explicit removals")
+        names = [item.name for item in self.decisions] + self.remove_decisions
+        if len(names) != len(set(names)):
+            raise ValueError("Duplicate decision change")
         for records, removals in ((self.facts, self.remove_facts), (self.relations, self.remove_relations)):
             changed = set()
             for row in [*records, *removals]:
@@ -192,8 +201,10 @@ class Changes(Model):
         spec = cls.model_json_schema()
         spec["anyOf"] = [{"required": ["schema"]}] + [
             {"required": [name], "properties": {name: {"minItems": 1}}}
-            for name in ("facts", "relations", "remove_facts", "remove_relations")
+            for name in ("facts", "relations", "remove_facts", "remove_relations", "decisions", "remove_decisions")
         ]
+        spec["x-rule-syntax"] = {"comparison": ["field", "op", "value"], "operators": OPERATORS,
+                                 "groups": ["all", "any", "not"]}
         return spec
 
 
@@ -202,6 +213,7 @@ class Population:
     schema: Schema
     facts: dict[Key, Fact]
     relations: dict[Key, Relation]
+    decisions: dict[str, Definition] = field(default_factory=dict)
 
     def review_relations(self, result, change, limit):
         """Expose the changed claims for review without copying any source text."""
@@ -221,6 +233,8 @@ class Population:
         """Validate the entire post-write state, including unchanged rows after a schema edit."""
         objects = _by_name(self.schema.object_types)
         links = _by_name(self.schema.link_types)
+        for definition in self.decisions.values():
+            definition.validate_schema(self.schema)
         unique = set()
         for obj in self.facts.values():
             if obj.type not in objects:
@@ -275,6 +289,21 @@ class Population:
                 a, b = before[row.type], after[row.type]
                 if (a.source_type, a.target_type) != (b.source_type, b.target_type):
                     raise ValueError(f"Remove existing {row.type} relations before changing endpoint types")
-        result = Population(schema, facts, relations)
+        decisions = self.decisions.copy()
+        for name in change.remove_decisions:
+            if decisions.pop(name, None) is None:
+                raise ValueError(f"Cannot remove missing decision {name}")
+        for item in change.decisions:
+            decisions[item.name] = item
+        if change.decisions or change.remove_decisions:
+            stats["decisions"] = {
+                "added": sorted(decisions.keys() - self.decisions.keys()),
+                "removed": sorted(self.decisions.keys() - decisions.keys()),
+                "updated": sorted(
+                    name for name in decisions.keys() & self.decisions.keys()
+                    if canonical(decisions[name].model_dump()) != canonical(self.decisions[name].model_dump())
+                ),
+            }
+        result = Population(schema, facts, relations, decisions)
         result.validate()
         return result, {**stats, "schema_changed": schema != self.schema}

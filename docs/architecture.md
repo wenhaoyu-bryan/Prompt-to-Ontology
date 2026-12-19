@@ -71,7 +71,7 @@ The [SQLite lookup index](../backend/retail_returns/lookup.py) stores offsets in
 | [Retail Returns](../backend/retail_returns/service.py) | Purchase policy, final-sale flag, delivery, inclusive deadline | A final-sale exclusion blocks even when delivery is missing. Without another blocker, missing delivery yields `unknown`. |
 | [Release Readiness](../backend/release_readiness/service.py) | Repository, main SHA, protected checks, CI run and jobs, version files, tags and releases | A failed job blocks even when another job is missing. Without a blocker the missing job yields `unknown`. |
 
-The [collector](../backend/release_readiness/github.py) runs explicitly. The decision reads a fixed capture. Tag ordering uses the same [pure functions](../backend/release_readiness/versions.py) as the publication script. Business packages provide data and configuration. A new `p2o check` capability currently needs a Python adapter. Neither package can run scripts from an input directory.
+The [collector](../backend/release_readiness/github.py) runs explicitly. The decision reads a fixed capture. Tag ordering uses the same [pure functions](../backend/release_readiness/versions.py) as the publication script. Business packages provide data and configuration. Adapters supply specialized calculations such as the purchase deadline. Neither package can run scripts from an input directory.
 
 **P4.5 lets agents change package requirements.** The two CLI adapters expose a vocabulary of typed facts with `p2o rules describe`. The [condition interpreter](../backend/p2o/declarative.py) evaluates [package JSON](decision-rules.md), produces an evidence trace and adds requirements to the same ordered decision as the built-in constraints. The installed revision stores the rules. A digest binds them to the mapping so a threshold edit creates a distinct input snapshot. Reopening a revision validates the binding. Without the file, existing mappings, snapshots and responses are unchanged. The original demo uses its own policy source.
 
@@ -79,7 +79,7 @@ The [collector](../backend/release_readiness/github.py) runs explicitly. The dec
 
 **P5.1 and P5.2 let an agent write a new ontology.** The model proposes typed definitions, objects and explicit links. The [portable contract](../backend/p2o/ontology/model.py) validates the resulting population. The [SQLite store](../backend/p2o/ontology/store.py) reuses workspace isolation, snapshot identity and activation history. The [CLI](ontology-cli.md) handles files and stdin. These local edits do not grant publishing rights, create an evaluator or expose a workspace to HTTP or MCP.
 
-**Next, connect typed facts to the shared condition interpreter.** Bind a rule to fields and evidence in a pinned snapshot. Test positive, negative and missing inputs without adding a domain-specific rule engine. Preserve the separate review boundary when extending graph operations or exposing an external draft.
+**P5.3 binds local records to the same rule interpreter.** A [named decision](ontology-cli.md#run-a-decision) defines one subject type, field bindings and a `p2o.rules.v1` policy. [Bindings](../backend/p2o/ontology/declarations.py) are checked against the schema whenever definitions change. [Evaluation](../backend/p2o/ontology/evaluation.py) loads one verified snapshot for a batch and resolves the fields used by `RuleSet.evaluate`. The existing `decide` function combines the requirements. The result includes traversed IDs, citations and missing steps. This is a local read. Web and MCP sharing still requires a separate publication workflow.
 
 ## Delivery order
 
@@ -94,5 +94,5 @@ The [collector](../backend/release_readiness/github.py) runs explicitly. The dec
 | P5 | Shared package runtime | Verify approved rules and evidence across CLI, Web and MCP. |
 | P5.1 | Local schema and typed objects | Create a workspace and write validated attributes from JSON without a Python adapter. |
 | P5.2 | Evidence-backed relationships | Preview a batch, check typed endpoints and citations, query in both directions and restore a previous revision. |
-| P5.3 proposed | Reuse the condition interpreter | Bind a query to stored facts, return missing evidence and test the result against a pinned snapshot. |
+| P5.3 | User-defined decisions | Bind typed records and explicit link paths to shared rules, inspect evidence gaps, preview changes and recheck a pinned snapshot. |
 | P6 | Agent-assisted design | Give an agent source material. Validate the proposed changes and their impact, approve in the workspace, then verify the published version through all clients. |

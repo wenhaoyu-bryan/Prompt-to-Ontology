@@ -1,0 +1,15 @@
+{
+  "facts": [{
+    "type": "Acceptance",
+    "id": "A1",
+    "properties": {"approved": false, "on": "2026-03-19"},
+    "evidence": [{"source": "reassessment.md", "locator": "L3"}]
+  }],
+  "relations": [{
+    "type": "REVIEWS",
+    "id": "R4",
+    "source_id": "A1",
+    "target_id": "V1",
+    "evidence": [{"source": "reassessment.md", "locator": "L3"}]
+  }]
+}

@@ -5,10 +5,12 @@ from hashlib import sha256
 from itertools import chain, islice
 import json
 
-from ..execution import SubjectNotFoundError
+from ..execution import SnapshotProvenance, SnapshotRequestError, SubjectNotFoundError
 from ..packages import Manifest, PackageMaterial
 from ..storage import SnapshotRecord, SnapshotStore
 from ..workspace import Revision, Workspace, WorkspaceError
+from .declarations import Definition
+from .evaluation import Query, VERSION
 from .evidence import verify_sources
 from .model import Changes, Fact, Population, Relation, Schema, canonical
 
@@ -46,10 +48,15 @@ def _snapshot(data: Population) -> SnapshotRecord:
         for key in sorted(records):
             digest.update(canonical(records[key].data()).encode())
             digest.update(b"\n")
-    return SnapshotRecord.build(MAPPING, canonical({
+    info = {
         "schema": data.schema.data(), "facts": len(data.facts), "relations": len(data.relations),
         "records_sha256": digest.hexdigest(),
-    }))
+    }
+    # Omitting an empty collection preserves all pre-decision snapshot IDs.
+    if data.decisions:
+        info["decisions"] = [data.decisions[name].model_dump(exclude_defaults=True)
+                             for name in sorted(data.decisions)]
+    return SnapshotRecord.build(MAPPING, canonical(info))
 
 
 def _save(db, record, data):
@@ -78,6 +85,7 @@ class View:
     schema: Schema
     facts: int
     relations: int
+    decisions: dict[str, Definition]
 
     @classmethod
     def open(cls, db, ref):
@@ -91,13 +99,18 @@ class View:
     @classmethod
     def from_record(cls, record):
         info = json.loads(record.payload)
+        definitions = [Definition.model_validate(item) for item in info.get("decisions", [])]
         return cls(MATERIAL.revision_for(record.snapshot_id), Schema.model_validate(info["schema"]),
-                   info["facts"], info["relations"])
+                   info["facts"], info["relations"], {d.name: d for d in definitions})
 
     def summary(self):
         return {"revision": self.ref.id, "snapshot_id": self.ref.snapshot_id,
                 "object_types": len(self.schema.object_types), "link_types": len(self.schema.link_types),
-                "facts": self.facts, "relations": self.relations}
+                "facts": self.facts, "relations": self.relations, "decision_names": sorted(self.decisions)}
+
+    def provenance(self):
+        return SnapshotProvenance(snapshot_id=self.ref.snapshot_id, mapping_version=MAPPING,
+                                  evaluation_version=VERSION)
 
     def rows(self, db, relation, *, kind=None, row_id=None, source_id=None, target_id=None,
              source_type=None, target_type=None, where=None):
@@ -130,7 +143,7 @@ class View:
 
     def load(self, db):
         data = Population(self.schema, {r.key: r for r in self.rows(db, False)},
-                          {r.key: r for r in self.rows(db, True)})
+                          {r.key: r for r in self.rows(db, True)}, self.decisions)
         data.validate()
         if _snapshot(data).snapshot_id != self.ref.snapshot_id:
             raise WorkspaceError("Stored rows do not match this ontology snapshot")
@@ -171,8 +184,16 @@ class Ontology:
             raise WorkspaceError("Stale --expect-revision. Read the current revision and preview again")
         return View.open(db, ref)
 
+    def check(self, query: Query):
+        with self.ws.reader() as db:
+            view = View.open(db, self.ws.resolve(db, snapshot_id=query.snapshot_id))
+            data = view.load(db)
+        return query.run(self.ws.name, data, view.provenance())
+
     def apply(self, change: Changes, *, expected=None, candidate=None, dry_run=False, source_root=None,
-              review_limit=20):
+              review_limit=20, preview: Query | None = None):
+        if preview and not dry_run:
+            raise SnapshotRequestError("Decision previews require --dry-run")
         sources = None
         if source_root is not None:
             change = change.model_copy(deep=True)
@@ -187,7 +208,7 @@ class Ontology:
             after = View.from_record(record)
             guarded = (diff["schema_changed"] and bool(before.schema.object_types)) or any(
                 d["removed"] or d["updated"] for d in (diff["facts"], diff["relations"])
-            )
+            ) or bool(change.remove_decisions or diff.get("decisions", {}).get("updated"))
             if not dry_run and guarded and expected is None:
                 raise WorkspaceError("Changing existing data requires --expect-revision. Preview with --dry-run")
             changed = before.ref != after.ref
@@ -195,7 +216,18 @@ class Ontology:
                 _save(db, record, data)
                 self.ws.activate(db, after.ref, operation="apply")
             review = original.review_relations(data, change, review_limit) if dry_run else None
-            return {**after.summary(), "base_revision": before.ref.id, "changes": diff, "relation_review": review,
+            comparison = {}
+            if preview:
+                trial = preview.run(self.ws.name, data, after.provenance())
+                old = original.decisions.get(preview.name)
+                baseline = None
+                if old and old.subject_type == trial.scope.subject_type and all(
+                    (old.subject_type, key) in original.facts for key in preview.ids
+                ):
+                    baseline = preview.run(self.ws.name, original, before.provenance()).as_json()
+                comparison["decision_preview"] = {"before": baseline, "after": trial.as_json()}
+            return {**after.summary(), **comparison, "base_revision": before.ref.id,
+                    "changes": diff, "relation_review": review,
                     "requires_revision": guarded, "changed": changed, "dry_run": dry_run, "sources": sources}
 
     def rollback(self, revision, *, expected):
@@ -214,7 +246,9 @@ class Ontology:
             if operation == "history":
                 return {**summary, "activations": self.ws.activations(db), "history": self.ws.history(db)}
             if operation == "schema":
-                return {**summary, "schema": view.schema.data()}
+                return {**summary, "schema": view.schema.data(), "decisions": [
+                    item.model_dump(exclude_defaults=True) for item in view.decisions.values()
+                ]}
             if operation == "show":
                 return summary
             if operation in ("facts", "relations"):
@@ -226,5 +260,6 @@ class Ontology:
                 return {**summary, "status": "valid", "sources": sources}
             if operation == "export":
                 return {**summary, "data": Changes(schema=data.schema, facts=list(data.facts.values()),
-                                                   relations=list(data.relations.values())).data()}
+                                                   relations=list(data.relations.values()),
+                                                   decisions=list(data.decisions.values())).data()}
             raise ValueError("Unknown ontology operation")

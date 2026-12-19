@@ -69,6 +69,23 @@ jobs:
           owners = cli("relations", "list", "--workspace", "pilot", "--type", "OWNED_BY", "--source-id", "P1")
           assert [row["target_id"] for row in owners["items"]] == ["U1"]
 
+          # Bind the same decision kernel to the new types, with no domain adapter.
+          cli("ontology", "apply", "records/decisions.json", *local)
+          subject = ("--decision", "delivery-ready", "--id", "P1", "--at", "2026-03-20T00:00:00Z")
+          check = ("check", "ontology", "--workspace", "pilot", *subject)
+          passed = cli(*check)["decisions"][0]
+          assert passed["status"] == "passed"
+          for change, expected in (("missing-review", "unknown"), ("rejected", "failed")):
+              trial = cli("ontology", "apply", f"records/{change}.json", *local, "--dry-run", *subject)
+              assert trial["decision_preview"]["before"]["decisions"] == [passed]
+              assert trial["decision_preview"]["after"]["decisions"][0]["status"] == expected
+          assert cli(*check)["decisions"] == [passed]
+          cli("ontology", "apply", "records/rejected.json", *local,
+              "--expect-revision", trial["base_revision"], "--expect-snapshot", trial["snapshot_id"])
+          assert cli(*check)["decisions"] == trial["decision_preview"]["after"]["decisions"]
+          assert cli(*check, "--snapshot-id", passed["snapshot_id"],
+                     "--evaluation-version", passed["evaluation_version"])["decisions"] == [passed]
+
           project = cli("package", "install", "project", "--workspace", "project")
           Path("project").rename("detached-project")
           assert cli("package", "test", "--workspace", "project")["tests"]["status"] == "passed"

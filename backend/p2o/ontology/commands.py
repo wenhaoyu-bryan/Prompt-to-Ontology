@@ -1,16 +1,19 @@
 """Command-line transport for generic ontology data. Inputs are inert JSON, never modules."""
 
 import argparse
+from datetime import datetime, timezone
 import json
 from pathlib import Path
 import sys
 
 from ..execution import SnapshotRequestError
+from ..runtime import parse_utc
+from .evaluation import Query
 from .model import Changes, Schema
 from .store import Ontology
 
 
-def register(actions, once):
+def register(actions, checks, once):
     def command(group, name, help_text, *, workspace=True, pin=False):
         p = group.add_parser(name, help=help_text, description=help_text, allow_abbrev=False)
         p.set_defaults(handler=run)
@@ -45,7 +48,17 @@ def register(actions, once):
     command(ont, "show", "Show identifiers and counts.", pin=True)
     command(ont, "history", "List revisions and recent activations.")
     command(ont, "export", "Emit a reusable JSON document for ontology apply.", pin=True)
-    sources(writes(command(ont, "apply", "Apply definitions, facts, relations and removals atomically.")))
+    p = writes(command(ont, "apply", "Apply definitions, facts, relations and decisions atomically."))
+    sources(p)
+    p.add_argument("--decision", action=once, help="Compare this decision in a dry run. Supply --id.")
+    p.add_argument("--id", action=once, help="Subject ID to preview.")
+    p.add_argument("--at", action=once, type=parse_utc, help="UTC time recorded for both sides of the preview.")
+    p = command(checks, "ontology", "Evaluate a declared decision using one local ontology snapshot.", pin=True)
+    p.add_argument("--decision", required=True, action=once, help="Decision name from ontology show.")
+    p.add_argument("--id", required=True, action="append", help="Subject ID. Repeat for a batch.")
+    p.add_argument("--at", action=once, type=parse_utc, help="Record a specific UTC time. Defaults to now.")
+    p.add_argument("--evaluation-version", action=once, help="Required together with --snapshot-id.")
+    p.set_defaults(handler=run_check)
     p = command(ont, "rollback", "Restore an earlier local revision, preserving history.")
     p.add_argument("--revision", required=True, action=once, help="Target revision.")
     p.add_argument("--expect-revision", required=True, action=once, help="Current revision.")
@@ -152,17 +165,50 @@ def dispatch(args):
     if op == "rollback":
         return db.rollback(args.revision, expected=args.expect_revision)
     if op in ("apply", "import"):
+        preview = None
+        if args.action == "ontology" and any(x is not None for x in (args.id, args.decision, args.at)):
+            if not (args.dry_run and args.id and args.decision):
+                raise SnapshotRequestError("Use --dry-run, --decision and --id together for a preview")
+            preview = Query(args.decision, (args.id,), args.at or datetime.now(timezone.utc))
         if args.review_limit is not None and (not args.dry_run or args.review_limit < 0):
             raise SnapshotRequestError("Use --review-limit with --dry-run and a nonnegative number")
         value = _input(args.file, records=op == "import")
         change = Changes.model_validate(value if args.action == "ontology" else {args.action: value})
         return db.apply(change, expected=args.expect_revision, candidate=args.expect_snapshot, dry_run=args.dry_run,
+                        preview=preview,
                         review_limit=args.review_limit if args.review_limit is not None else 20,
                         source_root=getattr(args, "source_root", None))
     filters = _query(args) if args.action in ("facts", "relations") else {}
     return db.read(op if args.action == "ontology" else args.action,
                    snapshot_id=getattr(args, "snapshot_id", None),
                    source_root=getattr(args, "source_root", None), **filters)
+
+
+def run_check(args):
+    if (args.snapshot_id is None) != (args.evaluation_version is None):
+        raise SnapshotRequestError("Provide both --snapshot-id and --evaluation-version for historical checks")
+    query = Query(args.decision, tuple(args.id), args.at or datetime.now(timezone.utc),
+                  args.snapshot_id, args.evaluation_version)
+    result = Ontology(args.workspace).check(query)
+    if args.json:
+        print(json.dumps(result.as_json(), ensure_ascii=False, allow_nan=False))
+        return
+    for item in result.decisions:
+        print(f"{result.scope.subject_type}/{item.subject_id}  {item.decision}  {item.status} ({item.reason_code})")
+        for rule in item.rule_evaluation.results:
+            print(f"  {rule.id}: {rule.outcome}  {json.dumps(rule.facts, ensure_ascii=False)}")
+        if item.missing_evidence:
+            print("  Missing: " + ", ".join(item.missing_evidence))
+            for name in item.missing_evidence:
+                field = item.evidence.bindings.get(name)
+                if field is None:
+                    continue
+                if field.ambiguous:
+                    print(f"    {name}: multiple paths for single value")
+                for path in field.paths:
+                    if path.gap:
+                        print(f"    {name}: {path.endpoint.type}/{path.endpoint.id}  {path.gap}")
+    print(f"snapshot_id={result.decisions[0].snapshot_id}  evaluation_version={result.decisions[0].evaluation_version}")
 
 
 def run(args):

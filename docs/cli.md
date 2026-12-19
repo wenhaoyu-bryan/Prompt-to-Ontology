@@ -1,6 +1,6 @@
 # Local checks with p2o
 
-To model local documents, follow [Create an ontology with a coding agent](ontology-cli.md). The commands below run decision packages with a defined evaluator.
+To model local documents, follow [Create an ontology with a coding agent](ontology-cli.md). To check that data with your own policy, use [`p2o check ontology`](ontology-cli.md#run-a-decision). The package examples below use the same condition interpreter.
 
 A coding agent can answer a concrete question from local files. Why does only one of two lamps delivered on the same day qualify for a return? Run the command from the repository root with uv installed.
 

@@ -37,18 +37,18 @@ def _matches(value, kind):
     return type(value) is (str if kind == "string" else bool)
 
 
-def _validate(expr, fields, path, depth=1):
+def _validate(expr, fields, path, depth=1, *, check_literal=None):
     if depth > 8 or not isinstance(expr, dict):
         raise ValueError(f"{path}: expected a condition object, at most 8 levels deep")
     if set(expr) == {"not"}:
-        return _validate(expr["not"], fields, path + ".not", depth + 1)
+        return _validate(expr["not"], fields, path + ".not", depth + 1, check_literal=check_literal)
     for group in ("all", "any"):
         if set(expr) == {group}:
             items = expr[group]
             if not isinstance(items, list) or not 1 <= len(items) <= 32:
                 raise ValueError(f"{path}.{group}: expected 1 to 32 conditions")
             for i, child in enumerate(items):
-                _validate(child, fields, f"{path}.{group}[{i}]", depth + 1)
+                _validate(child, fields, f"{path}.{group}[{i}]", depth + 1, check_literal=check_literal)
             return
     if set(expr) != {"field", "op", "value"}:
         raise ValueError(f"{path}: use field/op/value or a single all, any or not group")
@@ -62,6 +62,20 @@ def _validate(expr, fields, path, depth=1):
     if not isinstance(values, list) or not 1 <= len(values) <= 64 or not all(_matches(v, kind) for v in values):
         expected = f"a list of 1 to 64 {kind} values" if op == "in" else f"a {kind} value"
         raise ValueError(f"{path}: {name} requires {expected}")
+    if check_literal:
+        for literal in values:
+            check_literal(name, literal)
+
+
+def combine(group, values):
+    """Three-valued all/any over a nonempty set. Stop as soon as the outcome is known."""
+    decisive = {"all": False, "any": True}[group]
+    unknown = False
+    for value in values:
+        if value is decisive:
+            return decisive
+        unknown |= value is None
+    return None if unknown else not decisive
 
 
 def _evaluate(expr, facts, used):
@@ -69,15 +83,9 @@ def _evaluate(expr, facts, used):
     if "not" in expr:
         value = _evaluate(expr["not"], facts, used)
         return None if value is None else not value
-    for group, decisive in (("all", False), ("any", True)):
+    for group in ("all", "any"):
         if group in expr:
-            unknown = False
-            for item in expr[group]:
-                result = _evaluate(item, facts, used)
-                if result is decisive:
-                    return decisive
-                unknown |= result is None
-            return None if unknown else not decisive
+            return combine(group, (_evaluate(item, facts, used) for item in expr[group]))
     name = expr["field"]
     used[name] = actual = facts[name]
     return None if actual is None else COMPARISONS[expr["op"]](actual, expr["value"])
@@ -127,11 +135,11 @@ class RuleSet(BaseModel):
             raise ValueError("Rule IDs must be unique")
         return self
 
-    def validate_fields(self, fields: dict[str, Fact]):
+    def validate_fields(self, fields: dict[str, Fact], *, check_literal=None):
         for rule in self.rules:
             if rule.when is not None:
-                _validate(rule.when, fields, f"{rule.id}.when")
-            _validate(rule.require, fields, f"{rule.id}.require")
+                _validate(rule.when, fields, f"{rule.id}.when", check_literal=check_literal)
+            _validate(rule.require, fields, f"{rule.id}.require", check_literal=check_literal)
         return self
 
     @cached_property
