@@ -62,11 +62,11 @@ def parser():
     root = Parser(prog="p2o", description="Build ontologies and run evidence-backed checks locally.", allow_abbrev=False)
     root.add_argument("--version", action="version", version=f"p2o {_version()}")
     actions = root.add_subparsers(required=True, dest="action")
-    register_ontology(actions, Once)
     check = actions.add_parser(
         "check", help="Evaluate one or more records against one snapshot.", allow_abbrev=False,
     )
     capabilities = check.add_subparsers(required=True, dest="capability")
+    register_ontology(actions, capabilities, Once)
     returns = capabilities.add_parser(
         "return-eligibility", help="Check return eligibility for order lines.",
         description="Read local files, an existing SQLite snapshot or an installed workspace.",

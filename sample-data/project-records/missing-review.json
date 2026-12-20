@@ -1,0 +1,5 @@
+{
+  "remove_relations": [
+    {"type": "REVIEWS", "id": "R4"}
+  ]
+}

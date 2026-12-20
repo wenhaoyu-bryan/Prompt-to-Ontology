@@ -1,5 +1,7 @@
 # Change a decision with JSON
 
+For a user-defined SQLite ontology, [declare a named decision](ontology-cli.md#run-a-decision). Its `policy` uses the same `p2o.rules.v1` format below. The ontology supplies its own field bindings through JSON.
+
 A package can add requirements to the built-in checks. Use a copy of the package to preview edits, keep the acceptance tests independent and compare two decisions at the same time. The examples below use the [local CLI](cli.md). Run them from the project root in one shell.
 
 ## Give a coding agent a task
@@ -20,7 +22,7 @@ Look at `file`, `format`, `groups` and `fields`. Each field includes its type, m
 | `return-eligibility` | `sku`, `policy_id`, `final_sale_at_purchase`, `return_window_days`, `elapsed_days` |
 | `release-readiness` | `repository`, `version`, `required_check_count`, `ci_attempt`, `capture_age_minutes` |
 
-`elapsed_days` and `capture_age_minutes` retain fractions. The GitHub adapter exposes the attempt only for a matching main push run. An absent delivery or matching run leaves the corresponding value unknown. New sources, joins or derived facts require an adapter change.
+`elapsed_days` and `capture_age_minutes` retain fractions. The GitHub adapter exposes the attempt only for a matching main push run. An absent delivery or matching run leaves the corresponding value unknown. The two built-in packages require an adapter change to expose additional derived facts.
 
 ## Compare two rule sets before installing
 

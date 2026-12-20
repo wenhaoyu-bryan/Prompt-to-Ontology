@@ -8,6 +8,7 @@
 
 - [Local CLI](cli.md) installs, tests, replaces and rolls back Retail Returns and Release Readiness in separate workspaces.
 - [Shared package checks](shared-workspaces.md) let the browser and MCP verify the same approved revision as the CLI.
+- [Graph Explorer screenshots](../media/README.md#retail-returns-in-graph-explorer) follow a decision from a rule to the model, source records and missing evidence.
 - [JSON decision rules](decision-rules.md) show a coding agent how to discover fields, change package conditions and review decisions with evidence.
 - [Release Readiness](../sample-data/release-readiness/) explains why a specific GitHub commit passed CI and still had no new version to publish.
 - [Local Docker setup](local-docker-setup.md) covers prerequisites, model configuration, and troubleshooting.
@@ -17,6 +18,18 @@
 ## Build an ontology and import data
 
 - [Create a local ontology with the CLI](ontology-cli.md) covers typed JSON, citation checks, SQLite queries and rollback with a synthetic project brief.
+- [Explore an unfamiliar workspace](ontology-cli.md#explore-an-unfamiliar-workspace) starts with the workspace name, discovers objects and rules and finds a cited path between two records.
+- [Analyze decision impact](ontology-cli.md#analyze-decision-impact) checks all subjects, locates missing evidence and compares proposed changes or retained snapshots.
+- [Repair missing evidence](evidence-repair.md) searches local sources, previews a selection of individual repairs and records human approvals. Recheck deferred items as evidence changes.
+- [Diagnose a gap](evidence-repair.md#diagnose-the-cause) distinguishes missing sources or links from suspected binding and rule issues. Trial each pending choice independently.
+- [Compare rule alternatives](rule-options.md) explains why two reviewers can produce different verdicts, how to find counterexamples and how a human records a preference.
+- [Test a tie](rule-options.md#test-a-tie) generates synthetic boundary cases and checks the options against independent answers.
+- [Publish a local rule version](rule-options.md#publish-a-local-rule-version) saves reviewed rules with their acceptance cases and checks later edits for regressions.
+- [Review a business requirement change](rule-options.md#review-a-business-requirement-change) checks which failed cases a new policy explains and which still block publication.
+- [Discover requirements in documents](rule-options.md#discover-requirements-in-documents) extracts cited drafts from text and SOPs, then registers individual requirements after review.
+- [Triage requirements](requirement-triage.md) groups equivalent clauses, checks possible conflicts and submits a local queue for human review.
+- [Monitor source changes](rule-options.md#monitor-source-changes) follows cited text to the affected rules, historical questions and simulated links.
+- [Check a project against a JSON policy](ontology-cli.md#run-a-decision) follows delivery and acceptance links, compares two proposed changes and rechecks the original snapshot.
 - [Ontology kernel](graph/ontology-kernel.md) describes the graph workbench model. The [Pet Food YAML definitions](../ontology/pet_food/) are a working example.
 - [Assisted build](assisted-build.md) covers schema design drafts, field mapping, and verification. See the [data pipeline](import/data-pipeline.md) and [graph payload reference](ready-data-contract.md) for the Pet Food workbench.
 - [Object CSV upload](import/custom-csv-upload.md) and [relationship CSV upload](import/relationship-csv-upload.md) describe how to bring in your own records.
