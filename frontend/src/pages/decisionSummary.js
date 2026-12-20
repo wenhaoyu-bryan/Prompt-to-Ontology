@@ -45,6 +45,11 @@ export function reasonLabel(code, zh) {
 }
 
 const fields = {
+  returnable_item: ["Item eligibility", "商品可退性"], delivered_by_request: ["Request after delivery", "申请晚于或等于签收时间"],
+  return_window: ["Base window", "基础退货期限"], delivered_at: ["Delivered", "签收时间"],
+  deadline_at: ["Deadline", "截止时间"], requested_at: ["Requested", "申请时间"],
+  main_head: ["Branch head", "分支最新提交"], protected_checks: ["Protected checks", "保护检查"],
+  unused_version: ["Unused version", "版本未占用"], main_push_ci: ["Push CI", "推送检查"],
   delivery_event: ["Delivery record", "签收记录"],
   effective_from: ["Effective from", "生效时间"], final_sale_excluded: ["Exclude final sale", "排除不可退商品"],
   branch: ["Branch", "分支"], workflow: ["Workflow", "工作流"], required_checks: ["Required checks", "必要检查"],

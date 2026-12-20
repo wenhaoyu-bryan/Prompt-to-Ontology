@@ -44,7 +44,7 @@ cd backend
 python -m uvicorn main:app --host 127.0.0.1 --port 8765 --lifespan off
 ```
 
-This focused preview skips graph startup. Use the regular Compose setup for the full graph application. Compose does not mount your CLI home.
+This focused preview skips Neo4j startup. It can still read graph views backed by the CLI's SQLite workspaces. Use the regular Compose setup for the full graph application. Compose does not mount your CLI home.
 
 In terminal 2, start the local browser app. Its development server proxies API requests to the loopback backend.
 
@@ -143,6 +143,24 @@ p2o check return-eligibility --workspace shop --approved --line LINE-B --line LI
 ```
 
 Reopen the copied link. It still shows the earlier 14-day decision. **Compare with approved** shows both results. **Check approved version** switches to the approved inputs. LINE-B now qualifies, LINE-C still lacks delivery evidence, and both interfaces report the same evidence IDs as the CLI. A [configured rule](decision-rules.md) adds its evaluation trace to the result.
+
+## Browse graph views
+
+Open [the model](http://127.0.0.1:5173/graph?workspace=shop&view=model) to inspect field mappings and relationship definitions. In [object relationships](http://127.0.0.1:5173/graph?workspace=shop&view=objects&node=LINE-B&node_type=OrderLine), expand a neighbor or select an edge to see its evidence. The global graph shows the full set of instances.
+
+For a [decision trace](graph/graph-views.md), open the trace from a package check, or choose an object and UTC time in the graph. The checklist shows executed checks. The path highlights the evidence for a selected check. Compare approved snapshots at the same time for the same subject. A comparison does not select a new approval. Use the rule proposal workflow above to try an unpublished draft. Copy the graph link to keep the pinned inputs, view and comparison.
+
+To inspect an ontology authored through the CLI, [apply the project records](ontology-cli.md#try-the-complete-workflow). Start the backend with that same absolute `P2O_HOME`. Set the following variables from the repository root before changing into `backend`.
+
+```sh
+export P2O_GRAPH_ONTOLOGIES=pilot
+# Optional. Permit excerpts from the local documents used by this workspace.
+export P2O_GRAPH_SOURCE_ROOTS="$(jq -cn --arg dir "$PWD/sample-data/project-records" '{pilot:$dir}')"
+```
+
+Open [project P1](http://127.0.0.1:5173/graph?workspace=pilot&view=objects&node=P1&node_type=Project) and select its ownership link. Excerpts require a matching source digest. An ontology without a configured evaluator still has model and relationship views. It cannot produce a decision trace.
+
+`GET /api/runtime/graph-ontologies` lists the explicitly enabled CLI ontologies. Use distinct names for package and ontology workspaces. `GET /api/runtime/graph` reads a complete snapshot, including object properties and evidence, for each requested workspace. Package views use approved history. Authored ontologies use applied snapshots and require the separate opt-in above. Only share workspaces you trust local clients to read in full. This local viewer loads the graph in memory.
 
 ## Interface and limits
 

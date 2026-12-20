@@ -171,6 +171,12 @@ class PackageWorkspace:
             raise WorkspaceError("Installed package inputs are missing")
         return self.package_type.restore(record, ref.metadata, self.store, db, subject_ids)
 
+    def approved_package(self, db, snapshot_id=None, subject_ids=()):
+        revision = self.workspace.approved(db, snapshot_id=snapshot_id)
+        if revision is None:
+            raise ApprovalRequired("No revision approved for sharing in this workspace")
+        return self._load(db, revision=revision, subject_ids=subject_ids)
+
     def inspect(self, *, test: bool):
         with self.workspace.reader() as db:
             package = self._load(db)
@@ -209,10 +215,7 @@ class PackageWorkspace:
         def resolve(pin):
             with self.workspace.reader() as db:
                 if approved:
-                    revision = self.workspace.approved(db, snapshot_id=pin)
-                    if revision is None:
-                        raise ApprovalRequired("No revision approved for sharing in this workspace")
-                    package = self._load(db, revision=revision, subject_ids=request.subject_ids)
+                    package = self.approved_package(db, pin, request.subject_ids)
                 else:
                     package = self._load(db, snapshot_id=pin, subject_ids=request.subject_ids)
                 return package.bind()

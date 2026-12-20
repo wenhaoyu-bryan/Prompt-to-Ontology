@@ -55,14 +55,24 @@ def source_reader(root: Path):
     return read
 
 
-def requirement_excerpt(citation, root: Path):
-    """Return the exact cited text for local review. Persist only its location and digest."""
-    text = _lines(citation, source_reader(root))
+def verified_excerpt(citation, read, *, label=None):
+    """Read and verify the same range before returning any text to a caller."""
+    text = _lines(citation, read)
     if not text:
+        if label is not None:
+            raise ValueError(f"Empty or invalid evidence range for {label}")
         raise ValueError("Empty or invalid requirement citation")
     actual = sha256(text.encode()).hexdigest()
-    if citation.sha256 and citation.sha256 != actual:
+    if citation.sha256 is not None and citation.sha256 != actual:
+        if label is not None:
+            raise ValueError(f"Evidence changed for {label} at {citation.locator}")
         raise ValueError("Requirement source changed. Review the original text again")
+    return text, actual
+
+
+def requirement_excerpt(citation, root: Path):
+    """Return the exact cited text for local review. Persist only its location and digest."""
+    text, actual = verified_excerpt(citation, source_reader(root))
     return text, citation.model_copy(update={"sha256": actual})
 
 
@@ -73,11 +83,7 @@ def verify_sources(rows, root: Path, *, pin=False):
         if not row.evidence:
             raise ValueError(f"{row.type}/{row.id} needs evidence for source verification")
         for item in row.evidence:
-            digest = line_digest(item, read)
-            if digest is None:
-                raise ValueError(f"Empty or invalid evidence range for {row.type}/{row.id}")
-            if item.sha256 is not None and item.sha256 != digest:
-                raise ValueError(f"Evidence changed for {row.type}/{row.id} at {item.locator}")
+            _, digest = verified_excerpt(item, read, label=f"{row.type}/{row.id}")
             if pin:
                 item.sha256 = digest
             checked += 1

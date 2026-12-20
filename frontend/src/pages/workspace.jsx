@@ -9,6 +9,7 @@ import {
   readWorkspaceContext, RETAIL_ONTOLOGY, useRetailWorkspace, workspacePath, workspaceReturnLocation,
 } from "../providers/workspaceContext";
 
+import { useWorkspaceRead } from "../providers/workspaceRuntime";
 import "./decisionEvidence.css";
 
 const { Text, Title } = Typography;
@@ -37,6 +38,7 @@ export default function WorkspaceHome() {
   const saveInFlight = useRef(false);
   const { shared, recentChecks } = useOutletContext();
   const packages = shared.data?.workspaces || [];
+  const graphs = useWorkspaceRead("/runtime/graph-ontologies");
   const createLabel = zh ? "新建本体" : "New ontology";
 
   function showCreate() {
@@ -78,6 +80,16 @@ export default function WorkspaceHome() {
       </div>
       {shared.error && <Alert type="warning" title={zh ? "无法获取共享工作区" : "Shared workspaces unavailable"}
         action={<Button onClick={shared.retry}>{zh ? "重试" : "Retry"}</Button>} />}
+      {graphs.data?.ontologies?.length > 0 && <section className="shared-workspaces">
+        <h2>{zh ? "CLI 本体" : "CLI ontologies"}</h2>
+        {graphs.data.ontologies.map(name => <div key={name} className="shared-workspace-row">
+          <strong>{name}</strong>
+          <Space size="middle">
+            <Link to={"/graph?workspace=" + encodeURIComponent(name) + "&view=model"}>{zh ? "模型" : "Model"}</Link>
+            <Link to={"/graph?workspace=" + encodeURIComponent(name) + "&view=objects"}>{zh ? "对象关系" : "Objects"}</Link>
+          </Space>
+        </div>)}
+      </section>}
       {packages.length > 0 && <section className="shared-workspaces">
         <div className="decision-heading">
           <h2>{zh ? "CLI 共享工作区" : "Shared CLI workspaces"}</h2>
@@ -88,6 +100,7 @@ export default function WorkspaceHome() {
           {entry.error ? <small>{entry.error === "approval_required"
             ? (zh ? "等待 CLI 审核" : "Awaiting CLI approval") : (zh ? "不可用" : "Unavailable")}</small> :
             <Space wrap size="middle">
+              <Link to={"/graph?workspace=" + encodeURIComponent(entry.workspace) + "&view=model"}>{zh ? "查看图谱" : "View graph"}</Link>
               {entry.reviews_enabled && <Link to={"/workspace/check?workspace=" + entry.workspace + "&view=reviews"}>{zh ? "规则审核" : "Rule reviews"}</Link>}
               {entry.reviews_enabled && <Link to={"/workspace/check?workspace=" + entry.workspace + "&view=versions"}>{zh ? "版本记录" : "Revisions"}</Link>}
               <Link to={"/workspace/check?workspace=" + entry.workspace}>

@@ -18,11 +18,11 @@ from p2o.runtime import adapter_for, check_workspace, parse_utc, workspace_json
 from p2o.workspace import ApprovalRequired, Workspace, WorkspaceError
 
 
-def shared_names() -> set[str]:
+def shared_names(setting="P2O_SHARED_WORKSPACES") -> set[str]:
     # Never discover files in an implicit CLI home, even if an allowlist was set.
     if not Path(os.getenv("P2O_HOME", "")).is_absolute():
         return set()
-    names = (item.strip() for item in os.getenv("P2O_SHARED_WORKSPACES", "").split(","))
+    names = (item.strip() for item in os.getenv(setting, "").split(","))
     return {name for name in names if Workspace.valid_name(name)}
 
 
@@ -32,7 +32,7 @@ def local_only(request: Request, response: Response):
     response.headers["Cache-Control"] = "no-store"
     if len(request.query_params.multi_items()) != len(request.query_params):
         raise HTTPException(422, "duplicate_parameter")
-    if not shared_names():
+    if not shared_names() and not shared_names("P2O_GRAPH_ONTOLOGIES"):
         return
     origin = request.headers.get("origin")
     loopback = {"localhost", "127.0.0.1", "::1"}
