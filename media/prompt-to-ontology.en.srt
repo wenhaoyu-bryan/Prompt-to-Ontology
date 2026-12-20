@@ -1,0 +1,107 @@
+1
+00:00:00,080 --> 00:00:05,900
+Build an ontology that explains which
+items I can return 20 days after delivery.
+
+2
+00:00:06,050 --> 00:00:09,020
+Give a coding agent one prompt and four files.
+
+3
+00:00:09,150 --> 00:00:11,900
+A shared order ID links each item to its order.
+
+4
+00:00:12,080 --> 00:00:15,200
+The agent maps one table to two object types.
+
+5
+00:00:15,320 --> 00:00:17,480
+Only a delivery starts the return window.
+
+6
+00:00:17,540 --> 00:00:19,950
+The agent writes the rules in model.json.
+
+7
+00:00:20,030 --> 00:00:23,870
+The CLI previews the model before saving it.
+
+8
+00:00:24,020 --> 00:00:26,050
+Apply the model locally.
+
+9
+00:00:26,180 --> 00:00:28,900
+The CLI validates 20 objects and 18 links.
+
+10
+00:00:29,100 --> 00:00:32,250
+The model shows what each type can connect to.
+
+11
+00:00:32,410 --> 00:00:36,900
+Each order uses the policy
+in effect at purchase.
+
+12
+00:00:37,050 --> 00:00:41,370
+Expand one order to find its policy, RET-02.
+
+13
+00:00:41,530 --> 00:00:43,830
+The lamp shipped on November 14.
+
+14
+00:00:43,980 --> 00:00:45,950
+It arrived on November 16.
+
+15
+00:00:46,100 --> 00:00:48,780
+Run the same day-20 check on three items.
+
+16
+00:00:48,910 --> 00:00:51,940
+One passes. One fails. One needs more evidence.
+
+17
+00:00:52,100 --> 00:00:54,780
+Why did LINE-B fail? Follow the links.
+
+18
+00:00:54,920 --> 00:00:57,370
+Its order points to a 14-day policy.
+
+19
+00:00:57,530 --> 00:00:59,950
+Day 20 is six days late.
+
+20
+00:01:00,030 --> 00:01:03,550
+Preview a 21-day window for the same item.
+
+21
+00:01:03,740 --> 00:01:07,890
+The preview passes. The saved
+policy stays at 14 days.
+
+22
+00:01:08,080 --> 00:01:11,040
+An agent queries the retail package over MCP.
+
+23
+00:01:11,160 --> 00:01:13,930
+It cites the same delivery record.
+
+24
+00:01:14,040 --> 00:01:17,250
+LINE-C has a shipment but no delivery record.
+
+25
+00:01:17,430 --> 00:01:19,920
+The answer stays unknown.
+
+26
+00:01:20,150 --> 00:01:24,600
+Prompt-to-Ontology. Build the
+model. Trace the decision.

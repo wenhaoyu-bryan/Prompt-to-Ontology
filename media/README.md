@@ -1,5 +1,27 @@
 # Product screenshots and recordings
 
+## Building an ontology with the CLI
+
+**Prompt-to-Ontology [v0.6.0](https://github.com/wenhaoyu-bryan/Prompt-to-Ontology/tree/c60226920027bbc1476bfca889b7fbda4a884136) · 1:25 · English · 1080p** · [Open MP4](https://github.com/user-attachments/assets/749f8fec-b160-4c6a-aa73-3a7224707815) · [English captions](prompt-to-ontology.en.srt)
+
+> Build an ontology that explains which items I can return 20 days after delivery.
+
+https://github.com/user-attachments/assets/749f8fec-b160-4c6a-aa73-3a7224707815
+
+| Start | What to look for |
+| --- | --- |
+| 0:00 | A coding agent reads the prompt and [four synthetic files](../sample-data/retail-returns/). A shared order ID connects each item to its order. |
+| 0:12 | The agent models shipments and deliveries as separate types. Only delivery starts the return window. |
+| 0:20 | The [CLI](../docs/ontology-cli.md) previews and applies the agent’s model, then validates 5 object types, 4 link types, 20 objects and 18 links. |
+| 0:29 | The model graph shows allowed relationships. The object graph connects an order to the policy in effect at purchase. |
+| 0:46 | The same day-20 check returns three outcomes. The evidence for `LINE-B` leads to a 14-day policy. |
+| 1:00 | A 21-day preview changes the result and leaves the saved policy intact. |
+| 1:08 | An agent queries the built-in retail package over MCP. The final case shows why `LINE-C` stays unknown. |
+
+The graph footage shows the custom workspace built for the film. The decision trace and policy comparison animate actual CLI responses. The MCP segment uses the separate built-in package from the [quick start](../README.md#quick-start). Both use the same public inputs.
+
+The video combines accelerated terminal input, edited browser captures, English on-screen text and an original instrumental score.
+
 ## Retail Returns in Graph Explorer
 
 These captures show the running application with the [public sample](../sample-data/retail-returns/) at `2026-12-06T12:00:00Z`. [Open the walkthrough](../README.md#trace-a-decision-to-its-sources) · [查看中文说明](../README.zh-CN.md#从判定追到原始记录)
