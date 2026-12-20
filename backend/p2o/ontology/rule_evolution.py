@@ -41,7 +41,7 @@ class Expectation(Model):
                 and (self.version is None or (self.version, self.question_id) == (row["version"], row["question_id"])))
 
 
-class Requirement(Model):
+class Reference(Model):
     format: Literal["p2o.requirement.v1"]
     id: RecordId
     revision: int = Field(ge=1)
@@ -49,11 +49,13 @@ class Requirement(Model):
     field: FieldName
     statement: RecordId
     citation: Evidence
+
+
+class Requirement(Reference):
     expectations: list[Expectation] = Field(min_length=1, max_length=256)
 
 
-def _pin(request, root, definition, entries):
-    req = Requirement.model_validate(request)
+def pin(req, root, definition, entries):
     if req.decision != definition.name or req.field not in definition.bindings:
         raise ValueError("The requirement must name the proposed decision and one of its fields")
     for release in entries:
@@ -161,7 +163,7 @@ def plan(db, conn, before, original, definition, *, requirement=None, root=None)
     if name not in original.decisions or definition.subject_type != original.decisions[name].subject_type:
         raise ValueError("Propose an edit to one existing decision with the same subject type")
     entries = rule_history.load(db.ws, conn)
-    request = _pin(requirement, root, definition, entries) if requirement is not None else None
+    request = pin(Requirement.model_validate(requirement), root, definition, entries) if requirement is not None else None
     current = original.decisions[name]
     outside = request is not None and _outside_scope(current, definition, request.field)
     candidate, _, snapshot = _propose(original, Changes(decisions=[definition]), None)

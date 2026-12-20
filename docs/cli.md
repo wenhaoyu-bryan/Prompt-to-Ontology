@@ -12,6 +12,8 @@ Run [`p2o repair test`](rule-options.md#test-a-tie) with the comparison and its 
 
 Use [`repair publish --dry-run`](rule-options.md#publish-a-local-rule-version) to preview a local release of one decision with its answered questions. `ontology releases` lists its history. `ontology regress FILE` tests a proposal against frozen examples. `ontology publish --dry-run` previews a later edit using inherited suites. Only the reviewer confirms publication in a terminal.
 
+Start with [`p2o ontology audit-sources --workspace NAME --source-root DIR --json`](rule-options.md#monitor-source-changes) when source material changes. For continuous checks, add `--watch 30`. The foreground process prints one JSON line per changed report. Check `untracked` for coverage gaps. An owner can register a citation for an existing tested field with `ontology track`.
+
 If a policy changed, use [`ontology evolve FILE`](rule-options.md#review-a-business-requirement-change) to explain the differences. Add `--requirement REQUEST --source-root DIR` to propose new answers from a cited revision. Check `state` even on exit 0. An agent may preview a complete report with `ontology publish FILE --proposal REPORT --requirement REQUEST --source-root DIR --reason TEXT --dry-run` in the same workspace.
 
 Use [`p2o repair propose`](evidence-repair.md) to look up missing links or properties in local sources. [`p2o repair select`](evidence-repair.md#review-individual-items) previews the combined effect of individual choices. Hand the saved selection to a human for confirmation. Use `p2o repair history` to inspect the receipt and `p2o repair resume` to revisit pending items.

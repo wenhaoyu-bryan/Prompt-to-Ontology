@@ -13,11 +13,18 @@ def resolve_source(path):
         raise ValueError("Could not resolve source path") from None
 
 
-def _lines(citation, read):
+def line_range(citation):
     match = re.fullmatch(r"L([1-9][0-9]*)(?:-L([1-9][0-9]*))?", citation.locator)
     if not match:
         raise ValueError("Use L3 or L3-L5 for --source-root")
     first, last = int(match[1]), int(match[2] or match[1])
+    if last < first:
+        raise ValueError("Invalid evidence range")
+    return first, last
+
+
+def _lines(citation, read):
+    first, last = line_range(citation)
     lines = read(citation.source)
     text = "\n".join(lines[first - 1:last])
     if last > len(lines) or not text.strip():
@@ -30,7 +37,7 @@ def line_digest(citation, read):
     return sha256(text.encode()).hexdigest() if text else None
 
 
-def _reader(root: Path):
+def source_reader(root: Path):
     root = resolve_source(root)
     if not root.is_dir():
         raise ValueError("Expected a directory for --source-root")
@@ -50,7 +57,7 @@ def _reader(root: Path):
 
 def requirement_excerpt(citation, root: Path):
     """Return the exact cited text for local review. Persist only its location and digest."""
-    text = _lines(citation, _reader(root))
+    text = _lines(citation, source_reader(root))
     if not text:
         raise ValueError("Empty or invalid requirement citation")
     actual = sha256(text.encode()).hexdigest()
@@ -60,7 +67,7 @@ def requirement_excerpt(citation, root: Path):
 
 
 def verify_sources(rows, root: Path, *, pin=False):
-    read = _reader(root)
+    read = source_reader(root)
     checked = pinned = 0
     for row in rows:
         if not row.evidence:

@@ -9,6 +9,7 @@ from pydantic import TypeAdapter
 from ..workspace import ApprovalRequired, WorkspaceError
 from . import repair_log, rule_cases, rule_evolution, rule_history, rule_options, rule_review, rule_tests
 from .evaluation import Evaluator, VERSION
+from .explore import rule_fields
 from .impact import compare
 from .model import Changes, RecordId, canonical
 from .repair_selection import digest
@@ -32,7 +33,8 @@ def _overlay(original, evidence):
 
 def _freeze(active, root, selection, report, group, answers):
     """Freeze inputs once. Future tests do not need the source files, generator or option predictions."""
-    _, evidence = rule_options.simulate(active, root, selection, set(report["pending_item_ids"]))
+    pending = set(report["pending_item_ids"])
+    _, evidence = rule_options.simulate(active, root, selection, pending)
     if evidence.source.snapshot_id != report["evidence_snapshot_id"]:
         raise WorkspaceError("Evidence changed while preparing the rule release")
     definitions = {"keep": active.data.decisions[group["decision"]]}
@@ -42,14 +44,25 @@ def _freeze(active, root, selection, report, group, answers):
     expected = {q["question_id"]: q["expected"] for q in answers["items"]}
     cases = []
     suite = group["acceptance"]
-    for question, _, delta in rule_cases.trials(evidence, group, definitions, suite["subjects"], Counter()):
+    # Store source pins separately from synthetic inputs. A pending link never becomes a fact.
+    links = {(i["record"]["type"], i["record"]["id"]): dict(item_id=i["item_id"], evidence=i["evidence"],
+                                                          question_ids=[])
+             for i in selection["items"] if i["item_id"] in pending and i["action"] == "add_relation"}
+    binding = definitions["keep"].bindings[group["field"]]
+    for question, graph, delta in rule_cases.trials(evidence, group, definitions, suite["subjects"], Counter()):
         key = question["question_id"]
         if not expected.get(key):
             raise WorkspaceError("Missing expectation for a release fixture")
+        if links:
+            subject = question["subject_type"], question["subject_id"]
+            used = {edge.key for _, path, _ in graph.walk(subject, binding) for edge in path}
+            for link in used & links.keys():
+                links[link]["question_ids"].append(key)
         cases.append(dict(question, expected=expected[key], delta=delta.data()))
     if not cases or [q["question_id"] for q in cases] != [q["question_id"] for q in suite["questions"]]:
         raise WorkspaceError("Cannot reproduce the reviewed question set")
-    return dict(synthetic=True, overlay=_overlay(active.data, evidence.data), questions=cases)
+    return dict(synthetic=True, overlay=_overlay(active.data, evidence.data), questions=cases,
+                pending_links=[r for r in links.values() if r["question_ids"]])
 
 
 def _decision(change):
@@ -66,7 +79,8 @@ def _publish(db, conn, before, original, definition, suite, origin, reviewer, re
     if not suite:
         if not any(r["decision"] == name for r in entries):
             raise ApprovalRequired("Use repair publish with a complete answer sheet to start testing this decision")
-        if canonical(definition.model_dump()) == canonical(original.decisions[name].model_dump()):
+        unchanged = canonical(definition.model_dump()) == canonical(original.decisions[name].model_dump())
+        if unchanged and origin["kind"] != "source_review":
             raise ValueError("No change to the published decision")
     data, _, snapshot = _propose(original, Changes(decisions=[definition]), None)
     after = View.from_record(snapshot)
@@ -122,6 +136,24 @@ def from_comparison(db, root, selection, report, answers, option_id, *, reviewer
                                          "pending_item_ids", "counts", "requested_at")}
         origin.update(option_id=option_id, kind=option["kind"], field=group["field"])
         return _publish(db, conn, before, original, definition, suite, origin, reviewer, reason, confirmed_id)
+
+
+def track(db, root, reference, *, reviewer, reason, confirmed_id=None):
+    """Record a reviewed source baseline without changing rules, cases or evidence."""
+    request = rule_evolution.Reference.model_validate(reference)
+    with (db.ws.reader() if confirmed_id is None else db._write()) as conn:
+        before = db._current(conn, None)
+        original = before.load(conn)
+        definition = original.decisions.get(request.decision)
+        if definition is None or not any(request.field in rule_fields(r) for r in definition.policy.rules):
+            raise ValueError("Track a field used by an existing rule")
+        entries = rule_history.load(db.ws, conn)
+        request = rule_evolution.pin(request, root, definition, entries)
+        if not any(q["field"] == request.field for e in entries if e["decision"] == request.decision
+                   for q in (e["suite"] or {}).get("questions", [])):
+            raise ApprovalRequired("Publish acceptance cases for this field before tracking its source")
+        origin = dict(kind="source_review", requirement=request.data(), semantics_checked=False)
+        return _publish(db, conn, before, original, definition, None, origin, reviewer, reason, confirmed_id)
 
 
 def evolve(db, change, *, requirement=None, root=None):

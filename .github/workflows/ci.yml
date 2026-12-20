@@ -77,6 +77,9 @@ jobs:
           evolution = cli("ontology", "evolve", "records/decisions.json", "--workspace", "pilot")
           assert evolution["classification"] == "no_tests" and evolution["state"] == "blocked"
           assert evolution["adjustments"] == [] and evolution["live"]["summary"]["total"] > 0
+          audit = cli("ontology", "audit-sources", *local, "--evidence-root", "records")
+          assert audit["state"] == "no_requirements" and audit["untracked"]
+          assert audit["evidence"]["counts"] == {"unchanged": 10}
           subject = ("--decision", "delivery-ready", "--id", "P1", "--at", "2026-03-20T00:00:00Z")
           check = ("check", "ontology", "--workspace", "pilot", *subject)
           passed = cli(*check)["decisions"][0]

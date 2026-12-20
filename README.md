@@ -89,6 +89,8 @@ A reviewer can [publish the rule and its acceptance cases together](docs/rule-op
 
 **Did the business policy change?** [`p2o ontology evolve`](docs/rule-options.md#review-a-business-requirement-change) compares both rules against both sets of answers. It proposes specific amendments from a cited requirement. Unexplained failures still block publication. Only a reviewer can activate the revised rule and answers together.
 
+**When a source changes**, [`p2o ontology audit-sources`](docs/rule-options.md#monitor-source-changes) traces tracked clauses to the rules and test cases that need review. Use `--watch 30` for local monitoring. The agent can prepare an amendment and preview its impact while the current decision stays active.
+
 [Try the missing review example](docs/evidence-repair.md#try-it-offline) in an isolated workspace. Recovering a review can reveal a rejection.
 
 ### Run a business package

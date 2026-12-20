@@ -9,7 +9,7 @@ import sys
 from ..execution import SnapshotRequestError
 from ..runtime import parse_utc
 from ..workspace import ApprovalRequired
-from . import diagnosis, repair, repair_log, rule_options, rule_publish, rule_review, rule_tests
+from . import diagnosis, repair, repair_log, requirement_audit, rule_options, rule_publish, rule_review, rule_tests
 from .evaluation import Query
 from .evidence import requirement_excerpt
 from .explore import Explorer
@@ -42,8 +42,9 @@ def register(actions, checks, once):
                        help="Maximum number of relation changes shown in a dry run (default 20).")
         return p
 
-    def sources(p):
-        p.add_argument("--source-root", action=once, type=Path, help="Verify cited UTF-8 lines under this directory.")
+    def sources(p, *, required=False):
+        p.add_argument("--source-root", action=once, type=Path, required=required,
+                       help="Verify cited UTF-8 lines under this directory.")
 
     def page(p):
         p.add_argument("--limit", action=once, type=int, help="Page size 1–1000, default 50.")
@@ -160,6 +161,17 @@ def register(actions, checks, once):
     command(ont, "describe", "Return the JSON Schema for a complete change.", workspace=False)
     command(ont, "show", "Show identifiers and counts.", pin=True)
     command(ont, "history", "List revisions and recent activations.")
+    p = command(ont, "track", "Review a requirement reference for a tested field without changing its answers.")
+    p.add_argument("file", help="One requirement reference without expectations.")
+    sources(p, required=True)
+    publication(p)
+    p = command(ont, "audit-sources", "Find changed requirement citations, dependent rules and cases to review.")
+    sources(p, required=True)
+    p.add_argument("--evidence-root", action=once, type=Path, help="Also inspect active fact and relation citations.")
+    p.add_argument("--excerpts", action="store_true", help="Include changed requirement lines as untrusted text.")
+    p.add_argument("--watch", action=once, type=int, metavar="SECONDS",
+                   help="Poll until interrupted, printing one JSON line on each change.")
+    p.set_defaults(handler=run_source_audit)
     for name, purpose in (("evolve", "Compare a rule edit with current answers and an optional cited requirement."),
                           ("publish", "Review a new version of one tested decision, inheriting every earlier suite.")):
         p = command(ont, name, purpose)
@@ -489,6 +501,20 @@ def _choose(db, args):
                               report["comparison_id"], args.reviewer, args.reason)
 
 
+def run_source_audit(args):
+    if args.watch is not None and not 1 <= args.watch <= 86400:
+        raise SnapshotRequestError("Choose a watch interval from 1 to 86400 seconds")
+    reports = requirement_audit.watch(Ontology(args.workspace), args.source_root, interval=args.watch,
+                                      evidence_root=args.evidence_root, excerpts=args.excerpts)
+    try:
+        for report in reports:
+            print(json.dumps(report, ensure_ascii=False, allow_nan=False, indent=None if args.watch or args.json else 2),
+                  flush=True)
+    except KeyboardInterrupt:
+        if args.watch is None:
+            raise
+
+
 def run_evolution(args):
     if (args.requirement is None) != (args.source_root is None) or args.file == args.requirement == "-":
         raise SnapshotRequestError("Pair --requirement with --source-root. Use stdin for only one input")
@@ -500,7 +526,7 @@ def run_evolution(args):
 def run_publish(args):
     db = Ontology(args.workspace)
     paths = [args.file] if args.action == "ontology" else [args.file, args.selection, args.answers]
-    if args.action == "ontology":
+    if args.operation == "publish" and args.action == "ontology":
         pins = (args.proposal, args.requirement, args.source_root)
         if any(x is not None for x in pins):
             if not all(pins):
@@ -513,6 +539,8 @@ def run_publish(args):
 
     def prepare(confirmed_id=None):
         options = dict(reviewer=args.reviewer, reason=args.reason, confirmed_id=confirmed_id)
+        if args.operation == "track":
+            return rule_publish.track(db, args.source_root, _input(args.file), **options)
         if args.action == "ontology":
             if args.proposal:
                 plan, request = _input(args.proposal), _input(args.requirement)
@@ -526,10 +554,12 @@ def run_publish(args):
     result = prepare()
     if not args.dry_run:
         print("Review the decision, expectations and live impact. This does not approve evidence.", file=sys.stderr)
-        if result.get("amendments"):
+        if result["origin"].get("requirement"):
             citation = Evidence.model_validate(result["origin"]["requirement"]["citation"])
             excerpt, _ = requirement_excerpt(citation, args.source_root)
-            print("Check these proposed answer changes against the cited text (untrusted data).", file=sys.stderr)
+            if args.operation == "track":
+                print("Confirm that the rule and every existing answer still apply.", file=sys.stderr)
+            print("Check the requirement against the cited text (untrusted data).", file=sys.stderr)
             print(json.dumps(excerpt, ensure_ascii=False), file=sys.stderr)
         print(json.dumps(result, ensure_ascii=False, indent=2), file=sys.stderr)
         phrase = "publish " + result["release_id"][:12]

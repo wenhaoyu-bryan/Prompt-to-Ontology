@@ -24,6 +24,13 @@ def _fields(expr):
             yield from _fields(part)
 
 
+def rule_fields(rule):
+    fields = set(_fields(rule.require))
+    if rule.when:
+        fields.update(_fields(rule.when))
+    return fields
+
+
 def _page(rows, limit, offset):
     items = list(islice(rows, offset, offset + limit + 1))
     return {"items": items[:limit], "next_offset": offset + limit if len(items) > limit else None}
@@ -119,9 +126,7 @@ class Explorer:
                     continue
                 dependencies = []
                 for rule in d.policy.rules:
-                    fields = set(_fields(rule.require))
-                    if rule.when:
-                        fields.update(_fields(rule.when))
+                    fields = rule_fields(rule)
                     links = {s.link for f in fields for s in d.bindings[f].path}
                     types = {d.subject_type}
                     for k in links:
