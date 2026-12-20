@@ -7,6 +7,8 @@
 ## Run a scenario
 
 - [Local CLI](cli.md) installs, tests, replaces and rolls back Retail Returns and Release Readiness in separate workspaces.
+- [Shared package checks](shared-workspaces.md) let the browser and MCP verify the same approved revision as the CLI.
+- [JSON decision rules](decision-rules.md) show a coding agent how to discover fields, change package conditions and review decisions with evidence.
 - [Release Readiness](../sample-data/release-readiness/) explains why a specific GitHub commit passed CI and still had no new version to publish.
 - [Local Docker setup](local-docker-setup.md) covers prerequisites, model configuration, and troubleshooting.
 - [Retail Returns MCP](retail-returns-mcp.md) explains how to connect a coding agent, compare decisions, and recalculate from historical inputs. See the [Retail Returns sample data](../sample-data/retail-returns/).
@@ -14,6 +16,7 @@
 
 ## Build an ontology and import data
 
+- [Create a local ontology with the CLI](ontology-cli.md) covers typed JSON, citation checks, SQLite queries and rollback with a synthetic project brief.
 - [Ontology kernel](graph/ontology-kernel.md) describes the graph workbench model. The [Pet Food YAML definitions](../ontology/pet_food/) are a working example.
 - [Assisted build](assisted-build.md) covers schema design drafts, field mapping, and verification. See the [data pipeline](import/data-pipeline.md) and [graph payload reference](ready-data-contract.md) for the Pet Food workbench.
 - [Object CSV upload](import/custom-csv-upload.md) and [relationship CSV upload](import/relationship-csv-upload.md) describe how to bring in your own records.

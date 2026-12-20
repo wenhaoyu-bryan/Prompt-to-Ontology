@@ -185,7 +185,7 @@ function LegacyObjectsPage() {
             <Button size="small" type="text" aria-label={t('objects.viewDetail')} icon={<EyeOutlined />} onClick={e => { e.stopPropagation(); handleViewDetail(record); }} />
           </Tooltip>
           <Tooltip title={t('objects.viewGraph')}>
-            <Button size="small" type="text" aria-label={t('objects.viewGraph')} icon={<BranchesOutlined />} onClick={e => { e.stopPropagation(); navigate(`/graph?node=${encodeURIComponent(record.id)}`); }} />
+            <Button size="small" type="text" aria-label={t('objects.viewGraph')} icon={<BranchesOutlined />} onClick={e => { e.stopPropagation(); navigate(`/graph?view=objects&node=${encodeURIComponent(record.id)}`); }} />
           </Tooltip>
         </Space>
       ),

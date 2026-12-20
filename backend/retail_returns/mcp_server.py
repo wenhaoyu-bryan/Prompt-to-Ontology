@@ -18,16 +18,6 @@ class EligibilityToolResult(Eligibility):
     web_url: str
 
 
-server = MCPServer(
-    "Prompt-to-Ontology Retail Returns",
-    instructions="Check eligibility for an order line and open its web URL to inspect the evidence.",
-)
-
-
-@server.tool(
-    title="Check return eligibility",
-    annotations=ToolAnnotations(readOnlyHint=True, destructiveHint=False, openWorldHint=False),
-)
 async def check_return_eligibility(
     order_line_id: Key,
     requested_at: UtcTimestamp,
@@ -77,4 +67,20 @@ async def check_return_eligibility(
 
 
 def create_app():
+    shared = os.getenv("P2O_WORKSPACE_TOOLS") == "1"
+    server = MCPServer(
+        "Prompt-to-Ontology" if shared else "Prompt-to-Ontology Retail Returns",
+        instructions=(
+            "Use list_workspaces and check_workspace for named CLI packages. "
+            "check_return_eligibility always reads the separate retail demo."
+            if shared else "Check eligibility for an order line and open its web URL to inspect the evidence."
+        ),
+    )
+    annotations = ToolAnnotations(readOnlyHint=True, destructiveHint=False, openWorldHint=False)
+    server.tool(title="Check return eligibility", annotations=annotations)(check_return_eligibility)
+    if shared:
+        from workspace_runtime_mcp import check_workspace, list_workspaces
+
+        server.tool(title="List shared workspaces", annotations=annotations)(list_workspaces)
+        server.tool(title="Check a shared workspace", annotations=annotations)(check_workspace)
     return server.streamable_http_app(stateless_http=True, json_response=True)

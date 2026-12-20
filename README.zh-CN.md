@@ -2,7 +2,7 @@
 
 **[命令行快速开始](#快速开始)** · [在线体验](https://wenhaoyu-bryan.github.io/Prompt-to-Ontology/zh/) · [网页工作台](#网页工作台) · [接入 MCP](#coding-agent-接入) · [English](README.md)
 
-Prompt-to-Ontology 是一个开源本体工作台。用 `p2o` 在终端里执行规则，让 Coding Agent 拿到判定、适用政策和原始记录 ID。
+Prompt-to-Ontology 是一个开源本体工作台。Coding Agent 可以用 `p2o` 把整理好的 JSON [写入本地本体](docs/ontology-cli.md)，也可以执行业务包里的规则，追溯判定所依据的政策和原始记录。
 
 [![最新版本](https://img.shields.io/github/v/release/wenhaoyu-bryan/Prompt-to-Ontology?label=Latest%20release)](https://github.com/wenhaoyu-bryan/Prompt-to-Ontology/releases/latest)
 [![CI](https://github.com/wenhaoyu-bryan/Prompt-to-Ontology/actions/workflows/ci.yml/badge.svg?branch=main)](https://github.com/wenhaoyu-bryan/Prompt-to-Ontology/actions/workflows/ci.yml)
@@ -26,12 +26,39 @@ p2o check return-eligibility --data sample-data/retail-returns \
 
 给 Coding Agent 调用时，加上 `--json`，读取 `decisions` 中每一项的 `status`、`reason_code` 和 `evidence`。退出码 0 表示判定已完成。还可以[测试业务包、固定快照或检查 GitHub 发版条件](docs/cli.md)。
 
+### 用 Coding Agent 创建本地本体
+
+让 Agent 从文件夹里识别项目、人员、交付物、版本和验收记录，只建立有原文依据的关系。[样例文档](sample-data/project-records/brief.md)提到两个人，其中只有一人明确负责项目。
+
+```sh
+d=sample-data/project-records
+p2o ontology create pilot --schema "$d/schema.json"
+p2o facts import "$d/facts.jsonl" --workspace pilot --source-root "$d"
+p2o relations import "$d/relations.jsonl" --workspace pilot --source-root "$d"
+p2o validate --workspace pilot --source-root "$d" --json
+p2o relations list --workspace pilot --source-id P1 --type OWNED_BY --json
+```
+
+SQLite 在本机保存 6 个对象和 4 条关系，最后一条命令只查到负责人 `U1`。换成自己的资料时，让 Agent 先读 `p2o ontology describe --json`，再[一次性预览、核对出处、写入或回滚](docs/ontology-cli.md)，无需编写 Python 适配器。
+
 ### 运行一个业务包
 
 | 业务包 | 判定对象 | 通过 / 拒绝 / 证据不足 |
 | --- | --- | --- |
 | [电商退货](sample-data/retail-returns/README.zh-CN.md) | 指定 UTC 申请时间的一条订单明细 | `eligible` / `ineligible` / `unknown` |
 | [发版准备度](sample-data/release-readiness/) | Git 提交及采集到的 GitHub 证据 | `ready` / `blocked` / `unknown` |
+
+### 让 Coding Agent 调整规则
+
+试着给台灯增加一条 14 天的退货上限。Agent 可以先查可用字段，校验 JSON 草稿，再用同一批订单对比修改前后的判定。预览全程只读，业务包和已安装的工作区保持原样。
+
+```sh
+p2o rules describe return-eligibility --json
+p2o rules validate return-eligibility sample-data/rule-examples/retail-returns.json --json
+p2o rules preview sample-data/retail-returns --rules sample-data/rule-examples/retail-returns.json
+```
+
+5 条明细中，只有 `LINE-A` 从可退变成不可退。把额外上限调到 21 天，A 又可退。`LINE-B` 仍受购买时 14 天政策限制，`LINE-C` 仍缺签收记录。预览命令加上 `--json` 可查看每条规则读到的事实和判定依据。[两个业务包的规则示例](docs/decision-rules.md)还提供了 v0.5.0 发布前的真实记录，可以离线试算发版条件。
 
 ### 使用独立工作区
 
@@ -47,7 +74,7 @@ p2o package show --workspace shop-a
 
 退货样例覆盖 5 条明细。`package replace` 在切换版本前先跑新包的验收题。`package rollback` 可以恢复指定修订版。只想重算历史输入时，传入 `--snapshot-id` 和 `--evaluation-version` 即可，不会切换当前版本。[替换、固定快照和回滚](docs/cli.md#install-a-workspace) · [使用自己的 CSV](docs/retail-returns-mcp.md#use-your-own-orders)
 
-替换 CLI 工作区里的业务包不会更改网页或 MCP 使用的数据。
+**让其他 Agent 查询已审核的版本。** 本地替换业务包后，共享查询仍使用上次确认的版本。[配置业务包判定](docs/shared-workspaces.md)后，网页可对比历史结果，MCP 可以返回固定快照的证据链接。原有退货演示继续使用独立的数据库。
 
 ### 检查 GitHub 发版条件
 
@@ -86,6 +113,10 @@ docker compose up --build
 [样例数据](sample-data/retail-returns) · [本体设计笔记](https://github.com/wenhaoyu-bryan/Prompt-to-Ontology/wiki/从一笔退货判定理解本体设计)
 
 ## Coding Agent 接入
+
+**独立工作区。** [本机开启共享](docs/shared-workspaces.md)后，Agent 可以用 `list_workspaces` 和 `check_workspace` 查询退货和发版准备度，用 `p2o check … --workspace NAME --approved --json` 核对证据。Agent 可用 CLI [提交规则文件](docs/shared-workspaces.md#review-a-rule-proposal)，审核人在网页检查影响，再由本机维护者应用。MCP 只读。
+
+**退货演示。** 下面的默认配置开放原有的 `check_return_eligibility` 工具。
 
 在本地运行应用后，Coding Agent 可以通过只读 MCP 调用网页使用的同一套退货规则。工具会返回判定结果、政策版本、截止时间、来源记录 ID 和证据链接。在线 Demo 展示预先计算的样例结果。
 

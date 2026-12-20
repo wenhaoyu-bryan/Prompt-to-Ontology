@@ -9,6 +9,7 @@ import { useThemeContext } from '../providers/ThemeProvider';
 import SigmaGraph from '../components/graph/SigmaGraph';
 import { EvidenceProperties, evidenceError, evidenceMissingObject, evidencePath, evidenceScope, evidenceTypeLabel, useRetailBrowse } from './workspaceExplore';
 import './graphExplorer.css';
+import GraphWorkspace, { GraphTabs } from '../components/graph/views/GraphWorkspace';
 
 const { Text, Title } = Typography;
 const EVIDENCE_LAYOUT = {
@@ -35,6 +36,7 @@ function edgeMatches(step, edge) {
 
 export default function GraphPage() {
   const [params] = useSearchParams();
+  if (params.has('workspace') || ['model','objects','trace'].includes(params.get('view'))) return <GraphWorkspace />;
   const context = readWorkspaceContext(params);
   if (context?.ontology === RETAIL_ONTOLOGY) {
     const { order_line_id, requested_at, snapshot_id, evaluation_version } = context;
@@ -204,6 +206,12 @@ function GraphView({ evidence = null }) {
         <Text type="secondary">{displayed.nodes.length} {zh ? '个对象' : 'objects'} · {mode === 'global' && displayed.links.length !== filteredLinks.length ? `${displayed.links.length} / ${filteredLinks.length}` : displayed.links.length} {zh ? '条关系' : 'relationships'}{mode === 'local' && selectedNode ? ` · ${zh ? '聚焦' : 'Focus'}: ${selectedNode.label || selectedNode.id}` : ''}</Text></div>
       <Space wrap>{evaluationId && <Button icon={<ArrowLeftOutlined />} onClick={() => navigate(`/verified-qa?${new URLSearchParams({run:evaluationId,case:evaluationCase||''})}`)}>{zh?'返回评测':'Back to evaluation'}</Button>}{conversationId && <Button icon={<ArrowLeftOutlined />} onClick={() => navigate(`/agent?${new URLSearchParams({ ...replayContext, conversation: conversationId, ...(turnId ? { turn: turnId } : {}) })}`)}>{zh ? '返回本轮回答' : 'Back to answer'}</Button>}<Tag>{evidence ? evidenceScope(evidence.scope, zh) : zh ? '运行时图谱' : 'Runtime graph'}</Tag></Space>
     </header>
+    <GraphTabs zh={zh} go={({ view }) => {
+      const next = new URLSearchParams(params);
+      next.set('view', view);
+      if (!evidence && selectedId) next.set('node', selectedId);
+      setParams(next);
+    }} />
     <div className="graph-toolbar">
       <Select className="graph-search" showSearch allowClear suffixIcon={<SearchOutlined />} aria-label={zh ? '查找对象' : 'Find an object'} placeholder={zh ? '搜索对象名称或 ID' : 'Search objects by name or ID'} value={selectedId || undefined}
         optionFilterProp="label" onChange={value => value ? selectNode(value, true) : (selectNode(null), setMode('global'))}

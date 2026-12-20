@@ -2,7 +2,7 @@
 
 **[CLI quick start](#quick-start)** · [Live demo](https://wenhaoyu-bryan.github.io/Prompt-to-Ontology/) · [Web app](#web-app) · [Connect via MCP](#coding-agents-via-mcp) · [中文](README.zh-CN.md)
 
-Prompt-to-Ontology is an open-source ontology workbench. Run business rules from a terminal with `p2o`. Give a coding agent the decision, the policy that applied and the IDs of the records behind it.
+Prompt-to-Ontology is an open-source ontology workbench. Use `p2o` to [build a local ontology](docs/ontology-cli.md) from a coding agent’s JSON or run a business package and trace a decision to its policy and source records.
 
 [![Latest release](https://img.shields.io/github/v/release/wenhaoyu-bryan/Prompt-to-Ontology?label=Latest%20release)](https://github.com/wenhaoyu-bryan/Prompt-to-Ontology/releases/latest)
 [![CI](https://github.com/wenhaoyu-bryan/Prompt-to-Ontology/actions/workflows/ci.yml/badge.svg?branch=main)](https://github.com/wenhaoyu-bryan/Prompt-to-Ontology/actions/workflows/ci.yml)
@@ -26,12 +26,39 @@ Two customers received the same lamp on the same day. On day 20, `LINE-A` is `el
 
 For coding agents, add `--json` and read each decision’s `status`, `reason_code` and `evidence` in `decisions`. Exit code 0 means the check ran successfully. [Test packages, pin snapshots or check GitHub release readiness](docs/cli.md).
 
+### Build a local ontology
+
+Ask a coding agent to identify the projects, people, deliverables, releases and acceptance records in a folder. Keep only relationships supported by the source. The [sample brief](sample-data/project-records/brief.md) names two people. Only one is identified as the owner.
+
+```sh
+d=sample-data/project-records
+p2o ontology create pilot --schema "$d/schema.json"
+p2o facts import "$d/facts.jsonl" --workspace pilot --source-root "$d"
+p2o relations import "$d/relations.jsonl" --workspace pilot --source-root "$d"
+p2o validate --workspace pilot --source-root "$d" --json
+p2o relations list --workspace pilot --source-id P1 --type OWNED_BY --json
+```
+
+Expect six objects, four links and one owner (`U1`). SQLite runs locally. To use your own data, start with `p2o ontology describe --json`. [Preview a single atomic change, check citations and roll back](docs/ontology-cli.md) without writing an adapter.
+
 ### Run a business package
 
 | Package | Subject | Positive / negative / missing evidence |
 | --- | --- | --- |
 | [Retail Returns](sample-data/retail-returns/) | An order line at a UTC request time | `eligible` / `ineligible` / `unknown` |
 | [Release Readiness](sample-data/release-readiness/) | A Git commit and captured GitHub evidence | `ready` / `blocked` / `unknown` |
+
+### Change a rule with a coding agent
+
+Ask an agent to try a 14-day return limit for desk lamps. It can discover the available fields, validate a JSON proposal and compare each decision with the current policy. The preview leaves the package and installed workspaces unchanged.
+
+```sh
+p2o rules describe return-eligibility --json
+p2o rules validate return-eligibility sample-data/rule-examples/retail-returns.json --json
+p2o rules preview sample-data/retail-returns --rules sample-data/rule-examples/retail-returns.json
+```
+
+Only `LINE-A` changes status. A 21-day limit would let it pass. `LINE-B` still has a 14-day purchase policy and `LINE-C` still lacks delivery evidence. Add `--json` to inspect both decisions and the facts each rule used. [Try both packages and review the proposed changes](docs/decision-rules.md), including the actual capture just before the v0.5.0 release.
 
 ### Keep a versioned workspace
 
@@ -47,7 +74,7 @@ p2o package show --workspace shop-a
 
 The sample checks five decisions. `package replace` runs the incoming tests before switching revisions. Use `package rollback` to restore a revision or pass `--snapshot-id` and `--evaluation-version` to recheck historical inputs without switching. [Replace, pin and roll back](docs/cli.md#install-a-workspace) · [Use your own CSV files](docs/retail-returns-mcp.md#use-your-own-orders)
 
-Replacing a CLI package leaves the web app and MCP data unchanged.
+**Share a reviewed decision.** The CLI keeps local changes private by default. [Enable package checks](docs/shared-workspaces.md) to inspect an approved revision in the browser, compare historical results and give an MCP client a pinned evidence link. The original Retail Returns demo keeps its own database.
 
 ### Check a GitHub release
 
@@ -86,6 +113,10 @@ The order time determines which policy applies. The return window starts at deli
 [Sample data](sample-data/retail-returns) · [Design notes](https://github.com/wenhaoyu-bryan/Prompt-to-Ontology/wiki/Retail-Returns-Ontology-Design)
 
 ## Coding agents via MCP
+
+**Named workspaces.** [Opt in locally](docs/shared-workspaces.md) to expose `list_workspaces` and `check_workspace` for both returns and release readiness. Compare the evidence with `p2o check … --workspace NAME --approved --json`. An agent can [propose a rule file](docs/shared-workspaces.md#review-a-rule-proposal) through the CLI. A reviewer checks the impact in the browser and a local operator applies the approved proposal. MCP has no write tools.
+
+**Retail demo.** The following setup exposes the original `check_return_eligibility` tool.
 
 Run the app locally to let a coding agent query the same return rules as the web app. The read-only MCP tool returns the decision, policy version, deadline, source record IDs, and an evidence link. The online demo shows precomputed sample results.
 

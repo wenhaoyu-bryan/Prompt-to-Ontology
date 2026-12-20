@@ -116,6 +116,7 @@ export function useRetailBrowse(context, zh) {
 
 export function evidencePath(path, context, node, decision = node.decision) {
   return workspacePath(path, context, {
+    ...(path === "/graph" ? { view: "objects" } : {}),
     ...(decision ? {
       snapshot_id: decision.snapshot_id,
       evaluation_version: decision.evaluation_version,

@@ -1,0 +1,9 @@
+{
+  "format": "p2o.rules.v1",
+  "rules": [
+    {
+      "id": "minimum_checks",
+      "require": { "field": "required_check_count", "op": "gte", "value": 5 }
+    }
+  ]
+}

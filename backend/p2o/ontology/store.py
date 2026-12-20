@@ -1,0 +1,230 @@
+"""Immutable, indexed SQLite rows under the same local revision protocol as decision packages."""
+
+from dataclasses import dataclass
+from hashlib import sha256
+from itertools import chain, islice
+import json
+
+from ..execution import SubjectNotFoundError
+from ..packages import Manifest, PackageMaterial
+from ..storage import SnapshotRecord, SnapshotStore
+from ..workspace import Revision, Workspace, WorkspaceError
+from .evidence import verify_sources
+from .model import Changes, Fact, Population, Relation, Schema, canonical
+
+
+MAPPING = "p2o.ontology.v1"
+MATERIAL = PackageMaterial(manifest=Manifest(
+    format="p2o.package.v1", name="ontology", version="1.0.0", capability="records",
+    mapping_version=MAPPING, evaluation_version="validation-v1",
+))
+
+
+def _tables(db):
+    # Avoid executescript, which commits the current transaction.
+    db.execute("""CREATE TABLE ontology_facts (
+        snapshot TEXT NOT NULL REFERENCES snapshots(snapshot_id),
+        kind TEXT NOT NULL, id TEXT NOT NULL, properties TEXT NOT NULL, evidence TEXT NOT NULL,
+        PRIMARY KEY(snapshot, kind, id)
+    ) WITHOUT ROWID""")
+    db.execute("""CREATE TABLE ontology_relations (
+        snapshot TEXT NOT NULL REFERENCES snapshots(snapshot_id),
+        kind TEXT NOT NULL, id TEXT NOT NULL, properties TEXT NOT NULL, evidence TEXT NOT NULL,
+        source_type TEXT NOT NULL, source_id TEXT NOT NULL, target_type TEXT NOT NULL, target_id TEXT NOT NULL,
+        PRIMARY KEY(snapshot, kind, id),
+        FOREIGN KEY(snapshot, source_type, source_id) REFERENCES ontology_facts(snapshot, kind, id),
+        FOREIGN KEY(snapshot, target_type, target_id) REFERENCES ontology_facts(snapshot, kind, id)
+    ) WITHOUT ROWID""")
+    for side in ("source", "target"):
+        db.execute(f"CREATE INDEX ontology_{side} ON ontology_relations(snapshot, {side}_id, {side}_type, kind)")
+
+
+def _snapshot(data: Population) -> SnapshotRecord:
+    digest = sha256()
+    for label, records in (("facts", data.facts), ("relations", data.relations)):
+        digest.update(label.encode())
+        for key in sorted(records):
+            digest.update(canonical(records[key].data()).encode())
+            digest.update(b"\n")
+    return SnapshotRecord.build(MAPPING, canonical({
+        "schema": data.schema.data(), "facts": len(data.facts), "relations": len(data.relations),
+        "records_sha256": digest.hexdigest(),
+    }))
+
+
+def _save(db, record, data):
+    sid = record.snapshot_id
+    if SnapshotStore.read_record(db, sid):
+        # Reapplying a historical version must not silently reuse damaged rows.
+        View.open(db, MATERIAL.revision_for(sid)).load(db)
+        return
+    SnapshotStore.save_record(db, record)
+
+    def columns(row):
+        return sid, row.type, row.id, canonical(row.properties), canonical([x.data() for x in row.evidence])
+
+    db.executemany("INSERT INTO ontology_facts VALUES (?,?,?,?,?)",
+                   (columns(row) for row in data.facts.values()))
+    links = {d.name: d for d in data.schema.link_types}
+    db.executemany("INSERT INTO ontology_relations VALUES (?,?,?,?,?,?,?,?,?)", (
+        (*columns(r), links[r.type].source_type, r.source_id, links[r.type].target_type, r.target_id)
+        for r in data.relations.values()
+    ))
+
+
+@dataclass(frozen=True)
+class View:
+    ref: Revision
+    schema: Schema
+    facts: int
+    relations: int
+
+    @classmethod
+    def open(cls, db, ref):
+        if ref != MATERIAL.revision_for(ref.snapshot_id):
+            raise WorkspaceError("Expected a generic ontology workspace")
+        record = SnapshotStore.read_record(db, ref.snapshot_id)
+        if record is None or record.mapping_version != MAPPING:
+            raise WorkspaceError("Missing or incompatible ontology snapshot")
+        return cls.from_record(record)
+
+    @classmethod
+    def from_record(cls, record):
+        info = json.loads(record.payload)
+        return cls(MATERIAL.revision_for(record.snapshot_id), Schema.model_validate(info["schema"]),
+                   info["facts"], info["relations"])
+
+    def summary(self):
+        return {"revision": self.ref.id, "snapshot_id": self.ref.snapshot_id,
+                "object_types": len(self.schema.object_types), "link_types": len(self.schema.link_types),
+                "facts": self.facts, "relations": self.relations}
+
+    def rows(self, db, relation, *, kind=None, row_id=None, source_id=None, target_id=None,
+             source_type=None, target_type=None, where=None):
+        """Type, identity and endpoint predicates use indexes. Property matches scan only those candidates."""
+        table = "ontology_relations" if relation else "ontology_facts"
+        params = {"snapshot": self.ref.snapshot_id, "kind": kind, "id": row_id}
+        if relation:
+            params.update(source_id=source_id, target_id=target_id, source_type=source_type, target_type=target_type)
+            for endpoint in (source_type, target_type):
+                if endpoint is not None:
+                    self.schema.lookup(endpoint)
+        if kind is not None:
+            self.schema.lookup(kind, relation=relation).check(where or {}, partial=True)
+        elif where:
+            raise ValueError("--where requires --type")
+        query = " AND ".join(f"{key}=?" for key, val in params.items() if val is not None)
+        args = tuple(val for val in params.values() if val is not None)
+        for row in db.execute(f"SELECT * FROM {table} WHERE {query} ORDER BY kind, id", args):
+            props = json.loads(row[3])
+            if where and any(props.get(k) != v for k, v in where.items()):
+                continue
+            fields = dict(type=row[1], id=row[2], properties=props, evidence=json.loads(row[4]))
+            if relation:
+                link = self.schema.lookup(row[1], relation=True)
+                if (row[5], row[7]) != (link.source_type, link.target_type):
+                    raise WorkspaceError("Stored endpoints disagree with the schema")
+                yield Relation(**fields, source_id=row[6], target_id=row[8])
+            else:
+                yield Fact(**fields)
+
+    def load(self, db):
+        data = Population(self.schema, {r.key: r for r in self.rows(db, False)},
+                          {r.key: r for r in self.rows(db, True)})
+        data.validate()
+        if _snapshot(data).snapshot_id != self.ref.snapshot_id:
+            raise WorkspaceError("Stored rows do not match this ontology snapshot")
+        return data
+
+    def find(self, db, relation, *, offset=0, limit=50, **query):
+        records = self.rows(db, relation, **query)
+        items = [row.model_dump(mode="json") for row in islice(records, offset, offset + limit + 1)]
+        if query.get("row_id") is not None and not items:
+            raise SubjectNotFoundError("No matching record in this snapshot")
+        return {"items": items[:limit], "next_offset": offset + limit if len(items) > limit else None}
+
+
+class Ontology:
+    def __init__(self, workspace: str):
+        self.ws = Workspace(workspace)
+
+    def create(self, schema: Schema):
+        if self.ws.path.exists():
+            raise WorkspaceError("Workspace already exists. Choose another name or inspect it before editing")
+        data = Population(schema, {}, {})
+        record = _snapshot(data)
+        view = View.from_record(record)
+        with self.ws.destination(install=True) as path, SnapshotStore(path).writer() as db:
+            _tables(db)
+            _save(db, record, data)
+            self.ws.activate(db, view.ref, install=True)
+        return view.summary()
+
+    def _write(self):
+        if not self.ws.path.is_file():
+            raise WorkspaceError(f"Workspace {self.ws.name} is not installed")
+        return SnapshotStore(self.ws.path).writer()
+
+    def _current(self, db, expected):
+        ref = self.ws.resolve(db)
+        if expected is not None and expected != ref.id:
+            raise WorkspaceError("Stale --expect-revision. Read the current revision and preview again")
+        return View.open(db, ref)
+
+    def apply(self, change: Changes, *, expected=None, candidate=None, dry_run=False, source_root=None,
+              review_limit=20):
+        sources = None
+        if source_root is not None:
+            change = change.model_copy(deep=True)
+            sources = verify_sources(chain(change.facts, change.relations), source_root, pin=True)
+        with (self.ws.reader() if dry_run else self._write()) as db:
+            before = self._current(db, expected)
+            original = before.load(db)
+            data, diff = original.merge(change)
+            record = _snapshot(data)
+            if candidate is not None and candidate != record.snapshot_id:
+                raise WorkspaceError("Candidate differs from --expect-snapshot. Preview the inputs again")
+            after = View.from_record(record)
+            guarded = (diff["schema_changed"] and bool(before.schema.object_types)) or any(
+                d["removed"] or d["updated"] for d in (diff["facts"], diff["relations"])
+            )
+            if not dry_run and guarded and expected is None:
+                raise WorkspaceError("Changing existing data requires --expect-revision. Preview with --dry-run")
+            changed = before.ref != after.ref
+            if changed and not dry_run:
+                _save(db, record, data)
+                self.ws.activate(db, after.ref, operation="apply")
+            review = original.review_relations(data, change, review_limit) if dry_run else None
+            return {**after.summary(), "base_revision": before.ref.id, "changes": diff, "relation_review": review,
+                    "requires_revision": guarded, "changed": changed, "dry_run": dry_run, "sources": sources}
+
+    def rollback(self, revision, *, expected):
+        with self._write() as db:
+            previous = self._current(db, expected)
+            target = View.open(db, self.ws.resolve(db, revision=revision))
+            target.load(db)
+            if previous.ref != target.ref:
+                self.ws.activate(db, target.ref, operation="rollback")
+            return {**target.summary(), "base_revision": previous.ref.id, "changed": previous.ref != target.ref}
+
+    def read(self, operation, *, snapshot_id=None, source_root=None, **filters):
+        with self.ws.reader() as db:
+            view = View.open(db, self.ws.resolve(db, snapshot_id=snapshot_id))
+            summary = view.summary()
+            if operation == "history":
+                return {**summary, "activations": self.ws.activations(db), "history": self.ws.history(db)}
+            if operation == "schema":
+                return {**summary, "schema": view.schema.data()}
+            if operation == "show":
+                return summary
+            if operation in ("facts", "relations"):
+                return {**summary, **view.find(db, operation == "relations", **filters)}
+            data = view.load(db)
+            if operation == "validate":
+                rows = chain(data.facts.values(), data.relations.values())
+                sources = verify_sources(rows, source_root) if source_root is not None else None
+                return {**summary, "status": "valid", "sources": sources}
+            if operation == "export":
+                return {**summary, "data": Changes(schema=data.schema, facts=list(data.facts.values()),
+                                                   relations=list(data.relations.values())).data()}
+            raise ValueError("Unknown ontology operation")

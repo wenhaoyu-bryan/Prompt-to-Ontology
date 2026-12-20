@@ -6,8 +6,11 @@ import json
 from pathlib import Path
 import subprocess
 
+from p2o.declarative import FILENAME
+from p2o.packages import read_rules
+
 from .package import read_definition
-from .service import Capture, Inputs, Job, Run, VERSION_KEYS
+from .service import RULE_FIELDS, Capture, Inputs, Job, Run, VERSION_KEYS
 
 
 def _get(endpoint: str, *, pages=False):
@@ -80,6 +83,7 @@ def _capture(policy, get):
 
 def collect(directory: Path, output: Path, *, get=_get):
     manifest, policy = read_definition(directory)
+    rules = read_rules(directory, RULE_FIELDS)
     if output.exists() or output.is_symlink():
         raise ValueError("Choose a new output directory. Existing packages are never overwritten.")
     try:
@@ -90,5 +94,7 @@ def collect(directory: Path, output: Path, *, get=_get):
     output.mkdir(mode=0o700, parents=True)
     for name, model in (("p2o", manifest), ("policy", policy), ("evidence", capture)):
         (output / f"{name}.json").write_text(model.model_dump_json(indent=2) + "\n", encoding="utf-8")
+    if rules:
+        (output / FILENAME).write_text(rules.model_dump_json(indent=2, exclude_none=True) + "\n", encoding="utf-8")
     return {"repository": policy.repository, "commit": capture.commit, "output": str(output),
             "captured_at": capture.captured_at.isoformat()}

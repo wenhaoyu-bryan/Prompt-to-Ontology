@@ -4,6 +4,7 @@ import base64
 from datetime import datetime, timezone
 import json
 from pathlib import Path
+import shutil
 import subprocess
 from tempfile import TemporaryDirectory
 import unittest
@@ -67,6 +68,22 @@ class CollectorTests(unittest.TestCase):
         self.assertEqual(package.bind()[1](self.sha, datetime.now(timezone.utc)).reason_code, "version_already_released")
         with self.assertRaisesRegex(ValueError, "never overwritten"):
             collect(SAMPLE, self.folder, get=self.get)
+
+    def test_collection_preserves_rules_and_rejects_invalid_fields_before_contacting_github(self):
+        source = self.folder.parent / "policy"
+        shutil.copytree(SAMPLE, source)
+        policy = source / "decision-rules.json"
+        rule = {"id": "attempt", "require": {"field": "ci_attempt", "op": "lte", "value": 1}}
+        document = {"format": "p2o.rules.v1", "rules": [rule]}
+        policy.write_text(json.dumps(document))
+        collect(source, self.folder, get=self.get)
+        self.assertEqual(json.loads((self.folder / policy.name).read_bytes()), document)
+        self.assertFalse((self.folder / "expected.json").exists())
+        policy.write_text(policy.read_text().replace("ci_attempt", "sku"))
+        self.requested.clear()
+        with self.assertRaisesRegex(ValueError, "unknown field"):
+            collect(source, self.folder.parent / "invalid", get=self.get)
+        self.assertFalse(self.requested)
 
     def test_missing_ci_run_is_not_approval(self):
         self.run = None

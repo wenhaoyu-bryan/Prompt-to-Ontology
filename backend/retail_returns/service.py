@@ -9,8 +9,9 @@ from pathlib import Path
 from typing import Annotated, Callable, Literal, get_origin
 from urllib.parse import urlencode
 
-from pydantic import AwareDatetime, BaseModel, Field, model_validator
+from pydantic import PrivateAttr, AwareDatetime, BaseModel, Field, model_validator
 
+from p2o.declarative import Fact, RuleSet, RuleTrace
 from p2o.execution import (
     EvaluationVersionUnavailableError,
     ExecutionRequest,
@@ -39,6 +40,14 @@ ORDER_LINE_NOT_FOUND = "Order line not found"
 MAPPING_VERSION = "retail-returns-csv-v1"
 EVALUATION_VERSION = "retail-returns-v1"
 RETURN_ELIGIBILITY = Scope("retail-returns", "return-eligibility", "OrderLine")
+
+RULE_FIELDS = {
+    "sku": Fact(kind="string", description="Product SKU at purchase"),
+    "policy_id": Fact(kind="string", description="Policy selected at purchase"),
+    "final_sale_at_purchase": Fact(kind="boolean", description="Final-sale flag on the order line"),
+    "return_window_days": Fact(kind="number", description="Base policy window in days"),
+    "elapsed_days": Fact(kind="number", description="Fractional days since delivery", missing_key="delivery_event"),
+}
 
 
 class Order(BaseModel):
@@ -90,6 +99,9 @@ class Evidence(BaseModel):
 
 
 class Eligibility(SnapshotProvenance):
+    # Retain the executed checks for inspection without changing the public decision payload.
+    _checks: tuple[Requirement, ...] = PrivateAttr(default=())
+
     order_id: str
     order_line_id: str
     sku: str
@@ -112,6 +124,14 @@ class Eligibility(SnapshotProvenance):
     @property
     def subject_id(self) -> str:
         return self.order_line_id
+
+
+class ConfiguredEligibility(Eligibility):
+    reason_code: str
+    missing_evidence: list[str]
+    failed_requirements: list[str]
+    rule_evaluation: RuleTrace
+    web_path: None = None
 
 
 class Comparison(SnapshotProvenance):
@@ -317,17 +337,19 @@ def evaluate(
     return bind_returns(dataset, provenance)(line_id, requested_at)
 
 
-def bind_returns(dataset: Dataset, provenance: SnapshotProvenance) -> Callable[[str, datetime], Eligibility]:
+def bind_returns(
+    dataset: Dataset, provenance: SnapshotProvenance, *, rules: RuleSet | None = None,
+) -> Callable[[str, datetime], Eligibility]:
     """Index the actual inputs for this operation. A draft may replace the original event collection."""
     deliveries = {
         event.order_line_id: event for event in dataset.events.values() if event.event_type == "delivered"
     }
-    return partial(_evaluate, dataset, deliveries=deliveries, provenance=provenance)
+    return partial(_evaluate, dataset, deliveries=deliveries, provenance=provenance, rules=rules)
 
 
 def _evaluate(
     dataset: Dataset, line_id: str, requested_at: datetime, *,
-    deliveries: dict[str, FulfillmentEvent], provenance: SnapshotProvenance,
+    deliveries: dict[str, FulfillmentEvent], provenance: SnapshotProvenance, rules: RuleSet | None,
 ) -> Eligibility:
     requested_at = require_utc(requested_at)
     line = dataset.order_lines.get(line_id)
@@ -350,6 +372,13 @@ def _evaluate(
             Requirement("delivered_by_request", requested_at >= delivered_at, "before_delivery"),
             Requirement("return_window", requested_at <= deadline, "outside_window"),
         ])
+    trace = None
+    if rules:
+        trace = rules.evaluate({
+            "sku": line.sku, "policy_id": policy.policy_id, "final_sale_at_purchase": line.final_sale_at_purchase,
+            "return_window_days": policy.return_window_days, "elapsed_days": elapsed_days,
+        })
+        requirements.extend(trace.requirements())
     verdict = decide(requirements, allow="eligible", deny="ineligible", success="within_window")
     query = urlencode({
         "order_line_id": line.order_line_id,
@@ -357,7 +386,8 @@ def _evaluate(
         "snapshot_id": provenance.snapshot_id,
         "evaluation_version": provenance.evaluation_version,
     })
-    return Eligibility(
+    output = ConfiguredEligibility if trace else Eligibility
+    result = output(
         **line.model_dump(),
         **provenance.model_dump(),
         ordered_at=order.ordered_at,
@@ -374,9 +404,12 @@ def _evaluate(
             delivery=SourceRecord(file=EVENTS, record_id=delivery.event_id) if delivery else None,
             policy=SourceRecord(file=POLICIES, record_id=policy.policy_id),
         ),
-        missing_evidence=list(verdict.missing),
-        web_path=f"/returns?{query}",
+        missing_evidence=trace.missing_evidence(verdict.missing, RULE_FIELDS) if trace else list(verdict.missing),
+        web_path=None if trace else f"/returns?{query}",
+        **({"failed_requirements": list(verdict.failed), "rule_evaluation": trace} if trace else {}),
     )
+    result._checks = tuple(requirements)
+    return result
 
 
 def load_inputs(
@@ -407,6 +440,24 @@ def check_returns(
         return provenance, bind_returns(snapshot.dataset, provenance)
 
     return execute(request, scope=scope, evaluation_version=EVALUATION_VERSION, resolve=resolve)
+
+
+def describe_ontology(snapshot: StoredSnapshot) -> RetailOntology:
+    dataset = snapshot.dataset
+    order_ids_with_lines = {line.order_id for line in dataset.order_lines.values()}
+    return RetailOntology(
+        **snapshot.provenance().model_dump(),
+        types=[
+            ontology_object_type(Order, ORDERS, "order_id", dataset.orders.values()),
+            ontology_object_type(OrderLine, ORDER_LINES, "order_line_id", dataset.order_lines.values()),
+            ontology_object_type(FulfillmentEvent, EVENTS, "event_id", dataset.events.values()),
+            ontology_object_type(PolicyVersion, POLICIES, "policy_id", dataset.policies.versions),
+        ],
+        policy_at_purchase={
+            order.order_id: policy_at_purchase(dataset.policies.versions, order.ordered_at).policy_id
+            for order in dataset.orders.values() if order.order_id in order_ids_with_lines
+        },
+    )
 
 
 class RetailReturnsService:
@@ -476,22 +527,7 @@ class RetailReturnsService:
         return self.load_snapshot().dataset
 
     def ontology(self) -> RetailOntology:
-        snapshot = self.load_snapshot()
-        dataset = snapshot.dataset
-        order_ids_with_lines = {line.order_id for line in dataset.order_lines.values()}
-        return RetailOntology(
-            **snapshot.provenance().model_dump(),
-            types=[
-                ontology_object_type(Order, ORDERS, "order_id", dataset.orders.values()),
-                ontology_object_type(OrderLine, ORDER_LINES, "order_line_id", dataset.order_lines.values()),
-                ontology_object_type(FulfillmentEvent, EVENTS, "event_id", dataset.events.values()),
-                ontology_object_type(PolicyVersion, POLICIES, "policy_id", dataset.policies.versions),
-            ],
-            policy_at_purchase={
-                order.order_id: policy_at_purchase(dataset.policies.versions, order.ordered_at).policy_id
-                for order in dataset.orders.values() if order.order_id in order_ids_with_lines
-            },
-        )
+        return describe_ontology(self.load_snapshot())
 
     def check_return_eligibility(
         self,

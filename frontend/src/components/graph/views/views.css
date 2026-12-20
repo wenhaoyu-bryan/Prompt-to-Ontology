@@ -1,0 +1,531 @@
+.gv {
+  --gv-pad: 20px;
+  min-width: 0;
+  color: var(--gv-fg);
+  font-size: 13px;
+  line-height: 1.55;
+  font-variant-numeric: tabular-nums;
+  padding-bottom: 12px;
+}
+.gv :where(h1, h3, h4, p, dl) {
+  margin: 0;
+}
+.gv h1 {
+  font-size: 21px;
+  letter-spacing: -0.02em;
+  font-weight: 600;
+}
+.gv h3,
+.gv-result header strong {
+  font-size: 18px;
+  font-weight: 600;
+}
+.gv h4 {
+  font-size: 13px;
+  font-weight: 600;
+  margin-bottom: 8px;
+}
+.gv small,
+.gv dt {
+  color: var(--gv-sub);
+  font-size: 12px;
+}
+.gv code {
+  font:
+    12px/1.6 ui-monospace,
+    SFMono-Regular,
+    Consolas,
+    monospace;
+}
+.gv-heading,
+.gv-tools,
+.gv-foot,
+.gv-aside header,
+.gv-result header div,
+.gv-tabs {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  flex-wrap: wrap;
+}
+.gv .gv-end {
+  margin-left: auto;
+}
+.gv-heading > small {
+  background: var(--gv-soft);
+  padding: 2px 8px;
+  border-radius: 4px;
+}
+.gv-heading a {
+  color: inherit;
+}
+.gv-heading a:hover {
+  text-decoration: underline;
+}
+.gv-tabs {
+  gap: 24px;
+  border-bottom: 1px solid var(--gv-line, var(--graph-border));
+  margin-top: 12px;
+}
+.gv-tabs small {
+  color: var(--graph-muted);
+  margin-left: auto;
+}
+.gv button:not(.ant-btn, [class*="react-flow"], [class*="ant-select"]),
+.gv-tabs button {
+  background: none;
+  border: 0;
+  padding: 0;
+  color: inherit;
+  text-align: left;
+  font: inherit;
+  cursor: pointer;
+}
+.gv .gv-tabs button,
+.gv-tabs button {
+  display: flex;
+  gap: 7px;
+  align-items: center;
+  padding: 8px 1px;
+  font-size: 14px;
+  color: var(--gv-sub, var(--graph-muted));
+  border-bottom: 2px solid transparent;
+}
+.gv .gv-tabs button[aria-current],
+.gv-tabs button:hover,
+.gv .gv-tabs button:hover {
+  color: inherit;
+  border-bottom-color: currentColor;
+  font-weight: 550;
+}
+.gv-tools {
+  margin: 13px 0;
+}
+.gv-tools .ant-select {
+  width: 200px;
+  max-width: 100%;
+}
+.gv-stage {
+  border: 1px solid var(--gv-border);
+  border-radius: 7px;
+  overflow: hidden;
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  height: max(580px, calc(100dvh - 225px));
+}
+.gv-stage.gv-open {
+  grid-template-columns: minmax(0, 1fr) clamp(278px, 23vw, 328px);
+}
+.gv-aside,
+.gv-result,
+.gv-foot {
+  overflow: auto;
+  scrollbar-width: thin;
+  overflow-wrap: anywhere;
+}
+.gv-aside {
+  border-left: 1px solid var(--gv-line);
+  padding: 0 var(--gv-pad) 20px;
+}
+.gv-aside header {
+  position: sticky;
+  top: 0;
+  background: var(--gv-bg);
+  padding: 12px 0;
+  margin-bottom: 4px;
+  z-index: 1;
+}
+.gv-aside section {
+  border-top: 1px solid var(--gv-line);
+  margin-top: 16px;
+  padding-top: 14px;
+}
+.gv-aside p,
+.gv-aside details,
+.gv-aside .ant-btn-block {
+  margin-top: 10px;
+}
+.gv-ref,
+.gv-citation {
+  margin: 10px 0;
+}
+.gv-citation section {
+  margin: 0;
+  border: 0;
+  padding: 0;
+}
+.gv-citation section h4 {
+  display: none;
+}
+.gv-citation .gv-ref {
+  margin: 0;
+  color: var(--gv-sub);
+}
+.gv-ref blockquote {
+  margin: 10px 0;
+  border-left: 2px solid var(--gv-border);
+  padding-left: 10px;
+}
+.gv-prop {
+  display: flex;
+  flex-direction: column;
+  margin-bottom: 8px;
+}
+.gv-fields div,
+.gv .gv-row {
+  display: flex;
+  align-items: baseline;
+  gap: 12px;
+  justify-content: space-between;
+  padding: 6px 0;
+  width: 100%;
+}
+.gv-fields dt {
+  flex: 0 1 auto;
+  min-width: 28%;
+}
+.gv-fields dd {
+  margin: 0;
+  text-align: right;
+  min-width: 0;
+  font-size: 12px;
+}
+.gv details > summary {
+  color: var(--gv-sub);
+  cursor: pointer;
+  font-size: 12px;
+}
+.gv .gv-row > span:first-child {
+  min-width: 0;
+}
+.gv .gv-row code {
+  text-align: right;
+}
+.gv-primary,
+.gv-path {
+  display: flex;
+  flex-direction: column;
+  min-height: 0;
+  min-width: 0;
+}
+.gv-canvas {
+  position: relative;
+  min-height: 270px;
+  flex: 1;
+  width: 100%;
+}
+.gv-foot {
+  border-top: 1px solid var(--gv-line);
+  min-height: 42px;
+  padding: 8px 16px;
+  max-height: 35%;
+  flex-shrink: 0;
+}
+.gv-foot details[open] {
+  width: 100%;
+}
+.gv-canvas .react-flow {
+  --xy-controls-button-background-color: var(--gv-bg);
+  --xy-controls-button-color: var(--gv-fg);
+  --xy-controls-button-border-color: var(--gv-line);
+  --xy-controls-button-background-color-hover: var(--gv-soft);
+}
+.gv-canvas .gv-face,
+.gv-canvas .gv-card button {
+  pointer-events: all;
+}
+.gv-canvas .gv-object code {
+  flex-shrink: 0;
+  max-width: 65%;
+}
+.gv-canvas .react-flow__handle {
+  opacity: 0;
+  pointer-events: none;
+}
+.gv-canvas .react-flow__attribution {
+  background: transparent;
+}
+.gv-canvas .react-flow__controls {
+  box-shadow: none;
+  border: 1px solid var(--gv-line);
+  border-radius: 5px;
+  overflow: hidden;
+}
+.gv-canvas .gv-edge {
+  stroke: var(--gv-border);
+  stroke-width: 1.6px;
+}
+.gv-canvas .gv-edge.active {
+  stroke: var(--gv-fg);
+  stroke-width: 2px;
+}
+.gv .gv-canvas button.gv-tag {
+  position: absolute;
+  pointer-events: all;
+  text-align: center;
+  border: 1px solid transparent;
+  font-size: 12px;
+  padding: 1px 4px;
+  border-radius: 4px;
+  background: var(--gv-bg);
+  color: var(--gv-sub);
+}
+.gv .gv-canvas button.gv-tag.active {
+  font-weight: 550;
+  color: var(--gv-fg);
+}
+.gv .gv-canvas button.gv-tag:hover,
+.gv .gv-card:hover {
+  border-color: var(--gv-sub);
+}
+.gv-card {
+  height: 100%;
+  background: var(--gv-bg);
+  border: 1px solid var(--gv-border);
+  border-radius: 7px;
+  box-shadow: 0 1px 3px rgba(0, 0, 0, 0.06);
+}
+.gv-card.active {
+  border-color: var(--gv-fg);
+  box-shadow: 0 0 0 1px var(--gv-fg);
+}
+.gv .gv-card .gv-face {
+  width: 100%;
+  display: block;
+}
+.gv .gv-model .gv-face strong,
+.gv-model .gv-face div,
+.gv-object .gv-face div {
+  display: flex;
+  gap: 7px;
+  align-items: center;
+}
+.gv-model .gv-face strong {
+  height: 42px;
+  padding: 0 14px;
+  font-size: 15px;
+  border-bottom: 1px solid var(--gv-line);
+  background: var(--gv-soft);
+}
+.gv-model .gv-face div {
+  height: 27px;
+  padding: 0 14px;
+}
+.gv-model .gv-face div code {
+  width: 16px;
+  font-size: 10px;
+  font-weight: 600;
+  flex-shrink: 0;
+}
+.gv-model small,
+.gv-object div small {
+  margin-left: auto;
+}
+.gv-card :is(small, strong, span, code),
+.gv .gv-tag {
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  min-width: 0;
+}
+.gv .gv-card button.gv-more {
+  padding: 3px 14px;
+  color: var(--gv-sub);
+  font-size: 12px;
+}
+.gv .gv-object .gv-face,
+.gv .gv-step {
+  display: flex;
+  flex-direction: column;
+  justify-content: center;
+  gap: 4px;
+  height: 100%;
+  padding: 10px 14px;
+}
+.gv .gv-object .gv-face div {
+  color: var(--gv-sub);
+}
+.gv-object strong,
+.gv-step strong {
+  font-size: 15px;
+  font-weight: 600;
+}
+.gv .gv-object button.gv-expand {
+  position: absolute;
+  bottom: -13px;
+  left: 50%;
+  transform: translateX(-50%);
+  background: var(--gv-bg);
+  padding: 1px 10px;
+  border: 1px solid var(--gv-border);
+  border-radius: 15px;
+  font-size: 12px;
+}
+.gv .gv-object button.gv-expand:hover {
+  border-color: currentColor;
+}
+.gv .gv-canvas .gv-step,
+.gv .gv-stack .gv-step {
+  width: 100%;
+  background: var(--gv-bg);
+  padding: 8px 13px;
+  border: 1px solid var(--gv-border);
+  pointer-events: auto;
+}
+.gv .gv-step.active {
+  border-color: var(--gv-fg);
+}
+.gv .gv-canvas .gv-inverse,
+.gv .gv-stack .gv-inverse {
+  background: var(--gv-fg);
+  color: var(--gv-bg);
+}
+.gv .gv-inverse small {
+  color: inherit;
+  opacity: 0.8;
+}
+.gv .gv-stack {
+  display: grid;
+  gap: 22px;
+  padding: 14px;
+  grid-template-columns: minmax(0, 1fr);
+}
+.gv .gv-stack .gv-row {
+  flex-wrap: wrap;
+  gap: 4px;
+  border-bottom: 1px solid var(--gv-line);
+}
+.gv .gv-canvas .gv-step.gap,
+.gv .gv-stack .gv-step.gap {
+  border-style: dashed;
+}
+.gv-result {
+  flex: 1;
+}
+.gv-result header {
+  padding: 16px var(--gv-pad);
+  border-bottom: 1px solid var(--gv-line);
+}
+.gv-result header p {
+  margin-top: 6px;
+}
+.gv-path .gv-tools {
+  margin: 0;
+  padding: 12px var(--gv-pad);
+  border-bottom: 1px solid var(--gv-line);
+}
+.gv-list {
+  padding: 0 var(--gv-pad) 16px;
+}
+.gv-list h4 {
+  margin: 18px 0 8px;
+}
+.gv-list > .gv-row {
+  padding: 9px 0;
+  border-bottom: 1px solid var(--gv-line);
+}
+.gv .gv-list button.gv-check {
+  display: grid;
+  grid-template-columns: minmax(110px, 0.8fr) minmax(0, 1.6fr) auto;
+  gap: 20px;
+  align-items: center;
+  border-bottom: 1px solid var(--gv-line);
+  width: 100%;
+  padding: 12px 8px;
+}
+.gv-check span small {
+  display: block;
+}
+.gv-check span:last-child {
+  font-size: 12px;
+}
+.gv .gv-list button.gv-check[aria-pressed="true"] {
+  background: var(--gv-soft);
+  box-shadow: inset 2px 0 var(--gv-fg);
+}
+.gv .gv-list button.gv-check:hover,
+.gv button.gv-row:hover {
+  background: var(--gv-soft);
+}
+.gv .gv-row button.gv-open-record {
+  font:
+    12px ui-monospace,
+    monospace;
+  overflow-wrap: anywhere;
+  max-width: 50%;
+  text-align: right;
+}
+.gv .gv-row button.gv-open-record:hover {
+  text-decoration: underline;
+}
+.gv .decision-verdict {
+  display: inline-flex;
+  gap: 6px;
+  align-items: center;
+}
+.gv-blank {
+  padding: 60px 0;
+  display: grid;
+  place-items: center;
+}
+.gv-question {
+  max-width: 420px;
+  margin: 56px auto;
+  display: flex;
+  flex-direction: column;
+  gap: 16px;
+}
+.gv-question label {
+  display: grid;
+  gap: 6px;
+}
+@media (max-width: 1100px) {
+  .gv {
+    --gv-pad: 14px;
+  }
+  .gv-stage.gv-open {
+    grid-template-columns: minmax(0, 1fr) 255px;
+  }
+  .gv .gv-list button.gv-check {
+    grid-template-columns: 1fr auto;
+    gap: 4px;
+  }
+  .gv-check > small {
+    grid-column: 1/-1;
+    grid-row: 2;
+  }
+}
+@media (max-width: 900px) {
+  .gv-stage,
+  .gv-stage.gv-open {
+    height: auto;
+    display: block;
+  }
+  .gv-aside {
+    border-left: none;
+    border-top: 1px solid var(--gv-line);
+  }
+  .gv-canvas {
+    min-height: 440px;
+    flex: auto;
+    height: 55dvh;
+  }
+  .gv-tabs {
+    gap: 14px;
+  }
+  .gv-tools {
+    gap: 6px;
+  }
+  .gv-tools .ant-select {
+    width: 165px;
+  }
+  .gv-heading .gv-end {
+    display: none;
+  }
+  .gv-foot {
+    max-height: 210px;
+  }
+  .gv .gv-tabs button {
+    font-size: 13px;
+  }
+}

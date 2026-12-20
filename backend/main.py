@@ -2174,11 +2174,15 @@ from ontology_design.api import router as ontology_design_router
 
 app.include_router(ontology_design_router)
 
+from workspace_runtime_api import router as workspace_runtime_router
+from graph_views.api import router as graph_views_router
 from retail_returns.api import router as retail_returns_router
 from retail_returns.policy_review import router as retail_policy_review_router
 
 app.include_router(retail_returns_router)
 app.include_router(retail_policy_review_router)
+app.include_router(workspace_runtime_router)
+app.include_router(graph_views_router)
 
 
 if __name__ == "__main__":
