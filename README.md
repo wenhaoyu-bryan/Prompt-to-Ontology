@@ -8,6 +8,12 @@
 [![CI](https://github.com/wenhaoyu-bryan/Prompt-to-Ontology/actions/workflows/ci.yml/badge.svg?branch=main)](https://github.com/wenhaoyu-bryan/Prompt-to-Ontology/actions/workflows/ci.yml)
 [![License: MIT](https://img.shields.io/badge/license-MIT-blue)](LICENSE)
 
+## From one prompt to a working ontology
+
+**Watch in 85 seconds** · A coding agent turns four files into a model. Follow `p2o` from the first build to the graph, then see why a shipment alone can’t prove delivery.
+
+[English captions](media/prompt-to-ontology.en.srt) · [Chapters and recording notes](media/README.md#building-an-ontology-with-the-cli)
+
 ## Quick start
 
 **Local CLI** · Use Git and Python 3.11+ on macOS or Linux. Once installed, checks run offline without Docker, a model key or a server.
