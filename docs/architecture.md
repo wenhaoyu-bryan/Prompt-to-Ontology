@@ -119,4 +119,5 @@ The [collector](../backend/release_readiness/github.py) runs explicitly. The dec
 | P5.9 | Rule comparison | [Compare proposals](rule-options.md) across all verdicts, flag hidden counterexamples and record a human preference separately from activation. |
 | P5.10 | Counterexamples and rule acceptance | [Test ties](rule-options.md#test-a-tie) with valid synthetic cases, report inconclusive results and check independently answered questions. |
 | P5.11 | Local rule versions | [Publish a reviewed decision](rule-options.md#publish-a-local-rule-version) with its test cases and block later regressions even when current verdicts agree. |
+| P5.12 | Requirement changes | [Compare both rules against both answer sets](rule-options.md#review-a-business-requirement-change). Append reviewed amendments keyed by suite version and question ID in the same transaction as the decision. Replay only amendments effective at the requested version. |
 | P6 | Agent-assisted design | Give an agent source material. Validate the proposed changes and their impact, approve in the workspace, then verify the published version through all clients. |

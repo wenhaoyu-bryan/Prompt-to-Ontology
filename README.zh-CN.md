@@ -87,6 +87,8 @@ p2o ontology impact "$d/missing-review.json" --workspace pilot --filter new-gaps
 
 审核人可以在本地工作区[把规则和验收题一起发布](docs/rule-options.md#publish-a-local-rule-version)。后续改规则时，CLI 自动重跑历史题。Agent 也能在提交方案前运行 `p2o ontology regress change.json --workspace pilot --json`。出现退化时，CLI 会指出原版本、题号、预期与实际结论，并阻止写入。
 
+**如果业务要求真的变了呢？** [`p2o ontology evolve`](docs/rule-options.md#review-a-business-requirement-change) 用新旧两套验收标准分别检查两条规则，按有原文依据的需求逐题提出调整建议。仍有回归未解释时，发布会被拦截。审核人确认后，规则和新答案一起生效，历史版本仍可按当时的答案复验。
+
 [用隔离工作区试一次验收记录缺失](docs/evidence-repair.md#try-it-offline)。找回证据后，可能发现项目验收被拒绝。
 
 ### 运行一个业务包

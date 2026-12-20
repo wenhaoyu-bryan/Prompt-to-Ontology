@@ -194,6 +194,7 @@ def compare(before: Evaluator, after: Evaluator, at: datetime, *, show, limit, o
                         tally[side][result.status] += 1
                         tally[side]["with_gaps"] += bool(gaps)
             include = {"all": True, "changed": change != "unchanged", "new-gaps": added > 0,
+                       "effects": change not in ("unchanged", "policy_only"),
                        "gaps": bool(gaps_b), "status": change == "status_changed"}
             if not include[show]:
                 continue

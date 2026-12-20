@@ -23,7 +23,7 @@ class Terminal(StringIO):
         return True
 
 
-class ReleaseTests(RepairFixture):
+class ReleaseFixture(RepairFixture):
     def setUp(self):
         super().setUp()
         path = [{"link": "CITES"}]
@@ -89,6 +89,8 @@ class ReleaseTests(RepairFixture):
         good["decisions"][0]["policy"]["rules"][0]["id"] = "renamed"
         return good
 
+
+class ReleaseTests(ReleaseFixture):
     def test_publish_reopen_and_replay_without_source_or_generator(self):
         self.assertEqual(self.call("ontology", "regress")["status"], "no_tests")
         self.assertEqual(self.call("ontology", "releases")["items"], [])

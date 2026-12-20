@@ -74,6 +74,9 @@ jobs:
           assert cli("ontology", "releases", "--workspace", "pilot")["items"] == []
           untested = cli("ontology", "regress", "--workspace", "pilot")
           assert untested["status"] == "no_tests" and "delivery-ready" in untested["uncovered_decisions"]
+          evolution = cli("ontology", "evolve", "records/decisions.json", "--workspace", "pilot")
+          assert evolution["classification"] == "no_tests" and evolution["state"] == "blocked"
+          assert evolution["adjustments"] == [] and evolution["live"]["summary"]["total"] > 0
           subject = ("--decision", "delivery-ready", "--id", "P1", "--at", "2026-03-20T00:00:00Z")
           check = ("check", "ontology", "--workspace", "pilot", *subject)
           passed = cli(*check)["decisions"][0]

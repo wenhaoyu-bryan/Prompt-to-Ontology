@@ -80,6 +80,7 @@ The full [schema](../sample-data/project-records/schema.json), [objects](../samp
 | `ontology show`, `validate` | Read counts and version IDs, or recheck the entire snapshot including its digest. |
 | `ontology history`, `ontology rollback` | List revisions and the last 100 activations, or activate a retained revision. |
 | `ontology releases`, `ontology regress` | Inspect [local rule versions](rule-options.md#publish-a-local-rule-version) or rerun their frozen cases. Use `--version N` for a historical version. |
+| `ontology evolve FILE` | [Compare a policy revision](rule-options.md#review-a-business-requirement-change) against existing cases. Read `state`, `scores`, `adjustments`, `regressions` and `live` before requesting review. |
 | `ontology export` | Return an apply document. Import it into an empty workspace to reproduce the snapshot. Importing into an existing one keeps unrelated rows. |
 
 Pass `--workspace NAME` except on `create` and `describe`. Workspaces use lowercase letters, digits, hyphens and underscores, start with a letter or digit and have at most 63 characters. Use `--json` for compact output. Failures have a nonzero exit code and an `error` object on stderr. Lists default to 50 items. Continue with `--offset` set to `next_offset` and pin the returned `--snapshot-id` until the offset is null. Change page size with `--limit` from 1 to 1000.
@@ -95,6 +96,8 @@ Pass `--workspace NAME` except on `create` and `describe`. Workspaces use lowerc
 ### Edit and recover
 
 For a decision with a published suite, read `regression` on rule previews. The CLI checks every retained suite on a decision or schema edit and before rollback. A changed verdict blocks the write. A passing edit to a published decision still needs [human publication](rule-options.md#publish-a-local-rule-version). Restoring data with unchanged protected definitions remains available. An export contains definitions and records only. Keep the original workspace database to retain tests and approvals.
+
+A [reviewed requirement change](rule-options.md#review-a-business-requirement-change) can append a new expected verdict for a specific retained question. Later regressions include `expected_since` when an amendment supplies that answer. Use `ontology releases --version N` to read the source reference, reviewer, reason and approved amendments. The recorded test inputs and earlier versions remain unchanged.
 
 Each supplied row replaces its complete previous value, including evidence and optional properties. Use `get` first to preserve existing fields. Changes to existing records or a nonempty schema and explicit removals require `--expect-revision`. Supply both preview pins for any reviewed write. The first guards against a concurrent edit, the second against a change to the proposed records or cited lines. If either fails, read the current state and preview again. Reapplying identical rows on the current base adds no revision.
 

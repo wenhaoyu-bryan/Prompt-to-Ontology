@@ -87,6 +87,8 @@ When the records cannot distinguish two policies, the CLI tries synthetic bounda
 
 A reviewer can [publish the rule and its acceptance cases together](docs/rule-options.md#publish-a-local-rule-version) in the local workspace. Later edits automatically replay those cases. An agent can run `p2o ontology regress change.json --workspace pilot --json` before proposing an edit. A regression identifies the original version, question and unexpected verdict, and blocks the write.
 
+**Did the business policy change?** [`p2o ontology evolve`](docs/rule-options.md#review-a-business-requirement-change) compares both rules against both sets of answers. It proposes specific amendments from a cited requirement. Unexplained failures still block publication. Only a reviewer can activate the revised rule and answers together.
+
 [Try the missing review example](docs/evidence-repair.md#try-it-offline) in an isolated workspace. Recovering a review can reveal a rejection.
 
 ### Run a business package

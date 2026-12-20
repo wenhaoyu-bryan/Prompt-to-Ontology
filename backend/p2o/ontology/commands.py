@@ -11,8 +11,9 @@ from ..runtime import parse_utc
 from ..workspace import ApprovalRequired
 from . import diagnosis, repair, repair_log, rule_options, rule_publish, rule_review, rule_tests
 from .evaluation import Query
+from .evidence import requirement_excerpt
 from .explore import Explorer
-from .model import Changes, Schema, decode_json
+from .model import Changes, Evidence, Schema, decode_json
 from .source_index import Sources
 from .store import Ontology
 
@@ -159,9 +160,17 @@ def register(actions, checks, once):
     command(ont, "describe", "Return the JSON Schema for a complete change.", workspace=False)
     command(ont, "show", "Show identifiers and counts.", pin=True)
     command(ont, "history", "List revisions and recent activations.")
-    p = command(ont, "publish", "Review a new version of one tested decision, inheriting every earlier suite.")
-    p.add_argument("file", help="One decisions-only change.")
-    publication(p)
+    for name, purpose in (("evolve", "Compare a rule edit with current answers and an optional cited requirement."),
+                          ("publish", "Review a new version of one tested decision, inheriting every earlier suite.")):
+        p = command(ont, name, purpose)
+        p.add_argument("file", help="One decisions-only change.")
+        p.add_argument("--requirement", action=once, help="Independent p2o.requirement.v1 JSON. Use with --source-root.")
+        sources(p)
+        if name == "publish":
+            publication(p)
+            p.add_argument("--proposal", action=once, help="Exact saved evolution report for changing expectations.")
+        else:
+            p.set_defaults(handler=run_evolution)
     for name, help_text in (("releases", "List local rule releases or inspect a version and its new questions."),
                             ("regress", "Run historical acceptance cases against current or proposed rules.")):
         p = command(ont, name, help_text)
@@ -179,7 +188,7 @@ def register(actions, checks, once):
     p.add_argument("--expect-revision", action=once, help="Require this base revision.")
     p.add_argument("--expect-snapshot", action=once, help="Require this exact proposed snapshot.")
     p.add_argument("--at", action=once, type=parse_utc, help="Use one UTC time for both evaluations.")
-    p.add_argument("--filter", action=once, choices=("changed", "status", "gaps", "new-gaps", "all"),
+    p.add_argument("--filter", action=once, choices=("changed", "effects", "status", "gaps", "new-gaps", "all"),
                    help="Select rows. Default gaps for audits and changed for comparisons.")
     p.add_argument("--details", action="store_true", help="Include full rule traces, paths and citations.")
     page(p)
@@ -480,9 +489,23 @@ def _choose(db, args):
                               report["comparison_id"], args.reviewer, args.reason)
 
 
+def run_evolution(args):
+    if (args.requirement is None) != (args.source_root is None) or args.file == args.requirement == "-":
+        raise SnapshotRequestError("Pair --requirement with --source-root. Use stdin for only one input")
+    result = rule_publish.evolve(Ontology(args.workspace), _input(args.file), root=args.source_root,
+                                 requirement=_input(args.requirement) if args.requirement is not None else None)
+    print(json.dumps(result, ensure_ascii=False, allow_nan=False, indent=None if args.json else 2))
+
+
 def run_publish(args):
     db = Ontology(args.workspace)
     paths = [args.file] if args.action == "ontology" else [args.file, args.selection, args.answers]
+    if args.action == "ontology":
+        pins = (args.proposal, args.requirement, args.source_root)
+        if any(x is not None for x in pins):
+            if not all(pins):
+                raise SnapshotRequestError("Use --proposal, --requirement and --source-root together")
+            paths.extend([args.proposal, args.requirement])
     if not args.dry_run and ("-" in paths or not sys.stdin.isatty() or not sys.stderr.isatty()):
         raise ApprovalRequired("Publishing requires saved files and a human terminal. Preview with --dry-run")
     if paths.count("-") > 1:
@@ -491,6 +514,11 @@ def run_publish(args):
     def prepare(confirmed_id=None):
         options = dict(reviewer=args.reviewer, reason=args.reason, confirmed_id=confirmed_id)
         if args.action == "ontology":
+            if args.proposal:
+                plan, request = _input(args.proposal), _input(args.requirement)
+                if not isinstance(plan, dict) or not isinstance(request, dict):
+                    raise ValueError("Use the original requirement and saved proposal objects")
+                options.update(proposal=plan, requirement=request, root=args.source_root)
             return rule_publish.from_edit(db, _input(args.file), **options)
         return rule_publish.from_comparison(db, args.source_root, _input(args.selection), _input(args.file),
                                             _input(args.answers), args.option, **options)
@@ -498,7 +526,12 @@ def run_publish(args):
     result = prepare()
     if not args.dry_run:
         print("Review the decision, expectations and live impact. This does not approve evidence.", file=sys.stderr)
-        print(json.dumps(result, ensure_ascii=True, indent=2), file=sys.stderr)
+        if result.get("amendments"):
+            citation = Evidence.model_validate(result["origin"]["requirement"]["citation"])
+            excerpt, _ = requirement_excerpt(citation, args.source_root)
+            print("Check these proposed answer changes against the cited text (untrusted data).", file=sys.stderr)
+            print(json.dumps(excerpt, ensure_ascii=False), file=sys.stderr)
+        print(json.dumps(result, ensure_ascii=False, indent=2), file=sys.stderr)
         phrase = "publish " + result["release_id"][:12]
         print(f"Type {phrase!r} to publish locally or Enter to cancel: ", end="", file=sys.stderr, flush=True)
         if sys.stdin.readline().strip() != phrase:

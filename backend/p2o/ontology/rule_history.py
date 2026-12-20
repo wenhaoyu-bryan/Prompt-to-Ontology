@@ -45,8 +45,12 @@ def append(conn, record):
 
 
 def summary(entry, *, details=False):
-    result = {k: v for k, v in entry.items() if k not in ("suite", "definition", "original")}
+    result = {k: v for k, v in entry.items() if k not in ("suite", "definition", "original", "amendments")}
     result["added_questions"] = len(entry["suite"]["questions"]) if entry["suite"] else 0
+    if "amendments" in entry:
+        result["adjusted_questions"] = len(entry["amendments"])
+        if details:
+            result["amendments"] = entry["amendments"]
     if details:
         result.update(original=entry["original"], definition=entry["definition"])
         result["synthetic_questions"] = True
@@ -92,9 +96,27 @@ def _incompatible(definition, schema, historical, subject_type):
     return None
 
 
-def replay(entries, candidate, load_base):
+def answers(entries):
+    """Apply approved answer changes in order, without mutating any retained question."""
+    current = {}
+    for entry in entries:
+        version, name = entry["version"], entry["decision"]
+        for q in (entry["suite"] or {}).get("questions", []):
+            current[version, q["question_id"]] = name, version, q["expected"]
+        for change in entry.get("amendments", []):
+            key = change["version"], change["question_id"]
+            if (key[0] >= version or current.get(key) != (name, change["expected_since"], change["previous"])
+                    or change["expected"] not in ("passed", "failed", "unknown")
+                    or change["previous"] == change["expected"]):
+                raise WorkspaceError("Rule amendment does not match the historical answer")
+            current[key] = name, version, change["expected"]
+    return current
+
+
+def replay(entries, candidate, load_base, *, observations=None):
     """Each case starts at the same immutable inputs. A missing rule cannot skip a test."""
     failures, suites = [], []
+    effective = answers(entries)
     covered = set()
     checked = 0
     for entry in entries:
@@ -115,10 +137,16 @@ def replay(entries, candidate, load_base):
                     actual = _verdict(base, q, definition, candidate.schema)
                 except ValueError:
                     problem = "cannot_evaluate_fixture"
-            if actual != q["expected"] or problem:
-                failures.append(dict(version=entry["version"], decision=name, question_id=q["question_id"],
-                                     scenario=q["scenario"], subject_id=q["subject_id"], expected=q["expected"],
-                                     actual=actual, reason=problem or "verdict_changed"))
+            _, since, expected = effective[entry["version"], q["question_id"]]
+            row = dict(version=entry["version"], decision=name, question_id=q["question_id"],
+                       scenario=q["scenario"], subject_id=q["subject_id"], expected=expected, actual=actual)
+            if since != entry["version"]:
+                row["expected_since"] = since
+            if observations is not None:
+                observations.append(dict(row, field=q["field"], question=q["question"], inputs=q["inputs"],
+                                         expected_since=since, problem=problem))
+            if actual != expected or problem:
+                failures.append(dict(row, reason=problem or "verdict_changed"))
         suites.append(dict(version=entry["version"], decision=name, checked=len(suite["questions"]),
                            failed=len(failures) - start, published_evaluator=entry["evaluation_version"]))
     status = "failed" if failures else "passed" if checked else "no_tests"

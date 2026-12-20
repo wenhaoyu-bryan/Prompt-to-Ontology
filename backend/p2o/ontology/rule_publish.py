@@ -7,7 +7,7 @@ import getpass
 from pydantic import TypeAdapter
 
 from ..workspace import ApprovalRequired, WorkspaceError
-from . import repair_log, rule_cases, rule_history, rule_options, rule_review, rule_tests
+from . import repair_log, rule_cases, rule_evolution, rule_history, rule_options, rule_review, rule_tests
 from .evaluation import Evaluator, VERSION
 from .impact import compare
 from .model import Changes, RecordId, canonical
@@ -59,7 +59,8 @@ def _decision(change):
     return edits.decisions[0]
 
 
-def _publish(db, conn, before, original, definition, suite, origin, reviewer, reason, confirmed_id):
+def _publish(db, conn, before, original, definition, suite, origin, reviewer, reason, confirmed_id,
+             *, evolution=None):
     entries = rule_history.load(db.ws, conn)
     name = definition.name
     if not suite:
@@ -80,16 +81,21 @@ def _publish(db, conn, before, original, definition, suite, origin, reviewer, re
         reviewer=label.validate_python(getpass.getuser() if reviewer is None else reviewer),
         reason=label.validate_python(reason), evidence_approved=False,
     )
+    if evolution is not None:
+        record["amendments"] = evolution["adjustments"]
     tests = db.regression(conn, data, [*entries, record])
     rule_history.require_pass(tests)
     if not tests["checked"]:
         raise ApprovalRequired("A rule release requires at least one complete acceptance case")
     record["regression"] = tests
     # The actual effect excludes every simulated selection edit, including those marked accept.
-    record["active_impact"] = compare(
-        Evaluator(db.ws.name, original, before.provenance()), Evaluator(db.ws.name, data, after.provenance()),
-        datetime.now(timezone.utc), show="changed", limit=1, offset=0, details=False,
-    )["summary"]
+    if evolution is not None:
+        record["active_impact"] = evolution["live"]["summary"]
+    else:
+        record["active_impact"] = compare(
+            Evaluator(db.ws.name, original, before.provenance()), Evaluator(db.ws.name, data, after.provenance()),
+            datetime.now(timezone.utc), show="changed", limit=1, offset=0, details=False,
+        )["summary"]
     release_id = digest(record)
     if confirmed_id is None:
         return dict(rule_history.summary(record, details=True), release_id=release_id, dry_run=True)
@@ -118,12 +124,33 @@ def from_comparison(db, root, selection, report, answers, option_id, *, reviewer
         return _publish(db, conn, before, original, definition, suite, origin, reviewer, reason, confirmed_id)
 
 
-def from_edit(db, change, *, reviewer, reason, confirmed_id=None):
+def evolve(db, change, *, requirement=None, root=None):
     definition = _decision(change)
+    with db.ws.reader() as conn:
+        before = db._current(conn, None)
+        return rule_evolution.plan(db, conn, before, before.load(conn), definition,
+                                   requirement=requirement, root=root)
+
+
+def from_edit(db, change, *, reviewer, reason, confirmed_id=None, proposal=None, requirement=None, root=None):
+    definition = _decision(change)
+    supplied = (proposal is not None, requirement is not None, root is not None)
+    if any(supplied) and not all(supplied):
+        raise ValueError("Changing answers requires --proposal, --requirement and --source-root together")
     with (db.ws.reader() if confirmed_id is None else db._write()) as conn:
         before = db._current(conn, None)
-        return _publish(db, conn, before, before.load(conn), definition, None, {"kind": "edit"},
-                        reviewer, reason, confirmed_id)
+        original = before.load(conn)
+        origin, evolution = {"kind": "edit"}, None
+        if proposal is not None:
+            evolution = rule_evolution.plan(db, conn, before, original, definition, requirement=requirement, root=root)
+            if canonical(evolution) != canonical(proposal):
+                raise WorkspaceError("Proposal, source or workspace changed. Run ontology evolve again")
+            if evolution["state"] != "needs_review":
+                raise ApprovalRequired("Only a fully explained requirement change can amend acceptance answers")
+            origin = dict(kind="requirement_change", proposal_id=evolution["proposal_id"],
+                          requirement=evolution["requirement"], scores=evolution["scores"], semantics_checked=False)
+        return _publish(db, conn, before, original, definition, None, origin,
+                        reviewer, reason, confirmed_id, evolution=evolution)
 
 
 def inspect(db, *, version=None, regress=False, change=None):

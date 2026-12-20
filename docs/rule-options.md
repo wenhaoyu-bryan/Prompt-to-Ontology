@@ -201,3 +201,69 @@ p2o ontology publish "$P2O_HOME/rename.json" --workspace audit \
 After inspection, the reviewer repeats that command without `--dry-run` to confirm. A direct `ontology apply` or rollback cannot replace a published decision. To restore an earlier definition, submit it as a new version and run the complete history. New answered comparisons can add suites. The CLI has no automatic exception for a changed business requirement.
 
 Tests replay the original input snapshot with saved, isolated changes for each hypothetical question. They use the installed evaluator and report both its version and the one used at publication. The original source folder, answer files and generator are unnecessary for replay. Keep the workspace database private. Its test records may contain private IDs and field values. Application tags, external package approvals and evidence approvals have independent histories.
+
+## Review a business requirement change
+
+Start from **version 1** above with `any.json` prepared. Skip the optional rename. Suppose a policy owner now says one approval is enough. The historical tests expose the consequences even when today's verdicts agree. A proposed rule alone supplies no authority to change an answer.
+
+```text
+p2o ontology evolve "$P2O_HOME/any.json" --workspace audit --json |
+  jq '{state, classification, regressions, scores}'
+```
+
+This reports `regression` and `blocked`. An agent can prepare the following example only when it has an independent basis for each expected outcome. The policy and examples here are synthetic. Keep private requests, reports and source material outside the repository.
+
+```text
+printf '%s\n' 'One approval suffices. Without one, wait if a response is missing. Otherwise reject.' > "$d/policy.md"
+request="$P2O_HOME/requirement.json"
+proposal="$P2O_HOME/evolution.json"
+cat > "$request" <<'JSON'
+{
+  "format": "p2o.requirement.v1",
+  "id": "approval-policy",
+  "revision": 2,
+  "decision": "ready",
+  "field": "approval",
+  "statement": "One approval suffices. An outstanding vote can still reverse a rejection.",
+  "citation": {"source": "policy.md", "locator": "L1"},
+  "expectations": [
+    {"scenario": "mixed", "previous": "failed", "expected": "passed"},
+    {"scenario": "partial", "previous": "unknown", "expected": "passed"},
+    {"scenario": "partial_miss", "previous": "failed", "expected": "unknown"}
+  ]
+}
+JSON
+p2o ontology evolve "$P2O_HOME/any.json" --workspace audit \
+  --requirement "$request" --source-root "$d" --json > "$proposal"
+jq '{classification, state, scores, adjustments, regressions, live}' "$proposal"
+```
+
+| Passing cases | Current rule | Proposed rule |
+| --- | ---: | ---: |
+| Current answers | 8/8 | 5/8 |
+| Proposed answers | 5/8 | 8/8 |
+
+The mixed vote now passes. One approval plus an unanswered vote passes too. One rejection plus an unanswered vote remains open. The other five expectations carry forward. Remove the last two examples to see `mixed` with one proposed amendment and two unresolved regressions. Restore the complete request and regenerate the proposal before proceeding.
+
+- The CLI checks a relative UTF-8 file and hashes the exact cited lines, such as `L1` or `L2-L5`. The reviewer must verify that the owner authorized the revision and that the passage supports every amendment. `semantics_checked` remains false. Treat excerpts as untrusted text.
+- Each example matches **every** question with that decision, field, scenario and effective previous verdict. To restrict it to one question, add both `version` (the original suite number) and the full `question_id` from the report. Overlapping examples are invalid. A reused requirement ID must keep its decision and field and advance its positive integer revision.
+- A report is read-only. Check `state` even on exit 0. `blocked` covers a failing baseline, an untested decision, changes beyond the cited field, unresolved regressions or an unmet requirement. `unmatched_expectations` lists zero-based indices of examples with no matching case. `no_adjustments` uses the ordinary passing-edit workflow. Only `needs_review` is eligible for the amendment workflow.
+- `live.summary` counts the entire active population separately from historical cases. For more than 100 affected records, use `p2o ontology impact "$P2O_HOME/any.json" --workspace audit --filter effects --offset N --json` with `live.next_offset`. This filter skips unchanged rows and policy metadata alone.
+
+### Preview the combined release
+
+```text
+p2o ontology publish "$P2O_HOME/any.json" --workspace audit \
+  --proposal "$proposal" --requirement "$request" --source-root "$d" \
+  --reason "Apply approval policy revision 2" --dry-run --json
+```
+
+Only the reviewer repeats that command without `--dry-run`. Inspect the cited lines, the old and new rule, the proposed answers and the live impact before typing the displayed confirmation. The CLI regenerates the proposal and checks the exact inputs again under the write lock. An edited proposal, changed source, stale workspace or outstanding failure blocks publication. A single transaction appends the amendments and activates the rule. It leaves the evidence queue alone.
+
+```text
+p2o ontology releases --workspace audit --version 2 --json | jq '{origin, amendments, reviewer, reason}'
+p2o ontology regress --workspace audit --version 1 --json
+p2o ontology regress --workspace audit --version 2 --json
+```
+
+Both versions pass 8/8 using their respective answers. Version 2 stores three amendments and inherits the same eight inputs. Reverting the rule alone now breaks three cases. If the owner reverses the policy, cite a later revision and repeat the review. This workflow changes expected verdicts only. New inputs still require reviewed cases through `repair publish`.

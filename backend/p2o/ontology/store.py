@@ -223,10 +223,11 @@ class Ontology:
     def retained(self, db, revision):
         return View.open(db, self.ws.resolve(db, revision=revision)).load(db)
 
-    def regression(self, db, data, entries=None):
+    def regression(self, db, data, entries=None, *, observations=None):
         if entries is None:
             entries = rule_history.load(self.ws, db)
-        return rule_history.replay(entries, data, lambda revision: self.retained(db, revision))
+        return rule_history.replay(entries, data, lambda revision: self.retained(db, revision),
+                                   observations=observations)
 
     def population(self, snapshot_id=None):
         """Resolve once and verify the entire snapshot before traversing links."""

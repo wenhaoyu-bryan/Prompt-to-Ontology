@@ -13,7 +13,7 @@ def resolve_source(path):
         raise ValueError("Could not resolve source path") from None
 
 
-def line_digest(citation, read):
+def _lines(citation, read):
     match = re.fullmatch(r"L([1-9][0-9]*)(?:-L([1-9][0-9]*))?", citation.locator)
     if not match:
         raise ValueError("Use L3 or L3-L5 for --source-root")
@@ -22,10 +22,15 @@ def line_digest(citation, read):
     text = "\n".join(lines[first - 1:last])
     if last > len(lines) or not text.strip():
         return None
-    return sha256(text.encode()).hexdigest()
+    return text
 
 
-def verify_sources(rows, root: Path, *, pin=False):
+def line_digest(citation, read):
+    text = _lines(citation, read)
+    return sha256(text.encode()).hexdigest() if text else None
+
+
+def _reader(root: Path):
     root = resolve_source(root)
     if not root.is_dir():
         raise ValueError("Expected a directory for --source-root")
@@ -40,6 +45,22 @@ def verify_sources(rows, root: Path, *, pin=False):
             raise ValueError("Evidence source is outside --source-root or is not a file")
         return resolved.read_text(encoding="utf-8-sig").split("\n")
 
+    return read
+
+
+def requirement_excerpt(citation, root: Path):
+    """Return the exact cited text for local review. Persist only its location and digest."""
+    text = _lines(citation, _reader(root))
+    if not text:
+        raise ValueError("Empty or invalid requirement citation")
+    actual = sha256(text.encode()).hexdigest()
+    if citation.sha256 and citation.sha256 != actual:
+        raise ValueError("Requirement source changed. Review the original text again")
+    return text, citation.model_copy(update={"sha256": actual})
+
+
+def verify_sources(rows, root: Path, *, pin=False):
+    read = _reader(root)
     checked = pinned = 0
     for row in rows:
         if not row.evidence:
