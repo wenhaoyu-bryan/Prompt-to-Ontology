@@ -10,7 +10,9 @@
 
 ## From one prompt to a working ontology
 
-**Watch in 85 seconds** · A coding agent turns four files into a model. Follow `p2o` from the first build to the graph, then see why a shipment alone can’t prove delivery.
+**85-second walkthrough** · Watch a coding agent model four files, build the graph with `p2o` and trace why a shipment alone can’t prove delivery.
+
+https://github.com/user-attachments/assets/749f8fec-b160-4c6a-aa73-3a7224707815
 
 [English captions](media/prompt-to-ontology.en.srt) · [Chapters and recording notes](media/README.md#building-an-ontology-with-the-cli)
 

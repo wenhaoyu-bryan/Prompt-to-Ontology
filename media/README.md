@@ -2,9 +2,11 @@
 
 ## Building an ontology with the CLI
 
-**Prompt-to-Ontology [v0.6.0](https://github.com/wenhaoyu-bryan/Prompt-to-Ontology/tree/c60226920027bbc1476bfca889b7fbda4a884136) · 1:25 · English · 1080p** · [English captions](prompt-to-ontology.en.srt)
+**Prompt-to-Ontology [v0.6.0](https://github.com/wenhaoyu-bryan/Prompt-to-Ontology/tree/c60226920027bbc1476bfca889b7fbda4a884136) · 1:25 · English · 1080p** · [Open MP4](https://github.com/user-attachments/assets/749f8fec-b160-4c6a-aa73-3a7224707815) · [English captions](prompt-to-ontology.en.srt)
 
 > Build an ontology that explains which items I can return 20 days after delivery.
+
+https://github.com/user-attachments/assets/749f8fec-b160-4c6a-aa73-3a7224707815
 
 | Start | What to look for |
 | --- | --- |

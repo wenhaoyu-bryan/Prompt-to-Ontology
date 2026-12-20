@@ -10,7 +10,9 @@
 
 ## 从一句需求到可运行的本体
 
-**85 秒英文演示** · 看 Coding Agent 如何从四份文件设计本体，再用 `p2o` 构建和验证。沿图谱追到原始记录，就能看出为什么发货单不能证明商品已签收。
+**85 秒英文演示** · 看 Coding Agent 如何从四份文件设计本体，再用 `p2o` 构建和验证。沿图谱追到原始记录，就能看出为什么仅凭发货记录无法确认签收。
+
+https://github.com/user-attachments/assets/749f8fec-b160-4c6a-aa73-3a7224707815
 
 [英文字幕](media/prompt-to-ontology.en.srt) · [章节与录制说明](media/README.md#building-an-ontology-with-the-cli)
 
