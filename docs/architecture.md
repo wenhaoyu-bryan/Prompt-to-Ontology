@@ -93,6 +93,8 @@ The [collector](../backend/release_readiness/github.py) runs explicitly. The dec
 
 **P5.9 compares rule alternatives.** [Candidate generation](../backend/p2o/ontology/rule_options.py) uses observed ambiguities and corroborated binding alternatives. Each trial changes one decision on the same in-memory evidence snapshot. The shared evaluator checks all decision and subject pairs. A [human choice](../backend/p2o/ontology/rule_review.py) stores a receipt in the local workspace after rechecking the comparison. This leaves the evidence queue and active revision untouched.
 
+**P5.10 tests ambiguous choices.** The [case generator](../backend/p2o/ontology/rule_cases.py) perturbs a temporary population, validates it against the same schema and runs the full decision policy for each option. Synthetic results stay separate from workspace impact, sources and approval records. [Acceptance scoring](../backend/p2o/ontology/rule_tests.py) rechecks a pinned comparison and accepts independent answers only.
+
 ## Delivery order
 
 | Priority | Change | Acceptance |
@@ -113,4 +115,5 @@ The [collector](../backend/release_readiness/github.py) runs explicitly. The dec
 | P5.7 | Item review and approval history | Select repairs, preview their combined impact, confirm only the reviewed selection and recheck deferred claims later. |
 | P5.8 | Gap diagnosis | Separate missing source evidence, missing links, possible binding errors and rule assumptions. Isolate pending changes and show incomplete or conflicting evidence. |
 | P5.9 | Rule comparison | [Compare proposals](rule-options.md) across all verdicts, flag hidden counterexamples and record a human preference separately from activation. |
+| P5.10 | Counterexamples and rule acceptance | [Test ties](rule-options.md#test-a-tie) with valid synthetic cases, report inconclusive results and check independently answered questions. |
 | P6 | Agent-assisted design | Give an agent source material. Validate the proposed changes and their impact, approve in the workspace, then verify the published version through all clients. |

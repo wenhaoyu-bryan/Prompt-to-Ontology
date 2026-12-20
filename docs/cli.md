@@ -8,6 +8,8 @@ Use [`p2o repair diagnose`](evidence-repair.md#diagnose-the-cause) with a local 
 
 Use [`p2o repair compare`](rule-options.md) on the same selection to preview alternative rules. Review the data impact, disagreements and risks before a human records a preference via `repair choose`. Read rule receipts with `repair history --rules`.
 
+Run [`p2o repair test`](rule-options.md#test-a-tie) with the comparison and its selection to generate a blank question sheet. Supply `--answers` to score each option. A specific `--option` requires a complete answer set and fails on any mismatch.
+
 Use [`p2o repair propose`](evidence-repair.md) to look up missing links or properties in local sources. [`p2o repair select`](evidence-repair.md#review-individual-items) previews the combined effect of individual choices. Hand the saved selection to a human for confirmation. Use `p2o repair history` to inspect the receipt and `p2o repair resume` to revisit pending items.
 
 A coding agent can answer a concrete question from local files. Why does only one of two lamps delivered on the same day qualify for a return? Run the command from the repository root with uv installed.

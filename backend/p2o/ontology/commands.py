@@ -9,7 +9,7 @@ import sys
 from ..execution import SnapshotRequestError
 from ..runtime import parse_utc
 from ..workspace import ApprovalRequired
-from . import diagnosis, repair, repair_log, rule_options, rule_review
+from . import diagnosis, repair, repair_log, rule_options, rule_review, rule_tests
 from .evaluation import Query
 from .explore import Explorer
 from .model import Changes, Schema, decode_json
@@ -87,6 +87,7 @@ def register(actions, checks, once):
         ("propose", "Audit all active decisions, find explicit source claims and preview their impact."),
         ("diagnose", "Explain evidence gaps or test pending items individually against a saved selection."),
         ("compare", "Propose independent rule alternatives on a selection. Recheck all decisions per option."),
+        ("test", "Rebuild a comparison. Print blind questions or score independently supplied answers."),
         ("choose", "Human terminal only. Record a rule preference without approving evidence or activating it."),
         ("select", "List pending items or update their dispositions and preview just the accepted edits."),
         ("resume", "Recheck pending items of a confirmed review against current sources and decisions."),
@@ -117,12 +118,15 @@ def register(actions, checks, once):
             pending.add_argument("--item", action="append", help="Include a pending ID in the simulation. Repeatable.")
             p.add_argument("--decision", action=once, help="Suggest edits only for this decision.")
             p.add_argument("--field", action=once, help="Suggest edits only for this binding of --decision.")
-        elif name == "choose":
+        elif name in ("choose", "test"):
             p.add_argument("file", help="Saved repair comparison.")
             p.add_argument("--selection", action=once, required=True, help="Selection used for comparison.")
-            p.add_argument("--option", action=once, required=True, help="Full option ID.")
-            p.add_argument("--reason", action=once, required=True, help="Why this rule fits the requirement.")
-            p.add_argument("--reviewer", action=once, help="Local reviewer label. Defaults to the OS username.")
+            p.add_argument("--option", action=once, required=name == "choose", help="Full option ID.")
+            if name == "test":
+                p.add_argument("--answers", action=once, help="Score a filled question sheet. Omit to print a blank one.")
+            else:
+                p.add_argument("--reason", action=once, required=True, help="Why this rule fits the requirement.")
+                p.add_argument("--reviewer", action=once, help="Local reviewer label. Defaults to the OS username.")
         elif name == "resume":
             p.add_argument("approval_id", type=int, help="Approval number from repair history.")
             p.add_argument("--at", type=parse_utc, action=once, help="UTC time for the new preview.")
@@ -407,7 +411,17 @@ def _print_options(report, stream):
         if group["all_vs_any"]:
             coverage = group["all_vs_any"]
             print("  All vs any differ on", coverage["distinguishing_cases"], "checks.",
-                  coverage["next_test"] or "", file=stream)
+                  "" if "acceptance" in group else coverage["next_test"] or "", file=stream)
+        if "acceptance" in group:
+            suite = group["acceptance"]
+            print("  Synthetic questions", len(suite["questions"]), "omitted subjects", suite["omitted_subjects"],
+                  "limits", suite["limitations"], file=stream)
+            for pair in suite["pairs"]:
+                if pair["status"] == "observed":
+                    continue
+                witness = next((q for q in suite["questions"] if q["question_id"] == pair["witness_id"]), None)
+                example = (witness["scenario"] + " " + str(witness["verdicts"])) if witness else ""
+                print("   ", " vs ".join(pair["options"]), pair["status"], example, file=stream)
         for option in group["options"]:
             summary = option["summary"]
             print(" ", option["kind"], option["option_id"], file=stream)
@@ -452,6 +466,14 @@ def run_repair(args):
                                               all_pending=args.all_pending, decision=args.decision, field=args.field)
         if not args.json:
             return _print_options(result, sys.stdout)
+    elif args.operation == "test":
+        if [args.file, args.selection, args.answers].count("-") > 1:
+            raise SnapshotRequestError("Use stdin for only one input")
+        if args.option is not None and args.answers is None:
+            raise SnapshotRequestError("Supply --answers to check a specific option")
+        current = rule_review.verify(db, args.source_root, _input(args.selection), _input(args.file))
+        result = (rule_tests.sheet(current) if args.answers is None
+                  else rule_tests.score(current, _input(args.answers), args.option))
     elif args.operation == "choose":
         result = _choose(db, args)
     elif args.operation in ("propose", "diagnose"):

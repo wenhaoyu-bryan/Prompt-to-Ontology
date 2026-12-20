@@ -5,7 +5,7 @@ from copy import deepcopy
 import sys
 
 from ..runtime import parse_utc
-from . import repair, repair_log
+from . import repair, repair_log, rule_cases
 from .declarations import Definition
 from .diagnostic_checks import diagnose_gap
 from .evaluation import Evaluator
@@ -16,6 +16,8 @@ from .store import trial_evaluator
 
 
 MAX_GROUPS = 8
+LEGACY = "p2o.rule-comparison.v1"
+FORMAT = "p2o.rule-comparison.v2"
 TRADEOFFS = {
     "keep": "Keep the original requirement. Unresolved cases still need review.",
     "consensus": "Equal values suffice even on distinct targets. Identity may matter independently of value.",
@@ -131,11 +133,12 @@ def _effect(impact, focus, findings, kind):
                 affected=affected, risks=dict(risks))
 
 
-def _group(engine, at, audit, key, findings, focus):
+def _group(engine, at, audit, key, findings, focus, include_cases):
     name, field = key
     definition = engine.data.decisions[name]
     witness = findings[min(focus)]
     options = []
+    definitions = {"keep": definition}
     for kind, variant in _variants(definition, field, witness):
         effect = audit
         snapshot = engine.source.snapshot_id
@@ -143,6 +146,7 @@ def _group(engine, at, audit, key, findings, focus):
         if variant is not None:
             candidate = Definition.model_validate(variant)
             candidate.validate_schema(engine.data.schema)
+            definitions[kind] = candidate
             delta = Changes(decisions=[candidate])
             trial = trial_evaluator(engine, delta, None)
             snapshot = trial.source.snapshot_id
@@ -175,12 +179,20 @@ def _group(engine, at, audit, key, findings, focus):
         different = [d for d in disagreements if d["verdicts"]["all_match"] != d["verdicts"]["any_match"]]
         coverage = dict(distinguishing_cases=len(different), in_focus=sum(d["in_focus"] for d in different),
                         next_test=None if different else "Test one matching and one failing path on the same subject.")
-    return dict(decision=name, field=field, subject_type=definition.subject_type, diagnosis=witness["code"],
-                original=definition.model_dump(exclude_defaults=True), example=witness,
-                triggered=len(findings), disagreements=disagreements, all_vs_any=coverage, options=options)
+    result = dict(decision=name, field=field, subject_type=definition.subject_type, diagnosis=witness["code"],
+                  original=definition.model_dump(exclude_defaults=True), example=witness,
+                  triggered=len(findings), disagreements=disagreements, all_vs_any=coverage, options=options)
+    if include_cases:
+        result["acceptance"] = rule_cases.generate(engine, result, definitions, focus)
+        if coverage and not coverage["distinguishing_cases"]:
+            pair = next(p for p in result["acceptance"]["pairs"] if p["options"] == ["all_match", "any_match"])
+            coverage["next_test"] = ("Review the synthetic counterexample " + pair["witness_id"]
+                                     if pair["witness_id"] else "Review the limits and request another valid case.")
+    return result
 
 
-def compare_options(db, root, selection, *, item_ids=None, all_pending=False, decision=None, field=None):
+def compare_options(db, root, selection, *, item_ids=None, all_pending=False, decision=None, field=None,
+                    include_cases=True):
     doc, _, index = repair.verified(db, root, selection)
     if doc["schema_version"] != repair.SELECTION:
         raise ValueError("Use repair select to prepare a reviewed subset first")
@@ -220,12 +232,12 @@ def compare_options(db, root, selection, *, item_ids=None, all_pending=False, de
     proposals = []
     for key in ordered[:MAX_GROUPS]:
         focus = new[key].intersection(groups[key])
-        group = _group(evidence, at, audit, key, groups[key], focus or set(groups[key]))
+        group = _group(evidence, at, audit, key, groups[key], focus or set(groups[key]), include_cases)
         group["focus_scope"] = "new_pending_gaps" if focus else "all_triggers"
         proposals.append(group)
     report = {k: doc[k] for k in ("workspace", "position", "proposal_id", "base_revision", "base_snapshot_id",
                                   "requested_at", "evaluation_version", "sources_sha256", "counts")}
-    report.update(schema_version="p2o.rule-comparison.v1", dry_run=True, semantics_checked=False,
+    report.update(schema_version=FORMAT if include_cases else LEGACY, dry_run=True, semantics_checked=False,
                   state="needs_review" if proposals else "no_proposal", decision=decision, field=field,
                   pending_item_ids=sorted(ids), accepted_snapshot_id=accepted.source.snapshot_id,
                   accepted_effect=doc["impact"]["summary"] if doc["impact"] else None,

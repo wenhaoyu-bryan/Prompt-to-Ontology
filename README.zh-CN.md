@@ -83,6 +83,8 @@ p2o ontology impact "$d/missing-review.json" --workspace pilot --filter new-gaps
 
 如果两份验收记录一份通过、一份拒绝，项目应该算通过吗？[`p2o repair compare`](docs/rule-options.md) 会在同一组证据上逐个试算备选规则，检查整个工作区，标出哪些通过结果掩盖了反例。审核人可以用 `repair choose` 记录选择，当前规则和待审证据保持原样。
 
+如果现有数据无法区分两种规则，CLI 会在内存里构造边界案例。[`p2o repair test`](docs/rule-options.md#test-a-tie) 可以导出不含预测结果的验收题，按业务负责人给出的答案逐项核对各方案。
+
 [用隔离工作区试一次验收记录缺失](docs/evidence-repair.md#try-it-offline)。找回证据后，可能发现项目验收被拒绝。
 
 ### 运行一个业务包

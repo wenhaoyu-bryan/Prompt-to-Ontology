@@ -83,6 +83,8 @@ With [`p2o repair select`](docs/evidence-repair.md#review-individual-items), the
 
 What if one reviewer approves and another rejects? [`p2o repair compare`](docs/rule-options.md) tests alternative rules on the same evidence across the whole workspace. It flags a pass that hides a counterexample. A reviewer can record a choice with `repair choose` while the active rules and pending evidence stay unchanged.
 
+When the records cannot distinguish two policies, the CLI tries synthetic boundary cases in memory. [`p2o repair test`](docs/rule-options.md#test-a-tie) exports the questions without predictions and checks the alternatives against answers supplied by the rule owner.
+
 [Try the missing review example](docs/evidence-repair.md#try-it-offline) in an isolated workspace. Recovering a review can reveal a rejection.
 
 ### Run a business package

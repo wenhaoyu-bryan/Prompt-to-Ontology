@@ -9,19 +9,24 @@ from pydantic import TypeAdapter
 from ..workspace import ApprovalRequired, WorkspaceError
 from . import repair_log
 from .model import RecordId, canonical
-from .rule_options import compare_options
+from .rule_options import FORMAT, LEGACY, compare_options
 
 
-def check(db, root, selection, report, option_id):
-    if not isinstance(report, dict) or report.get("schema_version") != "p2o.rule-comparison.v1":
+def verify(db, root, selection, report):
+    if not isinstance(report, dict) or report.get("schema_version") not in (LEGACY, FORMAT):
         raise ValueError("Expected a saved rule comparison")
     ids = report.get("pending_item_ids")
     if not isinstance(ids, list) or any(not isinstance(i, str) for i in ids):
         raise ValueError("Invalid pending item IDs")
     current = compare_options(db, root, selection, item_ids=ids, decision=report.get("decision"),
-                              field=report.get("field"))
+                              field=report.get("field"), include_cases=report["schema_version"] == FORMAT)
     if canonical(current) != canonical(report):
         raise WorkspaceError("The comparison changed. Review a fresh preview")
+    return current
+
+
+def check(db, root, selection, report, option_id):
+    current = verify(db, root, selection, report)
     for group in current["groups"]:
         for option in group["options"]:
             if option["option_id"] == option_id:
