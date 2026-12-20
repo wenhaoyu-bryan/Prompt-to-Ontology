@@ -78,6 +78,9 @@ def _ambiguity(engine, index, result, gap):
     if states["outside_scope"] or states["unpinned"]:
         return _finding("inconclusive", "unverified_path_evidence", "unresolved",
                         "Verify the original link citations before attributing ambiguity to the rule.", **stats)
+    if observed.binding.select == "consensus":
+        return _finding("rule_design", "conflicting_path_values", "review",
+                        "The paths disagree. Check the values and the requirement for consensus.", **stats)
     return _finding("rule_design", "single_path_assumption", "review",
                     "Check whether the decision needs a unique path, a narrower role or a set of targets. "
                     "Keep supported links until the owner clarifies the requirement.", **stats)

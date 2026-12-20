@@ -4,7 +4,7 @@ from typing import Annotated, Literal, TYPE_CHECKING
 
 from pydantic import BaseModel, ConfigDict, Field, model_validator
 
-from ..declarative import Fact as RuleField, RuleSet
+from ..declarative import Fact as RuleField, RuleSet, Scalar, validate_comparison
 
 if TYPE_CHECKING:
     from .model import Schema
@@ -22,6 +22,15 @@ class Step(BaseModel):
     direction: Literal["out", "in"] = "out"
 
 
+class PathMatch(BaseModel):
+    """Apply one typed comparison per path before reducing its three-valued results."""
+
+    model_config = ConfigDict(extra="forbid", strict=True, allow_inf_nan=False)
+    mode: Literal["any", "all"]
+    op: str
+    value: Scalar | list[Scalar]
+
+
 class Binding(BaseModel):
     """Read a property on the reached object or last edge. Use exists for the path itself."""
 
@@ -29,11 +38,13 @@ class Binding(BaseModel):
     path: list[Step] = Field(default_factory=list, max_length=8)
     property: FieldName | None = None
     edge_property: FieldName | None = None
-    select: Literal["one", "exists", "all", "any"] = "one"
+    select: Literal["one", "exists", "all", "any", "consensus"] | PathMatch = "one"
 
     @model_validator(mode="after")
     def projection(self):
         count = sum(x is not None for x in (self.property, self.edge_property))
+        if (self.select == "consensus" or isinstance(self.select, PathMatch)) and not self.path:
+            raise ValueError("Path comparisons and consensus require a nonempty path")
         if self.select == "exists":
             if count or not self.path:
                 raise ValueError("exists requires a nonempty path and no property")
@@ -88,6 +99,14 @@ class Definition(BaseModel):
             prop = properties.get(name)
             if prop and prop.type in ("enum", "date", "datetime") and not prop.accepts(value):
                 raise ValueError(f"{name} requires a valid {prop.type} literal")
+
+        for name, binding in self.bindings.items():
+            test = binding.select
+            if isinstance(test, PathMatch):
+                validate_comparison({"field": name, "op": test.op, "value": test.value}, fields,
+                                    f"{name}.select", check_literal=check_literal)
+                properties.pop(name)
+                fields[name] = RuleField(kind="boolean", description=fields[name].description)
 
         for rule in self.policy.rules:
             if rule.when is None and "when" in rule.model_fields_set:

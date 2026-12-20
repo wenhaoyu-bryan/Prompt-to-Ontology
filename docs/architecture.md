@@ -91,6 +91,8 @@ The [collector](../backend/release_readiness/github.py) runs explicitly. The dec
 
 **P5.8 explains evidence gaps.** [Diagnosis](../backend/p2o/ontology/diagnosis.py) verifies a saved selection, reconstructs the accepted edits in memory and compares each pending addition to that same baseline. [Field probes](../backend/p2o/ontology/diagnostic_checks.py) reuse the decision policy and report counterexamples. Source checks establish what appeared in the selected files. Rule intent and proposed bindings remain subject to review.
 
+**P5.9 compares rule alternatives.** [Candidate generation](../backend/p2o/ontology/rule_options.py) uses observed ambiguities and corroborated binding alternatives. Each trial changes one decision on the same in-memory evidence snapshot. The shared evaluator checks all decision and subject pairs. A [human choice](../backend/p2o/ontology/rule_review.py) stores a receipt in the local workspace after rechecking the comparison. This leaves the evidence queue and active revision untouched.
+
 ## Delivery order
 
 | Priority | Change | Acceptance |
@@ -110,4 +112,5 @@ The [collector](../backend/release_readiness/github.py) runs explicitly. The dec
 | P5.6 | Evidence repair | Recheck original sources, preview supported changes, surface new ambiguity and require human confirmation of the same proposal. |
 | P5.7 | Item review and approval history | Select repairs, preview their combined impact, confirm only the reviewed selection and recheck deferred claims later. |
 | P5.8 | Gap diagnosis | Separate missing source evidence, missing links, possible binding errors and rule assumptions. Isolate pending changes and show incomplete or conflicting evidence. |
+| P5.9 | Rule comparison | [Compare proposals](rule-options.md) across all verdicts, flag hidden counterexamples and record a human preference separately from activation. |
 | P6 | Agent-assisted design | Give an agent source material. Validate the proposed changes and their impact, approve in the workspace, then verify the published version through all clients. |

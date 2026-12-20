@@ -9,7 +9,7 @@ import sys
 from ..execution import SnapshotRequestError
 from ..runtime import parse_utc
 from ..workspace import ApprovalRequired
-from . import diagnosis, repair, repair_log
+from . import diagnosis, repair, repair_log, rule_options, rule_review
 from .evaluation import Query
 from .explore import Explorer
 from .model import Changes, Schema, decode_json
@@ -81,10 +81,13 @@ def register(actions, checks, once):
     p = command(repairs, "history", "List confirmed local reviews or inspect one receipt with --id.")
     p.set_defaults(handler=run_repair)
     p.add_argument("--id", type=int, action=once, help="Approval number in this workspace.")
+    p.add_argument("--rules", action="store_true", help="Read the separate rule choice history.")
     page(p)
     for name, description in (
         ("propose", "Audit all active decisions, find explicit source claims and preview their impact."),
         ("diagnose", "Explain evidence gaps or test pending items individually against a saved selection."),
+        ("compare", "Propose independent rule alternatives on a selection. Recheck all decisions per option."),
+        ("choose", "Human terminal only. Record a rule preference without approving evidence or activating it."),
         ("select", "List pending items or update their dispositions and preview just the accepted edits."),
         ("resume", "Recheck pending items of a confirmed review against current sources and decisions."),
         ("review", "Recheck a saved proposal against current sources and the active snapshot."),
@@ -107,6 +110,19 @@ def register(actions, checks, once):
             p.add_argument("--markdown-type", action=once, help="Object type keyed by unique Markdown file stem.")
             p.add_argument("--wiki-link", action=once, help="Explicit wiki reference type, never a business role.")
             p.add_argument("--property", action="append", help="Same-name scalar frontmatter property. Repeatable.")
+        elif name == "compare":
+            p.add_argument("file", help="Saved repair selection or - for stdin.")
+            pending = p.add_mutually_exclusive_group()
+            pending.add_argument("--all-pending", action="store_true", help="Simulate all pending items together.")
+            pending.add_argument("--item", action="append", help="Include a pending ID in the simulation. Repeatable.")
+            p.add_argument("--decision", action=once, help="Suggest edits only for this decision.")
+            p.add_argument("--field", action=once, help="Suggest edits only for this binding of --decision.")
+        elif name == "choose":
+            p.add_argument("file", help="Saved repair comparison.")
+            p.add_argument("--selection", action=once, required=True, help="Selection used for comparison.")
+            p.add_argument("--option", action=once, required=True, help="Full option ID.")
+            p.add_argument("--reason", action=once, required=True, help="Why this rule fits the requirement.")
+            p.add_argument("--reviewer", action=once, help="Local reviewer label. Defaults to the OS username.")
         elif name == "resume":
             p.add_argument("approval_id", type=int, help="Approval number from repair history.")
             p.add_argument("--at", type=parse_utc, action=once, help="UTC time for the new preview.")
@@ -380,10 +396,64 @@ def _print_review(report, stream):
              risks["became_unknown"], "previously known verdicts become unknown.")
 
 
+def _print_options(report, stream):
+    print("Read-only comparison", report["comparison_id"], file=stream)
+    pending = report["pending_effect"]["summary"]
+    print("Simulated pending items", len(report["pending_item_ids"]), "of", report["counts"]["pending"],
+          "across", pending["total"], "checks. Unknown before and after evidence",
+          pending["before"]["unknown"], "->", pending["after"]["unknown"], file=stream)
+    for group in report["groups"]:
+        print(group["decision"], group["field"], group["diagnosis"], group["focus_scope"], file=stream)
+        if group["all_vs_any"]:
+            coverage = group["all_vs_any"]
+            print("  All vs any differ on", coverage["distinguishing_cases"], "checks.",
+                  coverage["next_test"] or "", file=stream)
+        for option in group["options"]:
+            summary = option["summary"]
+            print(" ", option["kind"], option["option_id"], file=stream)
+            print("   ", summary["after"], "resolved in focus", option["resolved_in_focus"],
+                  "of", len(option["focus"]), "risks", option["risks"], file=stream)
+            print("   ", option["tradeoff"], file=stream)
+    if not report["groups"]:
+        print("No supported rule proposal.", file=stream)
+    if report["omitted_groups"]:
+        print("Omitted groups. Narrow with --decision and --field.", report["omitted_groups"], file=stream)
+    print("Skipped gaps", report["skipped"], "Use --json for evidence and individual changes.", file=stream)
+
+
+def _choose(db, args):
+    if "-" in (args.file, args.selection) or not sys.stdin.isatty() or not sys.stderr.isatty():
+        raise ApprovalRequired("Recording a choice requires two saved files and a human terminal")
+    report, group, option = rule_review.check(db, args.source_root, _input(args.selection),
+                                               _input(args.file), args.option)
+    print("Record a preference only. No evidence approval or rule activation.", file=sys.stderr)
+    _print_options(report, sys.stderr)
+    summary = {k: report[k] for k in ("workspace", "comparison_id", "counts", "pending_item_ids",
+                                     "base_revision", "evidence_snapshot_id")}
+    summary.update(decision=group["decision"], field=group["field"], original=group["original"],
+                   example=group["example"], reason=args.reason, reviewer=args.reviewer,
+                   selected={k: option[k] for k in ("kind", "option_id", "changes", "summary", "risks", "tradeoff")})
+    print(json.dumps(summary, ensure_ascii=True, indent=2), file=sys.stderr)
+    phrase = f"choose {report['comparison_id'][:12]} {args.option[:12]}"
+    print(f"Type {phrase!r} to record or Enter to cancel: ", end="", file=sys.stderr, flush=True)
+    if sys.stdin.readline().strip() != phrase:
+        raise ApprovalRequired("Cancelled. No choice was recorded")
+    return rule_review.record(db, args.source_root, _input(args.selection), _input(args.file), args.option,
+                              report["comparison_id"], args.reviewer, args.reason)
+
+
 def run_repair(args):
     db = Ontology(args.workspace)
     if args.operation == "history":
-        result = repair_log.history(db, args.id, **_pagination(args))
+        log = rule_review if args.rules else repair_log
+        result = log.history(db, args.id, **_pagination(args))
+    elif args.operation == "compare":
+        result = rule_options.compare_options(db, args.source_root, _input(args.file), item_ids=args.item,
+                                              all_pending=args.all_pending, decision=args.decision, field=args.field)
+        if not args.json:
+            return _print_options(result, sys.stdout)
+    elif args.operation == "choose":
+        result = _choose(db, args)
     elif args.operation in ("propose", "diagnose"):
         if args.operation == "diagnose" and args.file is not None:
             if any(v is not None for v in (args.records, args.markdown_type, args.wiki_link, args.property,

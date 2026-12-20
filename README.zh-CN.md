@@ -81,6 +81,8 @@ p2o ontology impact "$d/missing-review.json" --workspace pilot --filter new-gaps
 
 用 [`p2o repair select`](docs/evidence-repair.md#review-individual-items) 逐条建议采纳、拒绝或保留待审。每次调整都会重新试算已选组合对全部判定的影响。审核人核对原文，在终端确认这份清单后才写入。`repair history` 可以查阅审批记录和理由，`repair resume` 会用最新证据重新检查待审项。
 
+如果两份验收记录一份通过、一份拒绝，项目应该算通过吗？[`p2o repair compare`](docs/rule-options.md) 会在同一组证据上逐个试算备选规则，检查整个工作区，标出哪些通过结果掩盖了反例。审核人可以用 `repair choose` 记录选择，当前规则和待审证据保持原样。
+
 [用隔离工作区试一次验收记录缺失](docs/evidence-repair.md#try-it-offline)。找回证据后，可能发现项目验收被拒绝。
 
 ### 运行一个业务包

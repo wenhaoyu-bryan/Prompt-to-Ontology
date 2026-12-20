@@ -122,6 +122,11 @@ jobs:
           assert diagnosis["dry_run"] and diagnosis["schema_version"] == "p2o.repair-diagnosis.v1"
           assert diagnosis["summary"]["by_category"] == {"missing_relation": 1}
           assert diagnosis["trials"][0]["affected"][0]["after"] == "failed"
+          options = cli("repair", "compare", "draft.json", *local, "--all-pending")
+          assert options["state"] == "no_proposal" and options["dry_run"]
+          assert options["evidence_snapshot_id"] == diagnosis["trials"][0]["snapshot_id"]
+          assert options["baseline"]["failed"] == 1
+          assert cli("repair", "history", "--workspace", "pilot", "--rules")["items"] == []
           selected = cli("repair", "select", "draft.json", *local, "--accept", draft["items"][0]["item_id"])
           assert diagnosis["trials"][0]["snapshot_id"] == selected["impact"]["snapshot_id"]
           assert selected["impact"] == proposal["impact"]

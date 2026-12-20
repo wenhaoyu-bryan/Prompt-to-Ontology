@@ -8,13 +8,13 @@ from typing import Literal
 
 from pydantic import BaseModel
 
-from ..declarative import RuleTrace, combine
+from ..declarative import RuleTrace, combine, compare_value
 from ..execution import (
     ExecutionRequest, ExecutionResult, Scope, SnapshotProvenance, SnapshotRequestError,
     SubjectNotFoundError, execute,
 )
 from ..rules import Requirement, decide
-from .declarations import Binding, Definition
+from .declarations import Binding, Definition, PathMatch
 from .model import Evidence, Fact, Identity, Key, Population, Relation, Scalar
 
 
@@ -69,11 +69,19 @@ def _identity(row):
 
 
 def _reduce(binding, observations):
+    """Return both the projected scalar and whether competing paths prevented a unique answer."""
     values = [item.value for item in observations]
-    if binding.select == "one":
-        return values[0] if len(values) == 1 else None
+    select = binding.select
+    if select == "one":
+        return (values[0], False) if len(values) == 1 else (None, True)
+    if select == "consensus":
+        disagreement = len({value for value in values if value is not None}) > 1
+        return (None if disagreement or None in values else values[0]), disagreement
+    if isinstance(select, PathMatch):
+        tests = (compare_value(v, select.op, select.value) for v in values)
+        return combine(select.mode, tests), False
     # An incomplete branch always contributes unknown, including to an existence check.
-    return combine("any" if binding.select == "exists" else binding.select, values)
+    return combine("any" if select == "exists" else select, values), False
 
 
 class Graph:
@@ -158,9 +166,9 @@ class BoundValues(dict):
                 for ident in ((link.source_type, edge.source_id), (link.target_type, edge.target_id)):
                     self.objects[ident] = self.graph.objects[ident]
                 self.edges[edge.key] = edge
-        self.fields[name] = FieldEvidence(binding=binding, paths=observations,
-                                          ambiguous=binding.select == "one" and len(observations) > 1)
-        self[name] = _reduce(binding, observations)
+        value, ambiguous = _reduce(binding, observations)
+        self.fields[name] = FieldEvidence(binding=binding, paths=observations, ambiguous=ambiguous)
+        self[name] = value
         return self[name]
 
     def evidence(self):

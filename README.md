@@ -81,6 +81,8 @@ Give the agent a local source directory. [`p2o repair propose`](docs/evidence-re
 
 With [`p2o repair select`](docs/evidence-repair.md#review-individual-items), the agent can recommend accepting, rejecting or deferring each item. Every selection previews the combined effect on all decisions. A human checks the sources and confirms that exact selection in a terminal. `repair history` shows the saved choices and reasons. `repair resume` rechecks pending items against current evidence.
 
+What if one reviewer approves and another rejects? [`p2o repair compare`](docs/rule-options.md) tests alternative rules on the same evidence across the whole workspace. It flags a pass that hides a counterexample. A reviewer can record a choice with `repair choose` while the active rules and pending evidence stay unchanged.
+
 [Try the missing review example](docs/evidence-repair.md#try-it-offline) in an isolated workspace. Recovering a review can reveal a rejection.
 
 ### Run a business package

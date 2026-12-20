@@ -50,6 +50,11 @@ def _validate(expr, fields, path, depth=1, *, check_literal=None):
             for i, child in enumerate(items):
                 _validate(child, fields, f"{path}.{group}[{i}]", depth + 1, check_literal=check_literal)
             return
+    validate_comparison(expr, fields, path, check_literal=check_literal)
+
+
+def validate_comparison(expr, fields, path, *, check_literal=None):
+    """Validate one scalar test, including literals restricted by the caller's schema."""
     if set(expr) != {"field", "op", "value"}:
         raise ValueError(f"{path}: use field/op/value or a single all, any or not group")
     name, op, value = expr["field"], expr["op"], expr["value"]
@@ -78,6 +83,10 @@ def combine(group, values):
     return None if unknown else not decisive
 
 
+def compare_value(actual, op, expected):
+    return None if actual is None else COMPARISONS[op](actual, expected)
+
+
 def _evaluate(expr, facts, used):
     """Retain unknowns under negation. Only a decisive operand resolves a mixed group."""
     if "not" in expr:
@@ -88,7 +97,7 @@ def _evaluate(expr, facts, used):
             return combine(group, (_evaluate(item, facts, used) for item in expr[group]))
     name = expr["field"]
     used[name] = actual = facts[name]
-    return None if actual is None else COMPARISONS[expr["op"]](actual, expr["value"])
+    return compare_value(actual, expr["op"], expr["value"])
 
 
 class Rule(BaseModel):
