@@ -1,6 +1,26 @@
 # Local checks with p2o
 
-To model local documents, follow [Create an ontology with a coding agent](ontology-cli.md). The commands below run decision packages with a defined evaluator.
+To model local documents, follow [Create an ontology with a coding agent](ontology-cli.md). Start with [`p2o explore overview`](ontology-cli.md#explore-an-unfamiliar-workspace) to discover an existing ontology, then use [`p2o check ontology`](ontology-cli.md#run-a-decision) to evaluate its policies. The package examples below use the same condition interpreter.
+
+Use [`p2o ontology impact`](ontology-cli.md#analyze-decision-impact) to audit evidence gaps or preview the effects of object, link and policy changes across a local ontology.
+
+Use [`p2o repair diagnose`](evidence-repair.md#diagnose-the-cause) with a local source directory to explain observed gaps. Pass a saved selection to test each pending item against just the accepted changes.
+
+Use [`p2o repair compare`](rule-options.md) on the same selection to preview alternative rules. Review the data impact, disagreements and risks before a human records a preference via `repair choose`. Read rule receipts with `repair history --rules`.
+
+Run [`p2o repair test`](rule-options.md#test-a-tie) with the comparison and its selection to generate a blank question sheet. Supply `--answers` to score each option. A specific `--option` requires a complete answer set and fails on any mismatch.
+
+Use [`repair publish --dry-run`](rule-options.md#publish-a-local-rule-version) to preview a local release of one decision with its answered questions. `ontology releases` lists its history. `ontology regress FILE` tests a proposal against frozen examples. `ontology publish --dry-run` previews a later edit using inherited suites. Only the reviewer confirms publication in a terminal.
+
+Use [`ontology triage`](requirement-triage.md) across documents, optionally with `--analysis FILE`. Submit the saved result with `ontology submit-review FILE` and inspect it with `ontology review-queue --priority P0`. All three commands take `--workspace NAME --source-root DIR`. Only a reviewer confirms the original clause for monitoring.
+
+For new requirements, run [`p2o ontology discover --workspace NAME --source-root DIR --json`](rule-options.md#discover-requirements-in-documents). Save the local report and preview one candidate with `ontology register FILE --candidate ID --source-root DIR --workspace NAME --reason TEXT --dry-run`. Inspect the review history with `ontology registrations --workspace NAME --json`.
+
+Start with [`p2o ontology audit-sources --workspace NAME --source-root DIR --json`](rule-options.md#monitor-source-changes) when source material changes. For continuous checks, add `--watch 30`. The foreground process prints one JSON line per changed report. Check `untracked` for coverage gaps. An owner can register a citation for an existing tested field with `ontology track`.
+
+If a policy changed, use [`ontology evolve FILE`](rule-options.md#review-a-business-requirement-change) to explain the differences. Add `--requirement REQUEST --source-root DIR` to propose new answers from a cited revision. Check `state` even on exit 0. An agent may preview a complete report with `ontology publish FILE --proposal REPORT --requirement REQUEST --source-root DIR --reason TEXT --dry-run` in the same workspace.
+
+Use [`p2o repair propose`](evidence-repair.md) to look up missing links or properties in local sources. [`p2o repair select`](evidence-repair.md#review-individual-items) previews the combined effect of individual choices. Hand the saved selection to a human for confirmation. Use `p2o repair history` to inspect the receipt and `p2o repair resume` to revisit pending items.
 
 A coding agent can answer a concrete question from local files. Why does only one of two lamps delivered on the same day qualify for a return? Run the command from the repository root with uv installed.
 
@@ -131,7 +151,7 @@ Use `reason_code` and `missing_evidence` to decide what to ask for next. An orde
 | 0 | Successful command, including negative and unknown decisions | Read `decisions` for checks, `p2o.rule-preview.v1` for a rule preview or `p2o.package-result.v1` for package commands |
 | 2 | Bad arguments, partial version pin or request before the order or capture | `invalid_request` |
 | 3 | Missing subject, unreadable or invalid input, missing snapshot or unsupported evaluator | `subject_not_found`, `source_unavailable`, `invalid_data`, `snapshot_unavailable`, `evaluator_unavailable`, `approval_required` or `workspace_error` |
-| 4 | Package acceptance mismatch | `acceptance_failed` with per-subject `error.failures` |
+| 4 | Package or rule acceptance mismatch | `acceptance_failed` with `error.failures` for each affected subject or question |
 
 On failure stdout stays empty. Read `error.code` and `error.message` from the JSON object on stderr. No partial batch is returned. For a script that parses stderr, invoke the installed `p2o` directly so the package manager cannot add installation logs.
 

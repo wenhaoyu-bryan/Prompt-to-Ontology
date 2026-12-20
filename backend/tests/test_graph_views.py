@@ -116,7 +116,9 @@ class GraphViewsTests(unittest.TestCase):
         ontology.create(Schema.model_validate_json((root / "schema.json").read_bytes()))
         def rows(filename):
             return [json.loads(line) for line in (root / filename).read_text().splitlines()]
-        ontology.apply(Changes(facts=rows("facts.jsonl"), relations=rows("relations.jsonl")), source_root=root)
+        relations = rows("relations.jsonl")
+        relations[0]["evidence"][0]["locator"] = "L4-L5"
+        ontology.apply(Changes(facts=rows("facts.jsonl"), relations=relations), source_root=root)
         query = dict(workspace="pilot")
         os.environ["P2O_SHARED_WORKSPACES"] = ""
         self.assertEqual(self.client.get(GRAPH + "-ontologies").json(), {"ontologies": ["pilot"]})
@@ -130,6 +132,16 @@ class GraphViewsTests(unittest.TestCase):
         def source():
             return next(r for r in self.read(pin)["links"] if r["record_id"] == "R1")["evidence"][0]
         self.assertIn("owns", source()["excerpt"])
+        brief = root / "brief.md"
+        lines = brief.read_text().splitlines()
+        self.assertEqual(source()["excerpt"], "\n".join(lines[3:5]))
+        lines[4] = "Changed only the second line of the citation."
+        brief.write_text("\n".join(lines))
+        self.assertFalse(source()["verified"])
+        self.assertNotIn("excerpt", source())
+        brief.unlink()
+        self.assertFalse(source()["verified"])
+        self.assertNotIn("excerpt", source())
         (root / "brief.md").write_text("changed\n" * 12)
         self.assertFalse(source()["verified"])
         self.assertNotIn("excerpt", source())

@@ -69,6 +69,109 @@ jobs:
           owners = cli("relations", "list", "--workspace", "pilot", "--type", "OWNED_BY", "--source-id", "P1")
           assert [row["target_id"] for row in owners["items"]] == ["U1"]
 
+          # Bind the same decision kernel to the new types, with no domain adapter.
+          cli("ontology", "apply", "records/decisions.json", *local)
+          assert cli("ontology", "releases", "--workspace", "pilot")["items"] == []
+          untested = cli("ontology", "regress", "--workspace", "pilot")
+          assert untested["status"] == "no_tests" and "delivery-ready" in untested["uncovered_decisions"]
+          evolution = cli("ontology", "evolve", "records/decisions.json", "--workspace", "pilot")
+          assert evolution["classification"] == "no_tests" and evolution["state"] == "blocked"
+          assert evolution["adjustments"] == [] and evolution["live"]["summary"]["total"] > 0
+          audit = cli("ontology", "audit-sources", *local, "--evidence-root", "records")
+          assert audit["state"] == "no_requirements" and audit["untracked"]
+          assert audit["evidence"]["counts"] == {"unchanged": 10}
+          Path("policies").mkdir()
+          Path("policies/review.md").write_text(
+              "Scope: Projects\nEvery delivery must pass review.\nException: cancelled deliveries.\n")
+          policy = ("--workspace", "pilot", "--source-root", "policies")
+          discovery = cli("ontology", "discover", *policy)
+          clause, = discovery["candidates"]
+          assert clause["exceptions"][0]["citation"]["locator"] == "L3"
+          assert all(q["expected"] is None for q in clause["questions"])
+          Path("discovery.json").write_text(json.dumps(discovery))
+          receipt = cli("ontology", "register", "discovery.json", *policy, "--candidate", clause["candidate_id"],
+                        "--reason", "Inspect a requirement before binding", "--dry-run")
+          assert receipt["dry_run"] and not receipt["rule_activated"]
+          Path("policies/dispatch.md").write_text(
+              "Orders must ship within 2 days.\nOrders shall be dispatched within 48 hours.\n"
+              "Orders must not ship within 2 days.\n")
+          queue = cli("ontology", "triage", *policy)
+          assert queue["counts"]["grouping"]["normalized_equivalence"] == 1
+          assert queue["counts"]["priorities"]["P0"] == 2
+          Path("triage.json").write_text(json.dumps(queue))
+          submitted = cli("ontology", "submit-review", "triage.json", *policy)
+          assert submitted["approved"] == 0 and submitted["state"] == "pending_review"
+          first = cli("ontology", "review-queue", *policy, "--priority", "P0", "--limit", "1")
+          assert first["total"] == 2 and first["comparisons"]["0"]["kind"] == "possible_conflict"
+          assert cli("ontology", "registrations", "--workspace", "pilot")["items"] == []
+          subject = ("--decision", "delivery-ready", "--id", "P1", "--at", "2026-03-20T00:00:00Z")
+          check = ("check", "ontology", "--workspace", "pilot", *subject)
+          passed = cli(*check)["decisions"][0]
+          assert passed["status"] == "passed"
+          # Start with the workspace alone, then follow snapshot-pinned read commands.
+          catalog = cli("explore", "overview", "--workspace", "pilot")
+          decision = catalog["decisions"][0]
+          follow = next(a for a in catalog["next_commands"] if "--type=" + decision["subject_type"] in a)
+          focus = cli(*follow[1:-1])
+          verify = next(a for a in focus["next_commands"] if a[1:3] == ["check", "ontology"])
+          assert cli(*verify[1:-1], "--at", subject[-1])["decisions"] == [passed]
+          route = cli("explore", "path", "--workspace", "pilot", "--type", focus["focus"]["type"],
+                      "--id", focus["focus"]["id"], "--to-type", "Acceptance", "--to-id", "A1",
+                      "--snapshot-id", catalog["snapshot_id"])
+          assert route["hops"] == 3 and route["steps"][-1]["direction"] == "in"
+          for change, expected in (("missing-review", "unknown"), ("rejected", "failed")):
+              trial = cli("ontology", "apply", f"records/{change}.json", *local, "--dry-run", *subject)
+              assert trial["decision_preview"]["before"]["decisions"] == [passed]
+              assert trial["decision_preview"]["after"]["decisions"][0]["status"] == expected
+              impact = cli("ontology", "impact", f"records/{change}.json", *local, "--at", subject[-1])
+              assert impact["schema_version"] == "p2o.impact.v1" and impact["dry_run"]
+              assert impact["snapshot_id"] == trial["snapshot_id"]
+              assert impact["summary"]["status_changed"] == 1
+              assert impact["items"][0]["after"]["status"] == expected
+              if expected == "unknown":
+                  gap = impact["items"][0]["after"]["gaps"][0]
+                  assert gap["reason"] == "missing_link:REVIEWS" and gap["at"]["id"] == "V1"
+          assert cli(*check)["decisions"] == [passed]
+          cli("ontology", "apply", "records/rejected.json", *local,
+              "--expect-revision", trial["base_revision"], "--expect-snapshot", trial["snapshot_id"])
+          assert cli(*check)["decisions"] == trial["decision_preview"]["after"]["decisions"]
+          actual = cli("ontology", "impact", "--workspace", "pilot", "--snapshot-id", passed["snapshot_id"],
+                       "--compare-to", trial["snapshot_id"], "--at", subject[-1])
+          assert actual["items"] == impact["items"]
+          assert cli(*check, "--snapshot-id", passed["snapshot_id"],
+                     "--evaluation-version", passed["evaluation_version"])["decisions"] == [passed]
+
+          # Recover the link from an independent record. Restoring evidence must preserve a rejection.
+          cli("ontology", "apply", "records/missing-review.json", *local, "--expect-revision", trial["revision"])
+          proposal = cli("repair", "propose", *local, "--records", "review-log.jsonl")
+          assert proposal["state"] == "needs_review"
+          assert proposal["impact"]["summary"]["after"]["failed"] == 1
+          Path("proposal.json").write_text(json.dumps(proposal))
+          assert cli("repair", "review", "proposal.json", *local) == proposal
+          draft = cli("repair", "select", "proposal.json", *local)
+          assert draft["counts"] == {"accept": 0, "reject": 0, "pending": 1}
+          Path("draft.json").write_text(json.dumps(draft))
+          diagnosis = cli("repair", "diagnose", "draft.json", *local)
+          assert diagnosis["dry_run"] and diagnosis["schema_version"] == "p2o.repair-diagnosis.v1"
+          assert diagnosis["summary"]["by_category"] == {"missing_relation": 1}
+          assert diagnosis["trials"][0]["affected"][0]["after"] == "failed"
+          options = cli("repair", "compare", "draft.json", *local, "--all-pending")
+          assert options["state"] == "no_proposal" and options["dry_run"]
+          assert options["evidence_snapshot_id"] == diagnosis["trials"][0]["snapshot_id"]
+          assert options["baseline"]["failed"] == 1
+          assert options["schema_version"] == "p2o.rule-comparison.v2"
+          Path("options.json").write_text(json.dumps(options))
+          sheet = cli("repair", "test", "options.json", *local, "--selection", "draft.json")
+          assert sheet["comparison_id"] == options["comparison_id"] and sheet["items"] == []
+          assert cli("repair", "history", "--workspace", "pilot", "--rules")["items"] == []
+          selected = cli("repair", "select", "draft.json", *local, "--accept", draft["items"][0]["item_id"])
+          assert diagnosis["trials"][0]["snapshot_id"] == selected["impact"]["snapshot_id"]
+          assert selected["impact"] == proposal["impact"]
+          Path("selection.json").write_text(json.dumps(selected))
+          assert cli("repair", "review", "selection.json", *local) == selected
+          assert cli("repair", "history", "--workspace", "pilot")["items"] == []
+          assert cli(*check)["decisions"][0]["status"] == "unknown"
+
           project = cli("package", "install", "project", "--workspace", "project")
           Path("project").rename("detached-project")
           assert cli("package", "test", "--workspace", "project")["tests"]["status"] == "passed"

@@ -1,8 +1,8 @@
 # <img src="frontend/public/brand/ontology-reasoning.png" width="32" height="32" alt="" /> Prompt-to-Ontology
 
-**[CLI quick start](#quick-start)** · [Live demo](https://wenhaoyu-bryan.github.io/Prompt-to-Ontology/) · [Web app](#web-app) · [Connect via MCP](#coding-agents-via-mcp) · [中文](README.zh-CN.md)
+**[CLI quick start](#quick-start)** · [Live demo](https://wenhaoyu-bryan.github.io/Prompt-to-Ontology/#demo) · [Graph screenshots](#trace-a-decision-to-its-sources) · [Web app](#web-app) · [MCP](#coding-agents-via-mcp) · [中文](README.zh-CN.md)
 
-Prompt-to-Ontology is an open-source ontology workbench. Use `p2o` to [build a local ontology](docs/ontology-cli.md) from a coding agent’s JSON or run a business package and trace a decision to its policy and source records.
+**Build a local ontology and trace a business decision back to its rules and records.** Coding agents use `p2o` to turn files into typed objects and links, preview rule changes and flag missing evidence or conflicting requirements for human review.
 
 [![Latest release](https://img.shields.io/github/v/release/wenhaoyu-bryan/Prompt-to-Ontology?label=Latest%20release)](https://github.com/wenhaoyu-bryan/Prompt-to-Ontology/releases/latest)
 [![CI](https://github.com/wenhaoyu-bryan/Prompt-to-Ontology/actions/workflows/ci.yml/badge.svg?branch=main)](https://github.com/wenhaoyu-bryan/Prompt-to-Ontology/actions/workflows/ci.yml)
@@ -26,7 +26,32 @@ Two customers received the same lamp on the same day. On day 20, `LINE-A` is `el
 
 For coding agents, add `--json` and read each decision’s `status`, `reason_code` and `evidence` in `decisions`. Exit code 0 means the check ran successfully. [Test packages, pin snapshots or check GitHub release readiness](docs/cli.md).
 
-### Build a local ontology
+## Trace a decision to its sources
+
+[Start the web app](#web-app) and [open the LINE-B trace](http://localhost:5173/graph?ontology=retail-returns&view=trace&order_line_id=LINE-B&requested_at=2026-12-06T12%3A00%3A00Z&format=map). Order `ORD-B` selects policy `RET-02`. Delivery `EV-B-DEL` starts the clock. The request arrived on day 20, six days past the 14-day limit.
+
+![The decision trace connects a delivery, order and policy to the failed return window for LINE-B](media/retail-returns/trace-en.png)
+
+<details>
+<summary>See the model, related objects and a case with missing evidence</summary>
+
+**Model** · Select `policy` to see how the order date selects a policy by its effective date.
+
+![Order, order line, fulfillment event and policy types with the policy binding selected](media/retail-returns/model-en.png)
+
+**Objects** · Expand `ORD-B` to find its policy and inspect the shipment and delivery events on the same snapshot.
+
+![The expanded order links LINE-B to RET-02 and two fulfillment events](media/retail-returns/objects-en.png)
+
+**Evidence gap** · [Open LINE-C](http://localhost:5173/graph?ontology=retail-returns&view=trace&order_line_id=LINE-C&requested_at=2026-12-06T12%3A00%3A00Z&format=map). The shipment alone cannot establish when the customer received the item. The UI shows “Undetermined” and the CLI returns `unknown`.
+
+![A missing delivery leaves the deadline and LINE-C eligibility undetermined](media/retail-returns/gap-en.png)
+
+</details>
+
+These views use the [public sample](sample-data/retail-returns/). The web demo has its own data by default. [Configure workspace sharing](docs/shared-workspaces.md#browse-graph-views) to browse a specific CLI workspace.
+
+## Build a local ontology
 
 Ask a coding agent to identify the projects, people, deliverables, releases and acceptance records in a folder. Keep only relationships supported by the source. The [sample brief](sample-data/project-records/brief.md) names two people. Only one is identified as the owner.
 
@@ -39,9 +64,69 @@ p2o validate --workspace pilot --source-root "$d" --json
 p2o relations list --workspace pilot --source-id P1 --type OWNED_BY --json
 ```
 
-Expect six objects, four links and one owner (`U1`). SQLite runs locally. To use your own data, start with `p2o ontology describe --json`. [Preview a single atomic change, check citations and roll back](docs/ontology-cli.md) without writing an adapter.
+Expect six objects, four links and one owner (`U1`). Now use [a JSON policy](sample-data/project-records/decisions.json) to check whether the project has an owner, a release and approval for every linked version.
 
-### Run a business package
+```sh
+p2o ontology apply "$d/decisions.json" --workspace pilot
+p2o check ontology --workspace pilot --decision delivery-ready --id P1
+```
+
+`P1` passes. A rejected review yields `failed`. A missing review yields `unknown` with the ID of the release that lacks evidence. [Try both changes without writing, then recheck a pinned snapshot](docs/ontology-cli.md#run-a-decision). To build a different ontology, start with `p2o ontology describe --json`. Bind your own object and link properties without writing a Python adapter.
+
+### Explore an unfamiliar workspace
+
+Give an agent the workspace name. With the `pilot` data above, it can discover the vocabulary and look up a project by a word in its name.
+
+```sh
+p2o explore overview --workspace pilot --json
+p2o explore search Harbor --workspace pilot --json
+p2o explore neighbors --workspace pilot --type Project --id P1 --json
+p2o explore path --workspace pilot --type Project --id P1 --to-type Acceptance --to-id A1 --json
+p2o explore rules --workspace pilot --type Acceptance --json
+```
+
+With just the endpoints, the CLI finds `P1 → D1 → V1 ← A1`. Each step identifies the original link and its citation. A review can still reject the release. Follow the snapshot-pinned `next_commands` to inspect the policy and run `check ontology` for the verdict. [See the agent workflow](docs/ontology-cli.md#explore-an-unfamiliar-workspace).
+
+### Preview what a change would affect
+
+Which decisions would lose evidence if the review link were removed? Give the agent the proposed JSON. It can find all affected subjects without knowing their IDs or rule names.
+
+```sh
+p2o ontology impact --workspace pilot --json
+p2o ontology impact "$d/missing-review.json" --workspace pilot --filter new-gaps --json
+```
+
+The second command finds `Project/P1`. Its delivery check goes from `passed` to `unknown` because `Release/V1` would lose its incoming `REVIEWS` link. Both commands leave the workspace untouched. [Preview object and rule edits or compare saved snapshots](docs/ontology-cli.md#analyze-decision-impact).
+
+### Let an agent propose changes for review
+
+| Question | What the agent can check | What a person decides |
+| --- | --- | --- |
+| Why is a review missing? | [Diagnose the gap](docs/evidence-repair.md), check sources, links, bindings and rule assumptions, then preview a selection of repairs. | Check citations, accept, reject or defer each change and confirm the write. |
+| What if reviewers disagree? | [Compare rule options](docs/rule-options.md) and generate boundary cases when the records produce a tie. | Supply independent expected answers and publish a rule with its acceptance cases. |
+| Why did an old test fail? | [Replay the cases and compare old and revised policies](docs/rule-options.md#review-a-business-requirement-change). Identify unexplained changes. | Confirm the business requirement or treat the difference as a regression. |
+| Did an SOP change? | [Discover requirements](docs/rule-options.md#discover-requirements-in-documents), group duplicates and [track changed sources](docs/rule-options.md#monitor-source-changes). | Separate current policy from history and opinion. Register individual clauses for monitoring. |
+
+**Try requirement triage.** Run this with the CLI installed. The workspace, example SOP and report stay in a temporary directory.
+
+```sh
+(
+  set -eu
+  umask 077
+  work="$(mktemp -d)"
+  export P2O_HOME="$work"
+  mkdir "$work/sources"
+  printf '%s\n' 'Orders must ship within 2 days.' 'Orders shall be dispatched within 48 hours.' \
+    'Orders must not ship within 2 days.' > "$work/sources/dispatch.md"
+  p2o ontology create dispatch
+  p2o ontology triage --workspace dispatch --source-root "$work/sources" --json > "$work/review.json"
+  p2o ontology submit-review "$work/review.json" --workspace dispatch --source-root "$work/sources" --dry-run --json
+)
+```
+
+Three clauses form two groups. “2 days” and “48 hours” share a group with both citations. The opposing prohibition stays separate. Both groups get priority review. `--dry-run` previews submission. Even after submission, a reviewer still has to register a clause. [Inspect the review queue and sources](docs/requirement-triage.md) · [Try a missing review](docs/evidence-repair.md#try-it-offline)
+
+## Run a business package
 
 | Package | Subject | Positive / negative / missing evidence |
 | --- | --- | --- |

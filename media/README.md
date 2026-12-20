@@ -1,4 +1,19 @@
-# Pet Food recording archive
+# Product screenshots and recordings
+
+## Retail Returns in Graph Explorer
+
+These captures show the running application with the [public sample](../sample-data/retail-returns/) at `2026-12-06T12:00:00Z`. [Open the walkthrough](../README.md#trace-a-decision-to-its-sources) · [查看中文说明](../README.zh-CN.md#从判定追到原始记录)
+
+| View | English | 中文 |
+| --- | --- | --- |
+| LINE-B, 20 days after delivery | [Decision trace](retail-returns/trace-en.png) | [判定依据](retail-returns/trace-zh.png) |
+| Order to policy binding | [Model](retail-returns/model-en.png) | [模型](retail-returns/model-zh.png) |
+| ORD-B expanded | [Objects](retail-returns/objects-en.png) | [对象关系](retail-returns/objects-zh.png) |
+| LINE-C, delivery missing | [Evidence gap](retail-returns/gap-en.png) | [证据缺口](retail-returns/gap-zh.png) |
+
+The [design study](../docs/graph/graph-views.md) preserves the earlier prototype separately.
+
+## Pet Food recording archive
 
 This early Pet Food workflow was recorded on **2026-11-02** in the light theme. The video follows one small assisted import through review, application, verification, and a live DeepSeek query about the imported data.
 

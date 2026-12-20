@@ -1,0 +1,25 @@
+{
+  "decisions": [
+    {
+      "name": "delivery-ready",
+      "subject_type": "Project",
+      "bindings": {
+        "owner": {"path": [{"link": "OWNED_BY"}], "select": "exists"},
+        "released": {"path": [{"link": "DELIVERS"}, {"link": "HAS_RELEASE"}], "select": "exists"},
+        "accepted": {
+          "path": [{"link": "DELIVERS"}, {"link": "HAS_RELEASE"}, {"link": "REVIEWS", "direction": "in"}],
+          "property": "approved",
+          "select": "all"
+        }
+      },
+      "policy": {
+        "format": "p2o.rules.v1",
+        "rules": [
+          {"id": "has_owner", "require": {"field": "owner", "op": "eq", "value": true}},
+          {"id": "has_release", "require": {"field": "released", "op": "eq", "value": true}},
+          {"id": "acceptance", "require": {"field": "accepted", "op": "eq", "value": true}}
+        ]
+      }
+    }
+  ]
+}

@@ -1,7 +1,7 @@
 """Stable typed identities for the three views. No traversal infers a citation."""
 
 from p2o.declarative import FILENAME
-from p2o.ontology.evidence import source_reader
+from p2o.ontology.evidence import source_reader, verified_excerpt
 from p2o.ontology.store import MAPPING, View
 from p2o.workspace import Workspace
 
@@ -29,17 +29,17 @@ def ontology_graph(name, snapshot_id=None, root=None):
         view = View.open(db, workspace.resolve(db, snapshot_id=snapshot_id))
         population = view.load(db)  # Revalidate integrity and endpoint types in the same read transaction.
     try:
-        extract = source_reader(root) if root else None
+        read = source_reader(root) if root else None
     except (ValueError, OSError):
-        extract = None
+        read = None
 
     def citation(item):
         ref = item.data()
         if root and item.sha256:
             ref["verified"] = False
-            if extract:
+            if read:
                 try:
-                    text, _ = extract(item, name)
+                    text, _ = verified_excerpt(item, read, label=name)
                     ref.update(excerpt=text[:800], truncated=len(text) > 800, verified=True)
                 except (OSError, ValueError, OverflowError):
                     pass  # A stale citation never substitutes the current file.
