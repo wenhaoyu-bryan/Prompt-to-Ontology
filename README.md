@@ -1,8 +1,8 @@
 # <img src="frontend/public/brand/ontology-reasoning.png" width="32" height="32" alt="" /> Prompt-to-Ontology
 
-**[CLI quick start](#quick-start)** · [Live demo](https://wenhaoyu-bryan.github.io/Prompt-to-Ontology/) · [Web app](#web-app) · [Connect via MCP](#coding-agents-via-mcp) · [中文](README.zh-CN.md)
+**[CLI quick start](#quick-start)** · [Live demo](https://wenhaoyu-bryan.github.io/Prompt-to-Ontology/#demo) · [Graph screenshots](#trace-a-decision-to-its-sources) · [Web app](#web-app) · [MCP](#coding-agents-via-mcp) · [中文](README.zh-CN.md)
 
-Prompt-to-Ontology is an open-source ontology workbench. Coding agents can use `p2o` to [build a local ontology](docs/ontology-cli.md), [explore unfamiliar records and rules](docs/ontology-cli.md#explore-an-unfamiliar-workspace) and trace a decision to its sources.
+**Build a local ontology and trace a business decision back to its rules and records.** Coding agents use `p2o` to turn files into typed objects and links, preview rule changes and flag missing evidence or conflicting requirements for human review.
 
 [![Latest release](https://img.shields.io/github/v/release/wenhaoyu-bryan/Prompt-to-Ontology?label=Latest%20release)](https://github.com/wenhaoyu-bryan/Prompt-to-Ontology/releases/latest)
 [![CI](https://github.com/wenhaoyu-bryan/Prompt-to-Ontology/actions/workflows/ci.yml/badge.svg?branch=main)](https://github.com/wenhaoyu-bryan/Prompt-to-Ontology/actions/workflows/ci.yml)
@@ -26,7 +26,32 @@ Two customers received the same lamp on the same day. On day 20, `LINE-A` is `el
 
 For coding agents, add `--json` and read each decision’s `status`, `reason_code` and `evidence` in `decisions`. Exit code 0 means the check ran successfully. [Test packages, pin snapshots or check GitHub release readiness](docs/cli.md).
 
-### Build a local ontology
+## Trace a decision to its sources
+
+[Start the web app](#web-app) and [open the LINE-B trace](http://localhost:5173/graph?ontology=retail-returns&view=trace&order_line_id=LINE-B&requested_at=2026-12-06T12%3A00%3A00Z&format=map). Order `ORD-B` selects policy `RET-02`. Delivery `EV-B-DEL` starts the clock. The request arrived on day 20, six days past the 14-day limit.
+
+![The decision trace connects a delivery, order and policy to the failed return window for LINE-B](media/retail-returns/trace-en.png)
+
+<details>
+<summary>See the model, related objects and a case with missing evidence</summary>
+
+**Model** · Select `policy` to see how the order date selects a policy by its effective date.
+
+![Order, order line, fulfillment event and policy types with the policy binding selected](media/retail-returns/model-en.png)
+
+**Objects** · Expand `ORD-B` to find its policy and inspect the shipment and delivery events on the same snapshot.
+
+![The expanded order links LINE-B to RET-02 and two fulfillment events](media/retail-returns/objects-en.png)
+
+**Evidence gap** · [Open LINE-C](http://localhost:5173/graph?ontology=retail-returns&view=trace&order_line_id=LINE-C&requested_at=2026-12-06T12%3A00%3A00Z&format=map). The shipment alone cannot establish when the customer received the item. The UI shows “Undetermined” and the CLI returns `unknown`.
+
+![A missing delivery leaves the deadline and LINE-C eligibility undetermined](media/retail-returns/gap-en.png)
+
+</details>
+
+These views use the [public sample](sample-data/retail-returns/). The web demo has its own data by default. [Configure workspace sharing](docs/shared-workspaces.md#browse-graph-views) to browse a specific CLI workspace.
+
+## Build a local ontology
 
 Ask a coding agent to identify the projects, people, deliverables, releases and acceptance records in a folder. Keep only relationships supported by the source. The [sample brief](sample-data/project-records/brief.md) names two people. Only one is identified as the owner.
 
@@ -73,31 +98,35 @@ p2o ontology impact "$d/missing-review.json" --workspace pilot --filter new-gaps
 
 The second command finds `Project/P1`. Its delivery check goes from `passed` to `unknown` because `Release/V1` would lose its incoming `REVIEWS` link. Both commands leave the workspace untouched. [Preview object and rule edits or compare saved snapshots](docs/ontology-cli.md#analyze-decision-impact).
 
-### Recover missing evidence from the original files
+### Let an agent propose changes for review
 
-Give the agent a local source directory. [`p2o repair propose`](docs/evidence-repair.md) finds gaps on the active snapshot and cites explicit records or Markdown links. A mention in prose stays a lead.
+| Question | What the agent can check | What a person decides |
+| --- | --- | --- |
+| Why is a review missing? | [Diagnose the gap](docs/evidence-repair.md), check sources, links, bindings and rule assumptions, then preview a selection of repairs. | Check citations, accept, reject or defer each change and confirm the write. |
+| What if reviewers disagree? | [Compare rule options](docs/rule-options.md) and generate boundary cases when the records produce a tie. | Supply independent expected answers and publish a rule with its acceptance cases. |
+| Why did an old test fail? | [Replay the cases and compare old and revised policies](docs/rule-options.md#review-a-business-requirement-change). Identify unexplained changes. | Confirm the business requirement or treat the difference as a regression. |
+| Did an SOP change? | [Discover requirements](docs/rule-options.md#discover-requirements-in-documents), group duplicates and [track changed sources](docs/rule-options.md#monitor-source-changes). | Separate current policy from history and opinion. Register individual clauses for monitoring. |
 
-[`p2o repair diagnose`](docs/evidence-repair.md#diagnose-the-cause) explains what to check next. Is the source missing? Is a documented link absent from the graph? Does the binding point to the wrong field, or does the decision expect a single path where several exist? The agent can test each pending edit separately and show where the outcomes disagree.
+**Try requirement triage.** Run this with the CLI installed. The workspace, example SOP and report stay in a temporary directory.
 
-With [`p2o repair select`](docs/evidence-repair.md#review-individual-items), the agent can recommend accepting, rejecting or deferring each item. Every selection previews the combined effect on all decisions. A human checks the sources and confirms that exact selection in a terminal. `repair history` shows the saved choices and reasons. `repair resume` rechecks pending items against current evidence.
+```sh
+(
+  set -eu
+  umask 077
+  work="$(mktemp -d)"
+  export P2O_HOME="$work"
+  mkdir "$work/sources"
+  printf '%s\n' 'Orders must ship within 2 days.' 'Orders shall be dispatched within 48 hours.' \
+    'Orders must not ship within 2 days.' > "$work/sources/dispatch.md"
+  p2o ontology create dispatch
+  p2o ontology triage --workspace dispatch --source-root "$work/sources" --json > "$work/review.json"
+  p2o ontology submit-review "$work/review.json" --workspace dispatch --source-root "$work/sources" --dry-run --json
+)
+```
 
-What if one reviewer approves and another rejects? [`p2o repair compare`](docs/rule-options.md) tests alternative rules on the same evidence across the whole workspace. It flags a pass that hides a counterexample. A reviewer can record a choice with `repair choose` while the active rules and pending evidence stay unchanged.
+Three clauses form two groups. “2 days” and “48 hours” share a group with both citations. The opposing prohibition stays separate. Both groups get priority review. `--dry-run` previews submission. Even after submission, a reviewer still has to register a clause. [Inspect the review queue and sources](docs/requirement-triage.md) · [Try a missing review](docs/evidence-repair.md#try-it-offline)
 
-When the records cannot distinguish two policies, the CLI tries synthetic boundary cases in memory. [`p2o repair test`](docs/rule-options.md#test-a-tie) exports the questions without predictions and checks the alternatives against answers supplied by the rule owner.
-
-A reviewer can [publish the rule and its acceptance cases together](docs/rule-options.md#publish-a-local-rule-version) in the local workspace. Later edits automatically replay those cases. An agent can run `p2o ontology regress change.json --workspace pilot --json` before proposing an edit. A regression identifies the original version, question and unexpected verdict, and blocks the write.
-
-**Did the business policy change?** [`p2o ontology evolve`](docs/rule-options.md#review-a-business-requirement-change) compares both rules against both sets of answers. It proposes specific amendments from a cited requirement. Unexplained failures still block publication. Only a reviewer can activate the revised rule and answers together.
-
-**Start from a document or SOP.** [`p2o ontology discover`](docs/rule-options.md#discover-requirements-in-documents) drafts a scope, rule, exceptions and unanswered acceptance questions from local Markdown or text. A reviewer can register one clause for monitoring before a rule exists.
-
-[`p2o ontology triage`](docs/requirement-triage.md) groups repeated clauses, flags possible conflicts and separates current policy candidates from historical notes and opinions. An agent can submit a prioritized queue to a local reviewer. Every source remains available for inspection.
-
-**When a source changes**, [`p2o ontology audit-sources`](docs/rule-options.md#monitor-source-changes) traces tracked clauses to the rules and test cases that need review. Use `--watch 30` for local monitoring. The agent can prepare an amendment and preview its impact while the current decision stays active.
-
-[Try the missing review example](docs/evidence-repair.md#try-it-offline) in an isolated workspace. Recovering a review can reveal a rejection.
-
-### Run a business package
+## Run a business package
 
 | Package | Subject | Positive / negative / missing evidence |
 | --- | --- | --- |

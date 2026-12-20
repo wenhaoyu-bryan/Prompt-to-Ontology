@@ -8,6 +8,7 @@
 
 - [Local CLI](cli.md) installs, tests, replaces and rolls back Retail Returns and Release Readiness in separate workspaces.
 - [Shared package checks](shared-workspaces.md) let the browser and MCP verify the same approved revision as the CLI.
+- [Graph Explorer screenshots](../media/README.md#retail-returns-in-graph-explorer) follow a decision from a rule to the model, source records and missing evidence.
 - [JSON decision rules](decision-rules.md) show a coding agent how to discover fields, change package conditions and review decisions with evidence.
 - [Release Readiness](../sample-data/release-readiness/) explains why a specific GitHub commit passed CI and still had no new version to publish.
 - [Local Docker setup](local-docker-setup.md) covers prerequisites, model configuration, and troubleshooting.

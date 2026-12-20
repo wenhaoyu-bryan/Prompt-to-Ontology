@@ -1,8 +1,8 @@
 # <img src="frontend/public/brand/ontology-reasoning.png" width="32" height="32" alt="" /> Prompt-to-Ontology
 
-**[命令行快速开始](#快速开始)** · [在线体验](https://wenhaoyu-bryan.github.io/Prompt-to-Ontology/zh/) · [网页工作台](#网页工作台) · [接入 MCP](#coding-agent-接入) · [English](README.md)
+**[命令行快速开始](#快速开始)** · [在线试算](https://wenhaoyu-bryan.github.io/Prompt-to-Ontology/zh/#demo) · [图谱截图](#从判定追到原始记录) · [网页工作台](#网页工作台) · [MCP](#coding-agent-接入) · [English](README.md)
 
-Prompt-to-Ontology 是一个开源本体工作台。Coding Agent 可以用 `p2o` [创建本地本体](docs/ontology-cli.md)，[探索陌生的对象、关系和规则](docs/ontology-cli.md#explore-an-unfamiliar-workspace)，并追溯每次判定的依据。
+**用本地数据建本体，让每一次业务判定都能追溯到规则和原始记录。** Coding Agent 可以用 `p2o` 从文件建立对象和关系、试算规则变化，并把证据缺口和有冲突的需求交给人审核。
 
 [![最新版本](https://img.shields.io/github/v/release/wenhaoyu-bryan/Prompt-to-Ontology?label=Latest%20release)](https://github.com/wenhaoyu-bryan/Prompt-to-Ontology/releases/latest)
 [![CI](https://github.com/wenhaoyu-bryan/Prompt-to-Ontology/actions/workflows/ci.yml/badge.svg?branch=main)](https://github.com/wenhaoyu-bryan/Prompt-to-Ontology/actions/workflows/ci.yml)
@@ -26,7 +26,32 @@ p2o check return-eligibility --data sample-data/retail-returns \
 
 给 Coding Agent 调用时，加上 `--json`，读取 `decisions` 中每一项的 `status`、`reason_code` 和 `evidence`。退出码 0 表示判定已完成。还可以[测试业务包、固定快照或检查 GitHub 发版条件](docs/cli.md)。
 
-### 用 Coding Agent 创建本地本体
+## 从判定追到原始记录
+
+[启动网页工作台](#网页工作台)后，[查看 LINE-B 的判定依据](http://localhost:5173/graph?ontology=retail-returns&view=trace&order_line_id=LINE-B&requested_at=2026-12-06T12%3A00%3A00Z&format=map)。订单 `ORD-B` 适用政策 `RET-02`。签收记录 `EV-B-DEL` 确定了起算时间，第 20 天申请已超出 14 天时限 6 天。
+
+![判定依据视图展示签收记录、订单和政策如何得出 LINE-B 不可退的结论](media/retail-returns/trace-zh.png)
+
+<details>
+<summary>展开查看模型、对象关系和缺少签收记录的例子</summary>
+
+**模型** · 选中 `policy`，检查订单时间如何匹配政策生效时间。
+
+![订单、订单明细、履约事件和政策版本的模型及字段绑定](media/retail-returns/model-zh.png)
+
+**对象关系** · 展开 `ORD-B`，在同一快照中查看关联的政策、发货和签收记录。
+
+![从订单明细展开 ORD-B 后可查看政策 RET-02 和两条履约事件](media/retail-returns/objects-zh.png)
+
+**证据缺口** · [查看 LINE-C](http://localhost:5173/graph?ontology=retail-returns&view=trace&order_line_id=LINE-C&requested_at=2026-12-06T12%3A00%3A00Z&format=map)。这笔明细只有发货记录，无法确定签收时间。页面显示“无法判定”，CLI 返回 `unknown`。
+
+![缺少签收记录时，图谱标明证据缺口，无法计算退货截止时间](media/retail-returns/gap-zh.png)
+
+</details>
+
+截图使用[公开样例](sample-data/retail-returns/)。网页默认运行独立的演示数据。[配置共享工作区](docs/shared-workspaces.md#browse-graph-views)后，可以在网页查看指定的 CLI 工作区。
+
+## 用 Coding Agent 创建本地本体
 
 让 Agent 从文件夹里识别项目、人员、交付物、版本和验收记录，只建立有原文依据的关系。[样例文档](sample-data/project-records/brief.md)提到两个人，其中只有一人明确负责项目。
 
@@ -73,31 +98,35 @@ p2o ontology impact "$d/missing-review.json" --workspace pilot --filter new-gaps
 
 第一条命令检查已有缺口。第二条会找到项目 `P1`，指出版本 `V1` 将失去一条指向它的 `REVIEWS` 关系，交付判定将从 `passed` 变为 `unknown`。两次查询均不会改动工作区。[试算对象和规则改动，或比较已保存的快照](docs/ontology-cli.md#analyze-decision-impact)。
 
-### 回到原始资料查证，先试算再审核
+### 让 Agent 提出修改，交给人审核
 
-给 Agent 一个本地资料目录，[`p2o repair propose`](docs/evidence-repair.md) 会检查当前快照的证据缺口，按明确的结构化记录、Markdown 属性或双链生成带原文行号的提案。正文中只提到某个对象时，保留为查阅线索。
+| 遇到的问题 | Agent 可以做什么 | 人来决定什么 |
+| --- | --- | --- |
+| 缺少验收记录 | [查证并诊断](docs/evidence-repair.md)资料、关系、字段绑定和规则假设，试算采纳不同提案的影响 | 核对原文，逐条采纳、拒绝或保留待审，再确认写入 |
+| 多份验收记录结论不同 | [比较规则](docs/rule-options.md)，用边界案例区分现有数据下结果相同的方案 | 独立给出预期答案，审核并一起发布规则与验收题 |
+| 历史验收题失败 | [重跑旧题，比较新旧业务要求](docs/rule-options.md#review-a-business-requirement-change)，列出仍无法解释的差异 | 根据业务依据判断是规则退化还是需求变更 |
+| SOP 更新或条款冲突 | [发现需求](docs/rule-options.md#discover-requirements-in-documents)、归并重复条款，[跟踪来源变化](docs/rule-options.md#monitor-source-changes) | 区分现行要求、历史做法和个人观点，逐条登记需要监控的要求 |
 
-[`p2o repair diagnose`](docs/evidence-repair.md#diagnose-the-cause) 能区分在指定资料中找不到依据、有原文但图中缺少关系、字段可能绑错和规则假设需要复核。Agent 可以把待审项逐条加入已选组合试算，展示哪些路径的判定出现分歧。证据不足时会保留疑问。
+**试一下需求整理。** 安装好 CLI 后运行下面的示例。工作区、样例 SOP 和报告都保存在临时目录。
 
-用 [`p2o repair select`](docs/evidence-repair.md#review-individual-items) 逐条建议采纳、拒绝或保留待审。每次调整都会重新试算已选组合对全部判定的影响。审核人核对原文，在终端确认这份清单后才写入。`repair history` 可以查阅审批记录和理由，`repair resume` 会用最新证据重新检查待审项。
+```sh
+(
+  set -eu
+  umask 077
+  work="$(mktemp -d)"
+  export P2O_HOME="$work"
+  mkdir "$work/sources"
+  printf '%s\n' 'Orders must ship within 2 days.' 'Orders shall be dispatched within 48 hours.' \
+    'Orders must not ship within 2 days.' > "$work/sources/dispatch.md"
+  p2o ontology create dispatch
+  p2o ontology triage --workspace dispatch --source-root "$work/sources" --json > "$work/review.json"
+  p2o ontology submit-review "$work/review.json" --workspace dispatch --source-root "$work/sources" --dry-run --json
+)
+```
 
-如果两份验收记录一份通过、一份拒绝，项目应该算通过吗？[`p2o repair compare`](docs/rule-options.md) 会在同一组证据上逐个试算备选规则，检查整个工作区，标出哪些通过结果掩盖了反例。审核人可以用 `repair choose` 记录选择，当前规则和待审证据保持原样。
+三条要求归成两组。“2 天”和“48 小时”合并保留两处引用，禁止在两天内发货的条款单独列出，双方优先审核。`--dry-run` 只预览提交。正式提交后仍需人工登记。[查看待审队列和原文](docs/requirement-triage.md) · [试着修复缺失的验收关系](docs/evidence-repair.md#try-it-offline)
 
-如果现有数据无法区分两种规则，CLI 会在内存里构造边界案例。[`p2o repair test`](docs/rule-options.md#test-a-tie) 可以导出不含预测结果的验收题，按业务负责人给出的答案逐项核对各方案。
-
-审核人可以在本地工作区[把规则和验收题一起发布](docs/rule-options.md#publish-a-local-rule-version)。后续改规则时，CLI 自动重跑历史题。Agent 也能在提交方案前运行 `p2o ontology regress change.json --workspace pilot --json`。出现退化时，CLI 会指出原版本、题号、预期与实际结论，并阻止写入。
-
-**如果业务要求真的变了呢？** [`p2o ontology evolve`](docs/rule-options.md#review-a-business-requirement-change) 用新旧两套验收标准分别检查两条规则，按有原文依据的需求逐题提出调整建议。仍有回归未解释时，发布会被拦截。审核人确认后，规则和新答案一起生效，历史版本仍可按当时的答案复验。
-
-**从文档或 SOP 开始。** [`p2o ontology discover`](docs/rule-options.md#discover-requirements-in-documents) 在本地 Markdown 和文本中查找候选需求，列出适用对象、规则、例外条件和待作答的验收题。即使还没有运行规则，审核人也可以先登记一条需求，持续跟踪原文。
-
-[`p2o ontology triage`](docs/requirement-triage.md) 把重复和等价表述归组，标出潜在冲突，区分业务候选、历史要求、个人观点和待澄清内容。Agent 可以按优先级提交到本地审核队列，每条原文都能追溯。
-
-**资料更新后，哪些规则和验收题要复核？** [`p2o ontology audit-sources`](docs/rule-options.md#monitor-source-changes) 会从已登记的原文定位到相关规则和题目。加上 `--watch 30` 可以在本地持续检查。Agent 可起草调整方案并试算影响，审核前原规则继续生效。
-
-[用隔离工作区试一次验收记录缺失](docs/evidence-repair.md#try-it-offline)。找回证据后，可能发现项目验收被拒绝。
-
-### 运行一个业务包
+## 运行一个业务包
 
 | 业务包 | 判定对象 | 通过 / 拒绝 / 证据不足 |
 | --- | --- | --- |
