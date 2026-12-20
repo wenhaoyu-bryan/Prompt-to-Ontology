@@ -9,7 +9,7 @@ import sys
 from ..execution import SnapshotRequestError
 from ..runtime import parse_utc
 from ..workspace import ApprovalRequired
-from . import repair
+from . import repair, repair_log
 from .evaluation import Query
 from .explore import Explorer
 from .model import Changes, Schema, decode_json
@@ -78,8 +78,14 @@ def register(actions, checks, once):
             p.add_argument("--max-hops", action=once, type=int, help="Maximum path length 1–32, default 6.")
 
     repairs = group("repair", "Search original sources for decision gaps and prepare a local review.")
+    p = command(repairs, "history", "List confirmed local reviews or inspect one receipt with --id.")
+    p.set_defaults(handler=run_repair)
+    p.add_argument("--id", type=int, action=once, help="Approval number in this workspace.")
+    page(p)
     for name, description in (
         ("propose", "Audit all active decisions, find explicit source claims and preview their impact."),
+        ("select", "List pending items or update their dispositions and preview just the accepted edits."),
+        ("resume", "Recheck pending items of a confirmed review against current sources and decisions."),
         ("review", "Recheck a saved proposal against current sources and the active snapshot."),
         ("apply", "Human review only. Recheck and confirm the exact proposed batch in a terminal."),
     ):
@@ -95,10 +101,20 @@ def register(actions, checks, once):
             p.add_argument("--markdown-type", action=once, help="Object type keyed by unique Markdown file stem.")
             p.add_argument("--wiki-link", action=once, help="Explicit wiki reference type, never a business role.")
             p.add_argument("--property", action="append", help="Same-name scalar frontmatter property. Repeatable.")
+        elif name == "resume":
+            p.add_argument("approval_id", type=int, help="Approval number from repair history.")
+            p.add_argument("--at", type=parse_utc, action=once, help="UTC time for the new preview.")
         else:
-            p.add_argument("file", help="Proposal JSON saved outside the source directory.")
+            p.add_argument("file", help="Saved proposal or selection JSON outside the source directory.")
+            if name == "select":
+                for disposition in ("accept", "reject", "pending"):
+                    p.add_argument("--" + disposition, action="append", metavar="ITEM_ID",
+                                   help=f"Mark one item {disposition}. Repeatable.")
+                p.add_argument("--choices", action=once, help="JSON array of item_id, choice and optional reason.")
             if name == "review":
                 p.add_argument("--excerpts", action="store_true", help="Include untrusted original lines locally.")
+            if name == "apply":
+                p.add_argument("--reviewer", action=once, help="Local reviewer label. Defaults to the OS username.")
 
     ont = group("ontology", "Create, inspect and version generic SQLite ontologies.")
     p = command(ont, "create", "Create an isolated ontology workspace.", workspace=False)
@@ -321,6 +337,15 @@ def _print_review(report, stream):
     line("Searched", report["files"], "files.", "Source mapping", display(report["scope"]),
          "Target", display(report["target"]))
     line(report["audited"], "evaluations.", len(report["unresolved"]), "unresolved input gaps.")
+    if "items" in report:
+        line("Selection", display(report["counts"]))
+        for item in report["items"]:
+            line(item["choice"], item["item_id"], item["action"],
+                 display({k: v for k, v in item.items() if k not in ("item_id", "action", "choice", "triggers")}))
+        if report["unavailable"]:
+            line("No longer eligible", display(report["unavailable"]))
+    elif report["changes"]:
+        line("Full proposal. Confirmation accepts every edit. Use repair select to narrow this batch.")
     risks = report["risks"]
     if any(risks.values()):
         line("Review carefully.", risks["became_unknown"], "verdicts become unknown.",
@@ -351,12 +376,25 @@ def _print_review(report, stream):
 
 def run_repair(args):
     db = Ontology(args.workspace)
-    if args.operation == "propose":
+    if args.operation == "history":
+        result = repair_log.history(db, args.id, **_pagination(args))
+    elif args.operation == "propose":
         scope = Sources(records=args.records or [], markdown_type=args.markdown_type,
                         wiki_link=args.wiki_link, properties=args.property or [])
         target = repair.Target(decision=args.decision, id=args.id)
         result, _ = repair.propose(db, args.source_root, scope, target, args.at or datetime.now(timezone.utc),
                                    args.snapshot_id)
+    elif args.operation == "select":
+        if args.choices == args.file == "-":
+            raise SnapshotRequestError("Use stdin for only one input")
+        updates = _input(args.choices) if args.choices is not None else []
+        if not isinstance(updates, list):
+            raise ValueError("Expected an array of item choices")
+        for name in ("accept", "reject", "pending"):
+            updates.extend({"item_id": ident, "choice": name} for ident in getattr(args, name) or [])
+        result = repair.select(db, args.source_root, _input(args.file), updates)
+    elif args.operation == "resume":
+        result = repair.resume(db, args.source_root, args.approval_id, args.at or datetime.now(timezone.utc))
     elif args.operation == "review":
         result = repair.review(db, args.source_root, _input(args.file), excerpts=args.excerpts)
         if not args.json:
@@ -366,15 +404,19 @@ def run_repair(args):
             raise ApprovalRequired("Use repair review first. Applying a saved file requires a human terminal")
         document = _input(args.file)
         checked = repair.review(db, args.source_root, document, excerpts=True)
-        if not checked["changes"]:
-            raise ApprovalRequired("No supported changes to approve")
+        if checked["state"] not in ("needs_review", "review_only"):
+            raise ApprovalRequired("No accepted or rejected items to confirm")
         _print_review(checked, sys.stderr)
-        phrase = "apply " + checked["proposal_id"][:12]
-        print(f"Review all evidence and effects. Type {phrase!r} to apply or Enter to cancel: ",
+        if args.reviewer is not None:
+            print("Reviewer label", json.dumps(args.reviewer), file=sys.stderr)
+        verb = "apply" if checked["changes"] else "record"
+        phrase = verb + " " + checked["proposal_id"][:12]
+        print(f"Review all evidence and effects. Type {phrase!r} to confirm or Enter to cancel: ",
               end="", file=sys.stderr, flush=True)
         if sys.stdin.readline().strip() != phrase:
             raise ApprovalRequired("Cancelled. No changes were made")
-        result = repair.apply_reviewed(db, args.source_root, _input(args.file), approved_id=checked["proposal_id"])
+        result = repair.apply_reviewed(db, args.source_root, _input(args.file), approved_id=checked["proposal_id"],
+                                       reviewer=args.reviewer)
     print(json.dumps(result, ensure_ascii=False, allow_nan=False, indent=None if args.json else 2))
 
 

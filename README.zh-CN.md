@@ -75,7 +75,9 @@ p2o ontology impact "$d/missing-review.json" --workspace pilot --filter new-gaps
 
 ### 回到原始资料查证，先试算再审核
 
-给 Agent 一个本地资料目录，[`p2o repair propose`](docs/evidence-repair.md) 会检查当前快照的证据缺口，按明确的结构化记录、Markdown 属性或双链生成带原文行号的提案，再试算所有判定。正文中只提到某个对象时，保留为查阅线索。`p2o repair review` 重新核对原文，并标出哪些判定会变成 `unknown`。最后由审核人在终端单独确认写入。
+给 Agent 一个本地资料目录，[`p2o repair propose`](docs/evidence-repair.md) 会检查当前快照的证据缺口，按明确的结构化记录、Markdown 属性或双链生成带原文行号的提案。正文中只提到某个对象时，保留为查阅线索。
+
+用 [`p2o repair select`](docs/evidence-repair.md#review-individual-items) 逐条建议采纳、拒绝或保留待审。每次调整都会重新试算已选组合对全部判定的影响。审核人核对原文，在终端确认这份清单后才写入。`repair history` 可以查阅审批记录和理由，`repair resume` 会用最新证据重新检查待审项。
 
 [用隔离工作区试一次验收记录缺失](docs/evidence-repair.md#try-it-offline)。找回证据后，可能发现项目验收被拒绝。
 

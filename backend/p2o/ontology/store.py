@@ -9,6 +9,7 @@ from ..execution import SnapshotProvenance, SnapshotRequestError, SubjectNotFoun
 from ..packages import Manifest, PackageMaterial
 from ..storage import SnapshotRecord, SnapshotStore
 from ..workspace import Revision, Workspace, WorkspaceError
+from . import repair_log
 from .declarations import Definition
 from .evaluation import Evaluator, Query, VERSION
 from .evidence import verify_sources
@@ -173,6 +174,12 @@ def _propose(original, change, candidate):
     return data, diff, record
 
 
+def _requires_revision(before, change, diff):
+    return (diff["schema_changed"] and bool(before.schema.object_types)) or any(
+        d["removed"] or d["updated"] for d in (diff["facts"], diff["relations"])
+    ) or bool(change.remove_decisions or diff.get("decisions", {}).get("updated"))
+
+
 class Ontology:
     def __init__(self, workspace: str):
         self.ws = Workspace(workspace)
@@ -199,6 +206,10 @@ class Ontology:
         if expected is not None and expected != ref.id:
             raise WorkspaceError("Stale --expect-revision. Read the current revision and preview again")
         return View.open(db, ref)
+
+    def _activate(self, db, record, data, ref, operation):
+        _save(db, record, data)
+        self.ws.activate(db, ref, operation=operation)
 
     def population(self, snapshot_id=None):
         """Resolve once and verify the entire snapshot before traversing links."""
@@ -250,15 +261,12 @@ class Ontology:
             original = before.load(db)
             data, diff, record = _propose(original, change, candidate)
             after = View.from_record(record)
-            guarded = (diff["schema_changed"] and bool(before.schema.object_types)) or any(
-                d["removed"] or d["updated"] for d in (diff["facts"], diff["relations"])
-            ) or bool(change.remove_decisions or diff.get("decisions", {}).get("updated"))
+            guarded = _requires_revision(before, change, diff)
             if not dry_run and guarded and expected is None:
                 raise WorkspaceError("Changing existing data requires --expect-revision. Preview with --dry-run")
             changed = before.ref != after.ref
             if changed and not dry_run:
-                _save(db, record, data)
-                self.ws.activate(db, after.ref, operation="apply")
+                self._activate(db, record, data, after.ref, "apply")
             review = original.review_relations(data, change, review_limit) if dry_run else None
             comparison = {}
             if preview:
@@ -273,6 +281,24 @@ class Ontology:
             return {**after.summary(), **comparison, "base_revision": before.ref.id,
                     "changes": diff, "relation_review": review,
                     "requires_revision": guarded, "changed": changed, "dry_run": dry_run, "sources": sources}
+
+    def commit_repair(self, report, source_root, reviewer):
+        """Commit a regenerated selection and its receipt together, including rejection-only reviews."""
+        with self._write() as db:
+            before = self._current(db, report["base_revision"])
+            repair_log.check_position(self.ws, db, report)
+            after, sources, diff, guarded = before, None, {}, False
+            if report["changes"]:
+                change, sources = _pin_sources(Changes.model_validate(report["changes"]), source_root)
+                data, diff, record = _propose(before.load(db), change, report["impact"]["snapshot_id"])
+                guarded = _requires_revision(before, change, diff)
+                after = View.from_record(record)
+                self._activate(db, record, data, after.ref, "repair")
+            approval = repair_log.append(db, report, reviewer, after.ref)
+            return {**after.summary(), "base_revision": before.ref.id, "changes": diff, "sources": sources,
+                    "relation_review": None, "requires_revision": guarded,
+                    "changed": before.ref != after.ref, "dry_run": False, "approval_id": approval,
+                    "counts": report["counts"]}
 
     def rollback(self, revision, *, expected):
         with self._write() as db:

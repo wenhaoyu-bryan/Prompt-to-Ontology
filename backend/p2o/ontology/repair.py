@@ -1,13 +1,20 @@
 """Read-only gap recovery and impact preview, followed by a separately confirmed activation."""
 
-from hashlib import sha256
+import getpass
 import sys
+
+from pydantic import TypeAdapter
 
 from ..runtime import parse_utc
 from ..workspace import ApprovalRequired, WorkspaceError
+from . import repair_log
 from .declarations import DecisionName
 from .model import Changes, Model, RecordId, Relation, canonical
+from .repair_selection import catalog, choices, compose, digest, mark
 from .source_index import SourceIndex, Sources
+
+
+SELECTION = "p2o.repair-selection.v1"
 
 
 class Target(Model):
@@ -24,10 +31,6 @@ class Target(Model):
     def includes(self, item):
         return ((not self.decision or item["decision"] == self.decision)
                 and (not self.id or item["subject_id"] == self.id))
-
-
-def _digest(value):
-    return sha256(canonical(value).encode()).hexdigest()
 
 
 def _risks(impact):
@@ -206,23 +209,87 @@ def propose(db, root, scope: Sources, target: Target, at, snapshot_id=None):
         "audited": audit["summary"]["total"], "matches": matches, "unresolved": unresolved,
         "changes": change.data() if change else None, "impact": impact, "risks": _risks(impact),
     }
-    return {**report, "proposal_id": _digest(report)}, index
+    return {**report, "proposal_id": digest(report)}, index
 
 
-def review(db, root, document, *, excerpts=False):
-    """Regenerate every claim. Never dispatch changes read from an untrusted proposal file."""
-    if (not isinstance(document, dict) or document.get("schema_version") != "p2o.repair.v1"
+def _selection(db, root, full, updates, *, prior=None, resumed_from=None, all_items=False):
+    with db.ws.reader() as conn:
+        position = repair_log.position(db.ws, conn)
+        data = db._current(conn, full["base_revision"]).load(conn)
+        pending = repair_log.pending(conn, resumed_from) if resumed_from is not None else None
+    available = catalog(data, full)
+    unavailable = []
+    if pending is not None:
+        unavailable = sorted(pending.keys() - available.keys())
+        available = {key: item for key, item in available.items() if key in pending}
+        if prior is None:
+            prior = choices([{"item_id": key, "choice": "pending", "reason": pending[key]} for key in available])
+    items = mark(available, prior or {}, updates, default="accept" if all_items else "pending")
+    counts = {s: sum(i["choice"] == s for i in items) for s in ("accept", "reject", "pending")}
+    change = compose(data, items)
+    impact = None
+    state = "pending" if items else "no_proposal"
+    if change:
+        state = "needs_review"
+        impact = db.impact(change, at=parse_utc(full["requested_at"]), expected=full["base_revision"],
+                           source_root=root, limit=sys.maxsize)
+    elif counts["reject"]:
+        state = "review_only"
+    report = {k: full[k] for k in ("workspace", "base_revision", "base_snapshot_id", "requested_at",
+                                   "evaluation_version", "target", "scope", "files", "sources_sha256",
+                                   "audited", "unresolved")}
+    report.update(schema_version=SELECTION, state=state, dry_run=True, position=position,
+                  original_proposal_id=full["proposal_id"], resumed_from=resumed_from, unavailable=unavailable,
+                  items=items, counts=counts, changes=change.data() if change else None,
+                  impact=impact, risks=_risks(impact))
+    return {**report, "proposal_id": digest(report)}
+
+
+def _picks(document):
+    items = document.get("items")
+    if not isinstance(items, list) or not all(isinstance(i, dict) for i in items):
+        raise ValueError("Expected a list of repair items")
+    return choices([{k: i.get(k) for k in ("item_id", "choice", "reason")} for i in items])
+
+
+def _verified(db, root, document):
+    """Regenerate every claim and effect. Never dispatch edits supplied by the caller."""
+    if (not isinstance(document, dict) or document.get("schema_version") not in ("p2o.repair.v1", SELECTION)
             or document.get("workspace") != db.ws.name or not isinstance(document.get("requested_at"), str)
             or not isinstance(document.get("base_snapshot_id"), str)):
         raise ValueError("Expected a local repair proposal for this workspace")
     scope = Sources.model_validate(document.get("scope"))
     target = Target.model_validate(document.get("target"))
-    current, index = propose(db, root, scope, target, parse_utc(document["requested_at"]), document["base_snapshot_id"])
+    full, index = propose(db, root, scope, target, parse_utc(document["requested_at"]), document["base_snapshot_id"])
+    current = full
+    if document["schema_version"] == SELECTION:
+        resumed = document.get("resumed_from")
+        if resumed is not None and (type(resumed) is not int or resumed < 1):
+            raise ValueError("Invalid repair approval ID")
+        current = _selection(db, root, full, _picks(document), resumed_from=resumed)
     if canonical(current) != canonical(document):
-        raise WorkspaceError("Sources, proposal or impact changed. Prepare a new proposal")
+        raise WorkspaceError("Sources, approval history, proposal or impact changed. Prepare a new proposal")
+    return current, full, index
+
+
+def select(db, root, document, updates):
+    edits = choices(updates)
+    current, full, _ = _verified(db, root, document)
+    prior = _picks(current) if current["schema_version"] == SELECTION else {}
+    return _selection(db, root, full, edits, prior=prior, resumed_from=current.get("resumed_from"))
+
+
+def resume(db, root, approval_id, at):
+    receipt = repair_log.history(db, approval_id)
+    full, _ = propose(db, root, Sources.model_validate(receipt["scope"]), Target.model_validate(receipt["target"]), at)
+    return _selection(db, root, full, {}, resumed_from=approval_id)
+
+
+def review(db, root, document, *, excerpts=False):
+    current, _, index = _verified(db, root, document)
     if excerpts:
         citations = {}
-        for item in current["matches"] + current["unresolved"]:
+        for item in current.get("items", current.get("matches")) + current["unresolved"]:
             for ref in item.get("evidence") or item.get("candidates") or item.get("mentions", []):
                 citations[ref["source"], ref["locator"]] = ref
         current["excerpts"] = [
@@ -232,13 +299,20 @@ def review(db, root, document, *, excerpts=False):
     return current
 
 
-def apply_reviewed(db, root, document, *, approved_id):
+def apply_reviewed(db, root, document, *, approved_id, reviewer=None):
     if not approved_id or not isinstance(document, dict) or approved_id != document.get("proposal_id"):
         raise ApprovalRequired("A reviewer must confirm this exact proposal")
     current = review(db, root, document)
-    if not current["changes"]:
-        raise ApprovalRequired("No supported changes to approve")
-    result = db.apply(Changes.model_validate(current["changes"]), expected=current["base_revision"],
-                      candidate=current["impact"]["snapshot_id"], source_root=root)
-    return {"schema_version": "p2o.repair-result.v1", "workspace": db.ws.name, "state": "applied",
+    if current["state"] not in ("needs_review", "review_only"):
+        raise ApprovalRequired("No accepted or rejected items to confirm")
+    if current["schema_version"] != SELECTION:
+        # P5.6 full-batch confirmations also get an itemized receipt.
+        whole = _selection(db, root, current, {}, all_items=True)
+        if canonical(whole["impact"]) != canonical(current["impact"]):
+            raise WorkspaceError("The complete set does not match the preview. Review individual items")
+        current = {**whole, "proposal_id": approved_id}
+    actor = TypeAdapter(RecordId).validate_python(getpass.getuser() if reviewer is None else reviewer)
+    result = db.commit_repair(current, root, actor)
+    return {"schema_version": "p2o.repair-result.v1", "workspace": db.ws.name,
+            "state": "applied" if result["changed"] else "recorded",
             "proposal_id": approved_id, **result}

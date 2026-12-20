@@ -1,11 +1,13 @@
 """Repair only explicit, reviewed claims. The CLI and the installed wheel use the same service."""
 
 from contextlib import redirect_stderr, redirect_stdout
+from copy import deepcopy
 from hashlib import sha256
 from io import StringIO
 import json
 import os
 from pathlib import Path
+import sqlite3
 from tempfile import TemporaryDirectory
 import unittest
 from unittest.mock import patch
@@ -33,7 +35,7 @@ def edge(key, start, end, **props):
     return {"type": "CITES", "id": key, "source_id": start, "target_id": end, "properties": props}
 
 
-class RepairTests(unittest.TestCase):
+class RepairFixture(unittest.TestCase):
     def setUp(self):
         self.home = Path(self.enterContext(TemporaryDirectory()))
         self.enterContext(patch.dict(os.environ, P2O_HOME=str(self.home)))
@@ -42,12 +44,12 @@ class RepairTests(unittest.TestCase):
         self.database = Workspace("demo").path
         self.call("ontology", "create", "demo")
 
-    def call(self, *args, data=None, error=None):
+    def call(self, *args, data=None, error=None, workspace="demo"):
         out, err = StringIO(), StringIO()
         opts = list(map(str, args))
         if opts[:2] != ["ontology", "create"]:
-            opts.extend(["--workspace", "demo"])
-        if opts[0] == "repair":
+            opts.extend(["--workspace", workspace])
+        if opts[0] == "repair" and opts[1] != "history":
             opts.extend(["--source-root", str(self.root)])
         with patch("sys.stdin", StringIO(json.dumps(data))), redirect_stdout(out), redirect_stderr(err):
             code = main([*opts, "--json"])
@@ -91,6 +93,8 @@ class RepairTests(unittest.TestCase):
             change["facts"][4] = json.loads((DEMO / "rejected.json").read_text())["facts"][0]
         return self.call("ontology", "apply", "-", data=change)
 
+
+class RepairTests(RepairFixture):
     def test_recover_incoming_edge_without_history_and_check_negative_verdict(self):
         base = self.project(rejected=True)
         original = self.database.read_bytes()
@@ -206,6 +210,9 @@ class RepairTests(unittest.TestCase):
         code, output = terminal(answer)
         self.assertEqual(code, 0)
         self.assertEqual(json.loads(output)["snapshot_id"], proposal["impact"]["snapshot_id"])
+        self.assertFalse(json.loads(output)["requires_revision"])
+        self.assertIsNone(json.loads(output)["relation_review"])
+        self.assertEqual(self.call("repair", "history", "--id", "1")["counts"]["accept"], 1)
 
     def test_targeted_search_still_surfaces_new_ambiguity_and_other_affected_decisions(self):
         self.setup_notes(decision("incoming", {"path": [{"link": "CITES", "direction": "in"}], "select": "exists"}),
@@ -219,6 +226,12 @@ class RepairTests(unittest.TestCase):
         self.assertEqual(len(doc["changes"]["relations"]), 2)
         self.assertEqual(doc["audited"], 6)
         self.assertEqual(doc["risks"], {"became_unknown": 1, "new_ambiguities": 1})
+        draft = self.call("repair", "select", "-", data=doc)
+        safe = next(i for i in draft["items"] if i["source_id"] == "1")
+        result = self.call("repair", "select", "-", "--accept", safe["item_id"], data=draft)
+        self.assertEqual(result["risks"], {"became_unknown": 0, "new_ambiguities": 0})
+        self.assertEqual(result["impact"]["summary"]["status_changed"], 1)
+        self.assertEqual(result["impact"]["summary"]["total"], 6)
         affected = {(r["decision"], r["subject_id"]): r["after"] for r in doc["impact"]["items"]}
         self.assertEqual(affected["incoming", "2"]["status"], "passed")
         self.assertEqual(affected["one", "0"]["status"], "unknown")
@@ -301,3 +314,235 @@ class RepairTests(unittest.TestCase):
         self.assertEqual(result["matches"][0]["subject_id"], "99")
         self.assertEqual(len(result["unresolved"]), 101)
         self.assertEqual(result["impact"]["summary"]["total"], 102)
+
+
+class SelectionTests(RepairFixture):
+    def cycle(self):
+        self.setup_notes()
+        return self.raw(edge("a", "0", "1"), edge("b", "1", "2"), edge("c", "2", "0"))
+
+    def choose(self, doc, *args, **kwargs):
+        return self.call("repair", "select", "-", *args, data=doc, **kwargs)
+
+    def confirm(self, doc, **kwargs):
+        return apply_reviewed(Ontology("demo"), self.root, doc, approved_id=doc["proposal_id"],
+                              reviewer="test-reviewer", **kwargs)
+
+    def test_incremental_selection_rechecks_only_selected_inputs_without_writing(self):
+        doc = self.cycle()
+        before = self.database.read_bytes()
+        draft = self.choose(doc)
+        self.assertEqual(draft["counts"], {"accept": 0, "reject": 0, "pending": 3})
+        self.assertIsNone(draft["changes"])
+        self.assertIsNone(draft["impact"])
+        with self.assertRaises(ApprovalRequired):
+            self.confirm(draft)
+        a, b, c = [item["item_id"] for item in draft["items"]]
+        accepted = self.choose(draft, "--accept", a, "--accept", b)
+        mixed = self.choose(accepted, "--pending", b, "--reject", c)
+        self.assertNotEqual(mixed["proposal_id"], accepted["proposal_id"])
+        self.assertEqual(mixed, self.choose(doc, "--reject", c, "--accept", a))
+        self.assertEqual(mixed["original_proposal_id"], doc["proposal_id"])
+        self.assertEqual(mixed["counts"], {"accept": 1, "reject": 1, "pending": 1})
+        self.assertEqual([e["id"] for e in mixed["changes"]["relations"]], ["a"])
+        comparison = self.call("ontology", "impact", "-", "--source-root", self.root, "--at", AT,
+                               data=mixed["changes"])
+        self.assertEqual(mixed["impact"], comparison)
+        self.assertEqual(mixed, self.call("repair", "review", "-", data=mixed))
+        self.call("repair", "apply", "-", data=mixed, error="approval_required")
+        self.assertEqual(self.call("repair", "history")["items"], [])
+        self.assertEqual(self.database.read_bytes(), before)
+
+    def test_reasons_survive_restart_and_resume_excludes_rejections(self):
+        draft = self.choose(self.cycle())
+        ids = [item["item_id"] for item in draft["items"]]
+        path = self.home / "choices.json"
+        path.write_text(json.dumps([
+            {"item_id": ids[0], "choice": "accept", "reason": "Checked the link"},
+            {"item_id": ids[1], "choice": "reject", "reason": "Outside scope"},
+            {"item_id": ids[2], "choice": "pending", "reason": "Ask the owner"},
+        ]))
+        mixed = self.choose(draft, "--choices", path)
+        saved = self.confirm(mixed)
+        self.assertEqual(saved["snapshot_id"], mixed["impact"]["snapshot_id"])
+        self.assertEqual(saved["relations"], 1)
+        self.assertEqual(saved["approval_id"], 1)
+        receipt = self.call("repair", "history", "--id", 1)
+        self.assertEqual(receipt["reviewer"], "test-reviewer")
+        self.assertTrue(receipt["approved_at"])
+        self.assertEqual(receipt["items"], mixed["items"])
+        self.assertEqual(receipt["impact"], mixed["impact"]["summary"])
+        self.assertNotIn("excerpts", receipt)
+        self.assertEqual(receipt["base_snapshot_id"], draft["base_snapshot_id"])
+        self.assertEqual(receipt["snapshot_id"], saved["snapshot_id"])
+        resumed = self.call("repair", "resume", 1)
+        self.assertEqual(resumed["base_revision"], saved["revision"])
+        self.assertEqual([i["item_id"] for i in resumed["items"]], [ids[2]])
+        self.assertEqual(resumed["items"][0]["reason"], "Ask the owner")
+        self.assertEqual(resumed, self.call("repair", "review", "-", data=resumed))
+        self.choose(resumed, "--accept", ids[1], error="invalid_data")
+        result = self.confirm(self.choose(resumed, "--accept", ids[2]))
+        self.assertEqual(result["relations"], 2)
+        self.assertEqual(self.call("repair", "history", "--id", 2)["resumed_from"], 1)
+        self.assertEqual(self.call("repair", "resume", 1)["items"], [])
+        page = self.call("repair", "history", "--limit", 1)
+        self.assertEqual(page["next_offset"], 1)
+        self.assertEqual(page["items"][0]["approval_id"], 2)
+        self.assertEqual(self.call("repair", "history", "--offset", 1)["items"][0]["approval_id"], 1)
+        self.call("repair", "history", "--id", 3, error="workspace_error")
+        self.call("ontology", "create", "other")
+        self.assertEqual(self.call("repair", "history", workspace="other")["items"], [])
+        self.call("repair", "review", "-", data=mixed, workspace="other", error="invalid_data")
+
+    def test_reject_only_requires_confirmation_and_records_no_activation(self):
+        draft = self.choose(self.cycle())
+        item = draft["items"][0]["item_id"]
+        rejected = self.choose(draft, "--reject", item)
+        before = self.call("ontology", "history")
+        self.assertEqual(rejected["state"], "review_only")
+        self.assertIsNone(rejected["impact"])
+        receipt = self.confirm(rejected)
+        self.assertFalse(receipt["changed"])
+        self.assertEqual(receipt["state"], "recorded")
+        self.assertEqual(self.call("ontology", "history"), before)
+        self.assertEqual(self.call("repair", "history", "--id", 1)["counts"]["reject"], 1)
+        with self.assertRaises(WorkspaceError):
+            self.confirm(rejected)
+        self.call("repair", "review", "-", data=draft, error="workspace_error")
+        (self.root / "log.jsonl").write_text("")
+        resumed = self.call("repair", "resume", 1)
+        self.assertEqual(len(resumed["unavailable"]), 2)
+        self.assertFalse(resumed["items"])
+
+    def test_terminal_requires_the_selected_batch_and_distinguishes_record_only(self):
+        draft = self.choose(self.cycle())
+        a, b, c = [i["item_id"] for i in draft["items"]]
+        mixed = self.choose(draft, "--accept", a, "--reject", b)
+
+        def terminal(doc, reply):
+            path = self.home / "selection.json"
+            path.write_text(json.dumps(doc))
+            stdin, err, out = StringIO(reply + "\n"), StringIO(), StringIO()
+            stdin.isatty = err.isatty = lambda: True
+            with patch("sys.stdin", stdin), redirect_stderr(err), redirect_stdout(out):
+                code = main(["repair", "apply", str(path), "--workspace", "demo", "--source-root",
+                             str(self.root), "--reviewer", "local reviewer", "--json"])
+            for item in doc["items"]:
+                self.assertIn(f'{item["choice"]} {item["item_id"]}', err.getvalue())
+            self.assertIn("local reviewer", err.getvalue())
+            return code, out.getvalue()
+
+        self.assertEqual(terminal(mixed, "apply " + mixed["original_proposal_id"][:12]), (3, ""))
+        self.assertEqual(self.call("repair", "history")["items"], [])
+        code, output = terminal(mixed, "apply " + mixed["proposal_id"][:12])
+        self.assertEqual(code, 0)
+        self.assertEqual(json.loads(output)["snapshot_id"], mixed["impact"]["snapshot_id"])
+        self.assertEqual(self.call("repair", "history", "--id", 1)["reviewer"], "local reviewer")
+        rejected = self.choose(self.call("repair", "resume", 1), "--reject", c)
+        short_id = rejected["proposal_id"][:12]
+        self.assertEqual(terminal(rejected, "apply " + short_id), (3, ""))
+        code, output = terminal(rejected, "record " + short_id)
+        self.assertEqual(code, 0)
+        self.assertEqual(json.loads(output)["state"], "recorded")
+        self.assertEqual(self.call("repair", "history", "--id", 2)["snapshot_id"], mixed["impact"]["snapshot_id"])
+
+    def test_intervening_rejection_invalidates_a_checked_selection_at_commit(self):
+        draft = self.choose(self.cycle())
+        item = draft["items"][0]["item_id"]
+        accepted = self.choose(draft, "--accept", item)
+        checked = self.call("repair", "review", "-", data=accepted)
+        self.confirm(self.choose(draft, "--reject", item))
+        with self.assertRaisesRegex(WorkspaceError, "history changed"):
+            Ontology("demo").commit_repair(checked, self.root, "another reviewer")
+        self.assertEqual(self.call("ontology", "show")["snapshot_id"], draft["base_snapshot_id"])
+        self.assertEqual(len(self.call("repair", "history")["items"]), 1)
+
+    def test_whole_proposal_cannot_bypass_a_confirmed_partial_review(self):
+        full = self.cycle()
+        draft = self.choose(full)
+        rejected = draft["items"][0]["item_id"]
+        self.confirm(self.choose(draft, "--reject", rejected))
+        with self.assertRaisesRegex(WorkspaceError, "confirmed review"):
+            self.confirm(full)
+        self.assertEqual(self.call("ontology", "show")["snapshot_id"], full["base_snapshot_id"])
+        pending = self.call("repair", "resume", 1)
+        self.assertNotIn(rejected, [i["item_id"] for i in pending["items"]])
+        self.assertEqual(len(pending["items"]), 2)
+        self.assertEqual(len(self.call("repair", "history")["items"]), 1)
+
+    def test_two_fields_on_same_fact_and_duplicate_rule_references(self):
+        name_check = decision("named", {"property": "name"})
+        name_check["policy"]["rules"][0]["require"]["value"] = "alpha"
+        self.setup_notes(name_check, decision("first", {"property": "open"}),
+                         decision("second", {"property": "open"}), count=1)
+        full = self.raw(note("0", open=False), note("0", name="alpha"))
+        draft = self.choose(full)
+        flags = {i["property"]: i for i in draft["items"]}
+        self.assertEqual(len(draft["items"]), 2)
+        self.assertEqual(len(flags["open"]["triggers"]), 2)
+        mixed = self.choose(draft, "--reject", flags["name"]["item_id"], "--accept", flags["open"]["item_id"])
+        fact, = mixed["changes"]["facts"]
+        self.assertEqual(fact["properties"], {"open": False})
+        self.assertEqual([c["locator"] for c in fact["evidence"]], ["L1"])
+        self.assertEqual(mixed["impact"]["summary"]["after"]["failed"], 2)
+        self.confirm(mixed)
+        self.assertEqual(self.call("facts", "get", "--type", "Note", "--id", "0")["items"][0]["properties"],
+                         {"open": False})
+
+    def test_rejected_record_citation_cannot_be_smuggled_in_by_a_field(self):
+        name_check = decision("named", {"property": "name"})
+        name_check["policy"]["rules"][0]["require"]["value"] = "alpha"
+        self.setup_notes(name_check, decision("is-open", {"property": "open"}), facts=[note("0", name="alpha")])
+        draft = self.choose(self.raw(note("0", name="alpha", open=True)))
+        ids = {i["action"]: i["item_id"] for i in draft["items"]}
+        self.choose(draft, "--reject", ids["cite_record"], "--accept", ids["set_property"], error="invalid_data")
+        only = self.choose(draft, "--accept", ids["cite_record"])
+        self.assertEqual(only["changes"]["facts"][0]["properties"], {"name": "alpha"})
+
+    def test_editing_identifiers_reasons_or_impact_invalidates_review(self):
+        draft = self.choose(self.cycle())
+        item = draft["items"][0]["item_id"]
+        self.choose(draft, "--reject", item, "--accept", item, error="invalid_data")
+        self.choose(draft, "--accept", "0" * 64, error="invalid_data")
+        self.choose(draft, "--accept", item[:10], error="invalid_data")
+        path = self.home / "batch.json"
+        for body in [{"choice": "accept"}, [{"item_id": item, "choice": "maybe"}],
+                     [{"item_id": item, "choice": "accept", "value": True}]]:
+            path.write_text(json.dumps(body))
+            self.choose(draft, "--choices", path, error="invalid_data")
+        selected = self.choose(draft, "--accept", item)
+        with self.assertRaises(ApprovalRequired):
+            apply_reviewed(Ontology("demo"), self.root, selected, approved_id=draft["proposal_id"])
+        for key, value in (("reason", "modified"), ("choice", "reject"), ("triggers", [])):
+            tampered = deepcopy(selected)
+            tampered["items"][0][key] = value
+            with self.assertRaises(WorkspaceError):
+                self.confirm(tampered)
+        with self.assertRaises(WorkspaceError):
+            self.confirm({**selected, "impact": {}})
+        (self.root / "log.jsonl").write_text("")
+        with self.assertRaises(ValueError):
+            self.confirm(selected)
+        self.assertEqual(self.call("repair", "history")["items"], [])
+
+    def test_log_failure_rolls_back_rows_snapshot_and_active_pointer(self):
+        draft = self.choose(self.cycle())
+        mixed = self.choose(draft, "--accept", draft["items"][0]["item_id"])
+        before = self.call("ontology", "history")
+        with patch("p2o.ontology.repair_log.append", side_effect=sqlite3.OperationalError("write failed")):
+            with self.assertRaises(sqlite3.OperationalError):
+                self.confirm(mixed)
+        self.assertEqual(self.call("ontology", "history"), before)
+        self.call("ontology", "show", "--snapshot-id", mixed["impact"]["snapshot_id"], error="snapshot_unavailable")
+        self.assertEqual(self.call("repair", "history")["items"], [])
+
+    def test_rollback_keeps_receipt_and_invalidates_old_selection(self):
+        draft = self.choose(self.cycle())
+        chosen = self.choose(draft, "--accept", draft["items"][0]["item_id"])
+        saved = self.confirm(chosen)
+        self.call("ontology", "rollback", "--revision", draft["base_revision"], "--expect-revision", saved["revision"])
+        self.assertEqual(self.call("ontology", "show")["snapshot_id"], draft["base_snapshot_id"])
+        self.assertEqual(self.call("repair", "history", "--id", 1)["snapshot_id"], saved["snapshot_id"])
+        self.call("repair", "review", "-", data=chosen, error="workspace_error")
+        fresh = self.choose(self.propose('--records', 'log.jsonl'))
+        self.assertNotEqual(fresh["proposal_id"], draft["proposal_id"])
