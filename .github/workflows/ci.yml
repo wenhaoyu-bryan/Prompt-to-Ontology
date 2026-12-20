@@ -118,7 +118,12 @@ jobs:
           draft = cli("repair", "select", "proposal.json", *local)
           assert draft["counts"] == {"accept": 0, "reject": 0, "pending": 1}
           Path("draft.json").write_text(json.dumps(draft))
+          diagnosis = cli("repair", "diagnose", "draft.json", *local)
+          assert diagnosis["dry_run"] and diagnosis["schema_version"] == "p2o.repair-diagnosis.v1"
+          assert diagnosis["summary"]["by_category"] == {"missing_relation": 1}
+          assert diagnosis["trials"][0]["affected"][0]["after"] == "failed"
           selected = cli("repair", "select", "draft.json", *local, "--accept", draft["items"][0]["item_id"])
+          assert diagnosis["trials"][0]["snapshot_id"] == selected["impact"]["snapshot_id"]
           assert selected["impact"] == proposal["impact"]
           Path("selection.json").write_text(json.dumps(selected))
           assert cli("repair", "review", "selection.json", *local) == selected

@@ -13,6 +13,18 @@ def resolve_source(path):
         raise ValueError("Could not resolve source path") from None
 
 
+def line_digest(citation, read):
+    match = re.fullmatch(r"L([1-9][0-9]*)(?:-L([1-9][0-9]*))?", citation.locator)
+    if not match:
+        raise ValueError("Use L3 or L3-L5 for --source-root")
+    first, last = int(match[1]), int(match[2] or match[1])
+    lines = read(citation.source)
+    text = "\n".join(lines[first - 1:last])
+    if last > len(lines) or not text.strip():
+        return None
+    return sha256(text.encode()).hexdigest()
+
+
 def verify_sources(rows, root: Path, *, pin=False):
     root = resolve_source(root)
     if not root.is_dir():
@@ -33,15 +45,9 @@ def verify_sources(rows, root: Path, *, pin=False):
         if not row.evidence:
             raise ValueError(f"{row.type}/{row.id} needs evidence for source verification")
         for item in row.evidence:
-            match = re.fullmatch(r"L([1-9][0-9]*)(?:-L([1-9][0-9]*))?", item.locator)
-            if not match:
-                raise ValueError("Use L3 or L3-L5 for --source-root")
-            first, last = int(match[1]), int(match[2] or match[1])
-            lines = read(item.source)
-            text = "\n".join(lines[first - 1:last])
-            if last > len(lines) or not text.strip():
+            digest = line_digest(item, read)
+            if digest is None:
                 raise ValueError(f"Empty or invalid evidence range for {row.type}/{row.id}")
-            digest = sha256(text.encode()).hexdigest()
             if item.sha256 is not None and item.sha256 != digest:
                 raise ValueError(f"Evidence changed for {row.type}/{row.id} at {item.locator}")
             if pin:

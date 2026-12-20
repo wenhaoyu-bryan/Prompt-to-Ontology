@@ -252,7 +252,7 @@ def _picks(document):
     return choices([{k: i.get(k) for k in ("item_id", "choice", "reason")} for i in items])
 
 
-def _verified(db, root, document):
+def verified(db, root, document):
     """Regenerate every claim and effect. Never dispatch edits supplied by the caller."""
     if (not isinstance(document, dict) or document.get("schema_version") not in ("p2o.repair.v1", SELECTION)
             or document.get("workspace") != db.ws.name or not isinstance(document.get("requested_at"), str)
@@ -274,7 +274,7 @@ def _verified(db, root, document):
 
 def select(db, root, document, updates):
     edits = choices(updates)
-    current, full, _ = _verified(db, root, document)
+    current, full, _ = verified(db, root, document)
     prior = _picks(current) if current["schema_version"] == SELECTION else {}
     return _selection(db, root, full, edits, prior=prior, resumed_from=current.get("resumed_from"))
 
@@ -286,7 +286,7 @@ def resume(db, root, approval_id, at):
 
 
 def review(db, root, document, *, excerpts=False):
-    current, _, index = _verified(db, root, document)
+    current, _, index = verified(db, root, document)
     if excerpts:
         citations = {}
         for item in current.get("items", current.get("matches")) + current["unresolved"]:

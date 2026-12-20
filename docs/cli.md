@@ -4,6 +4,8 @@ To model local documents, follow [Create an ontology with a coding agent](ontolo
 
 Use [`p2o ontology impact`](ontology-cli.md#analyze-decision-impact) to audit evidence gaps or preview the effects of object, link and policy changes across a local ontology.
 
+Use [`p2o repair diagnose`](evidence-repair.md#diagnose-the-cause) with a local source directory to explain observed gaps. Pass a saved selection to test each pending item against just the accepted changes.
+
 Use [`p2o repair propose`](evidence-repair.md) to look up missing links or properties in local sources. [`p2o repair select`](evidence-repair.md#review-individual-items) previews the combined effect of individual choices. Hand the saved selection to a human for confirmation. Use `p2o repair history` to inspect the receipt and `p2o repair resume` to revisit pending items.
 
 A coding agent can answer a concrete question from local files. Why does only one of two lamps delivered on the same day qualify for a return? Run the command from the repository root with uv installed.

@@ -20,6 +20,7 @@
 - [Explore an unfamiliar workspace](ontology-cli.md#explore-an-unfamiliar-workspace) starts with the workspace name, discovers objects and rules and finds a cited path between two records.
 - [Analyze decision impact](ontology-cli.md#analyze-decision-impact) checks all subjects, locates missing evidence and compares proposed changes or retained snapshots.
 - [Repair missing evidence](evidence-repair.md) searches local sources, previews a selection of individual repairs and records human approvals. Recheck deferred items as evidence changes.
+- [Diagnose a gap](evidence-repair.md#diagnose-the-cause) distinguishes missing sources or links from suspected binding and rule issues. Trial each pending choice independently.
 - [Check a project against a JSON policy](ontology-cli.md#run-a-decision) follows delivery and acceptance links, compares two proposed changes and rechecks the original snapshot.
 - [Ontology kernel](graph/ontology-kernel.md) describes the graph workbench model. The [Pet Food YAML definitions](../ontology/pet_food/) are a working example.
 - [Assisted build](assisted-build.md) covers schema design drafts, field mapping, and verification. See the [data pipeline](import/data-pipeline.md) and [graph payload reference](ready-data-contract.md) for the Pet Food workbench.

@@ -9,7 +9,7 @@ import sys
 from ..execution import SnapshotRequestError
 from ..runtime import parse_utc
 from ..workspace import ApprovalRequired
-from . import repair, repair_log
+from . import diagnosis, repair, repair_log
 from .evaluation import Query
 from .explore import Explorer
 from .model import Changes, Schema, decode_json
@@ -84,16 +84,22 @@ def register(actions, checks, once):
     page(p)
     for name, description in (
         ("propose", "Audit all active decisions, find explicit source claims and preview their impact."),
+        ("diagnose", "Explain evidence gaps or test pending items individually against a saved selection."),
         ("select", "List pending items or update their dispositions and preview just the accepted edits."),
         ("resume", "Recheck pending items of a confirmed review against current sources and decisions."),
         ("review", "Recheck a saved proposal against current sources and the active snapshot."),
         ("apply", "Human review only. Recheck and confirm the exact proposed batch in a terminal."),
     ):
-        p = command(repairs, name, description, pin=name == "propose")
+        p = command(repairs, name, description, pin=name in ("propose", "diagnose"))
         p.set_defaults(handler=run_repair)
         p.add_argument("--source-root", required=True, type=Path, action=once,
                        help="Local source directory. Without a mapping, search Markdown and text for leads only.")
-        if name == "propose":
+        if name in ("propose", "diagnose"):
+            if name == "diagnose":
+                p.add_argument("file", nargs="?", help="Verified proposal or selection. Omit to audit local sources.")
+                p.add_argument("--item", action="append", metavar="ITEM_ID",
+                               help="Test a pending selection item. Repeat for up to 8 independent trials.")
+                page(p)
             p.add_argument("--decision", action=once, help="Target gaps in one decision. Impact still covers all.")
             p.add_argument("--id", action=once, help="Limit repairs to one subject of --decision.")
             p.add_argument("--at", type=parse_utc, action=once, help="Pin the UTC evaluation time.")
@@ -378,12 +384,21 @@ def run_repair(args):
     db = Ontology(args.workspace)
     if args.operation == "history":
         result = repair_log.history(db, args.id, **_pagination(args))
-    elif args.operation == "propose":
-        scope = Sources(records=args.records or [], markdown_type=args.markdown_type,
-                        wiki_link=args.wiki_link, properties=args.property or [])
-        target = repair.Target(decision=args.decision, id=args.id)
-        result, _ = repair.propose(db, args.source_root, scope, target, args.at or datetime.now(timezone.utc),
-                                   args.snapshot_id)
+    elif args.operation in ("propose", "diagnose"):
+        if args.operation == "diagnose" and args.file is not None:
+            if any(v is not None for v in (args.records, args.markdown_type, args.wiki_link, args.property,
+                                            args.decision, args.id, args.at, args.snapshot_id)):
+                raise SnapshotRequestError("Use the saved document's pinned time, snapshot and source options")
+            result, full, index = repair.verified(db, args.source_root, _input(args.file))
+        else:
+            scope = Sources(records=args.records or [], markdown_type=args.markdown_type,
+                            wiki_link=args.wiki_link, properties=args.property or [])
+            target = repair.Target(decision=args.decision, id=args.id)
+            result, index = repair.propose(db, args.source_root, scope, target, args.at or datetime.now(timezone.utc),
+                                           args.snapshot_id)
+            full = result
+        if args.operation == "diagnose":
+            result = diagnosis.diagnose(db, args.source_root, result, full, index, args.item, **_pagination(args))
     elif args.operation == "select":
         if args.choices == args.file == "-":
             raise SnapshotRequestError("Use stdin for only one input")

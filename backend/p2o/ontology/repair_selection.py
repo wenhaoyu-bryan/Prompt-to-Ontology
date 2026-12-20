@@ -8,6 +8,10 @@ from pydantic import Field
 from .model import Changes, Evidence, Model, RecordId, Relation, canonical
 
 
+class CitationRequired(ValueError):
+    """The proposed property depends on a separate record citation."""
+
+
 class Choice(Model):
     item_id: str = Field(pattern=r"^[a-f0-9]{64}$")
     choice: Literal["accept", "reject", "pending"]
@@ -78,7 +82,7 @@ def compose(data, items):
             continue
         kind, key = _key(item["record"])
         if (kind, key) in withheld:
-            raise ValueError("Accept the record citation before adding a property to this uncited record")
+            raise CitationRequired("Accept the record citation before adding a property to this uncited record")
         evidence = [Evidence.model_validate(c) for c in item["evidence"]]
         if item["action"] == "add_relation":
             row = Relation(type=key[0], id=key[1], source_id=item["source_id"], target_id=item["target_id"],

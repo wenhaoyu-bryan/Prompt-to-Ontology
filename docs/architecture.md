@@ -89,6 +89,8 @@ The [collector](../backend/release_readiness/github.py) runs explicitly. The dec
 
 **P5.7 supports individual review.** [Selection](../backend/p2o/ontology/repair_selection.py) groups repeated references to the same claim and rebuilds each candidate from the active records and accepted edits. The evaluator checks the entire workspace again. The CLI verifies the selection after human confirmation. Under the SQLite writer lock, the store checks the activation and approval history before saving the candidate and [review receipt](../backend/p2o/ontology/repair_log.py) together. A rejection alone records a decision without activating a snapshot. Rollback preserves the receipt.
 
+**P5.8 explains evidence gaps.** [Diagnosis](../backend/p2o/ontology/diagnosis.py) verifies a saved selection, reconstructs the accepted edits in memory and compares each pending addition to that same baseline. [Field probes](../backend/p2o/ontology/diagnostic_checks.py) reuse the decision policy and report counterexamples. Source checks establish what appeared in the selected files. Rule intent and proposed bindings remain subject to review.
+
 ## Delivery order
 
 | Priority | Change | Acceptance |
@@ -107,4 +109,5 @@ The [collector](../backend/release_readiness/github.py) runs explicitly. The dec
 | P5.5 | Decision impact and evidence gaps | Preview a batch across all subjects, identify new gaps and verify the results against retained snapshots. |
 | P5.6 | Evidence repair | Recheck original sources, preview supported changes, surface new ambiguity and require human confirmation of the same proposal. |
 | P5.7 | Item review and approval history | Select repairs, preview their combined impact, confirm only the reviewed selection and recheck deferred claims later. |
+| P5.8 | Gap diagnosis | Separate missing source evidence, missing links, possible binding errors and rule assumptions. Isolate pending changes and show incomplete or conflicting evidence. |
 | P6 | Agent-assisted design | Give an agent source material. Validate the proposed changes and their impact, approve in the workspace, then verify the published version through all clients. |

@@ -174,6 +174,16 @@ class BoundValues(dict):
         )
 
 
+def evaluate_policy(definition, values):
+    """Keep observed checks and isolated field probes on the same three-valued policy."""
+    trace = definition.policy.evaluate(values)
+    requirements = list(trace.requirements())
+    if not requirements:
+        # No applicable rule cannot establish a positive decision.
+        requirements.append(Requirement("applicable_rule", None, "no_applicable_rules", "no_applicable_rules"))
+    return trace, decide(requirements, allow="passed", deny="failed", success="requirements_met")
+
+
 @dataclass(frozen=True)
 class Query:
     name: str
@@ -214,13 +224,7 @@ class Evaluator:
                 if subject is None:
                     raise SubjectNotFoundError(f"Missing {scope.subject_type}/{subject_id} in this snapshot")
                 values = BoundValues(graph, subject, definition)
-                trace = definition.policy.evaluate(values)
-                requirements = list(trace.requirements())
-                if not requirements:
-                    # No applicable rule cannot establish a positive decision.
-                    requirements.append(Requirement("applicable_rule", None, "no_applicable_rules",
-                                                    "no_applicable_rules"))
-                verdict = decide(requirements, allow="passed", deny="failed", success="requirements_met")
+                trace, verdict = evaluate_policy(definition, values)
                 return Decision(
                     **self.source.model_dump(), decision=query.name, subject_id=subject_id, requested_at=at,
                     status=verdict.status, reason_code=verdict.reason_code, failed_requirements=list(verdict.failed),

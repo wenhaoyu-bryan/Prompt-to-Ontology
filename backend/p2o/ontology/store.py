@@ -174,6 +174,15 @@ def _propose(original, change, candidate):
     return data, diff, record
 
 
+def trial_evaluator(baseline, change, source_root, candidate=None):
+    """Build a verified in-memory trial from the same base for each independent experiment."""
+    if change is None:
+        return baseline
+    change, _ = _pin_sources(change, source_root)
+    data, _, record = _propose(baseline.data, change, candidate)
+    return Evaluator(baseline.workspace, data, View.from_record(record).provenance())
+
+
 def _requires_revision(before, change, diff):
     return (diff["schema_changed"] and bool(before.schema.object_types)) or any(
         d["removed"] or d["updated"] for d in (diff["facts"], diff["relations"])

@@ -546,3 +546,163 @@ class SelectionTests(RepairFixture):
         self.call("repair", "review", "-", data=chosen, error="workspace_error")
         fresh = self.choose(self.propose('--records', 'log.jsonl'))
         self.assertNotEqual(fresh["proposal_id"], draft["proposal_id"])
+
+
+class DiagnosisTests(RepairFixture):
+    def diagnose(self, doc, *args, **kwargs):
+        return self.call("repair", "diagnose", "-", *args, data=doc, **kwargs)
+
+    def select(self, doc, *args):
+        return self.call("repair", "select", "-", *args, data=doc)
+
+    def test_source_scope_and_explicit_link_are_different_findings(self):
+        self.project(rejected=True)
+        (self.root / "brief.md").write_text("Discuss release V1 next week.")
+        before = self.database.read_bytes()
+        missing = self.call("repair", "diagnose", "--at", AT)
+        issue, = missing["findings"]
+        self.assertEqual((issue["category"], issue["confidence"]), ("missing_source", "scope_only"))
+        self.assertTrue(issue["source_check"]["mentions"])
+        doc = self.propose("--records", "review-log.jsonl")
+        report = self.diagnose(doc)
+        self.assertEqual(report, self.call("repair", "diagnose", "--at", AT, "--records", "review-log.jsonl"))
+        self.assertEqual(report["summary"]["by_category"], {"missing_relation": 1})
+        self.assertEqual(report["findings"][0]["candidates"][0]["evidence"][0]["locator"], "L1")
+        trial, = self.diagnose(self.select(doc))["trials"]
+        self.assertEqual(trial["affected"][0]["after"], "failed")
+        self.assertEqual(trial["new_findings"], [])
+        self.assertEqual(self.database.read_bytes(), before)
+
+    def test_binding_probe_requires_compatible_value_corroborated_by_source(self):
+        rule = decision("named", {"property": "name"})
+        rule["bindings"] = {"open": {"property": "unused"}}
+        rule["policy"]["rules"][0]["require"] = {"field": "open", "op": "eq", "value": True}
+        self.call("ontology", "apply", "-", data={
+            "schema": {"object_types": [{"name": "Note", "properties": [
+                {"name": key, "type": "boolean"} for key in ("open", "unused")]}]},
+            "facts": [note("0", open=False), note("1", open=True), note("2", open=False), note("3")],
+            "decisions": [rule]})
+        doc = self.raw(note("0", open=False), note("1", open=False), note("3", unused=True))
+        before = self.database.read_bytes()
+        report = self.diagnose(doc)
+        by_id = {r["subject_id"]: r for r in report["findings"]}
+        self.assertEqual(by_id["0"]["category"], "field_binding")
+        self.assertEqual(by_id["0"]["confidence"], "review")
+        self.assertEqual(by_id["0"]["alternative"]["property"], "open")
+        self.assertEqual(by_id["0"]["status"], "unknown")
+        self.assertEqual(by_id["0"]["probe"]["status"], "failed")
+        self.assertNotIn("alternative", by_id["1"])
+        self.assertEqual(by_id["1"]["code"], "conflicting_alternative")
+        self.assertNotIn("alternative", by_id["2"])
+        self.assertEqual(by_id["3"]["code"], "source_value_not_loaded")
+        self.assertEqual(self.database.read_bytes(), before)
+
+    def test_each_pending_link_is_probed_on_accepted_baseline_without_siblings(self):
+        self.setup_notes(decision("incoming", {"path": [{"link": "CITES", "direction": "in"}], "select": "exists"}),
+                         decision("one", {"path": [{"link": "CITES"}], "property": "open"}),
+                         facts=[note(str(i), open=i != 3) for i in range(5)])
+        doc = self.raw(edge("a", "0", "1"), edge("b", "0", "2"), edge("c", "0", "3"), edge("d", "0", "4"))
+        draft = self.select(doc)
+        ids = {i["record"]["id"]: i["item_id"] for i in draft["items"]}
+        mixed = self.select(draft, "--accept", ids["a"], "--reject", ids["d"])
+        before = self.database.read_bytes()
+        report = self.diagnose(mixed)
+        self.assertEqual(report["selection"]["snapshot_id"], mixed["impact"]["snapshot_id"])
+        self.assertEqual({t["item_id"] for t in report["trials"]}, {ids["b"], ids["c"]})
+        for trial in report["trials"]:
+            expected = self.select(mixed, "--accept", trial["item_id"])
+            self.assertEqual(trial["snapshot_id"], expected["impact"]["snapshot_id"])
+            self.assertEqual(trial["summary"]["before"], mixed["impact"]["summary"]["after"])
+            self.assertEqual(trial["summary"]["after"], expected["impact"]["summary"]["after"])
+            issue, = [f for f in trial["new_findings"] if f["code"] == "single_path_assumption"]
+            self.assertEqual((issue["category"], issue["confidence"]), ("rule_design", "review"))
+            self.assertEqual(issue["link_citation_checks"], {"verified": 2})
+            self.assertEqual((issue["paths"], issue["distinct_targets"]), (2, 2))
+            diverges = trial["item_id"] == ids["c"]
+            self.assertEqual(issue["distinct_values"], 2 if diverges else 1)
+            self.assertEqual(issue["rule_outcomes_differ"], diverges)
+            self.assertEqual(issue["path_status_counts"], {"passed": 1, "failed": 1} if diverges else {"passed": 2})
+        self.assertEqual(self.diagnose(mixed, "--item", ids["b"])["selection"]["untested_item_ids"], [ids["c"]])
+        self.diagnose(mixed, "--item", ids["d"], error="invalid_data")
+        self.diagnose(mixed, "--item", ids["a"], error="invalid_data")
+        self.diagnose(mixed, "--item", ids["b"], "--item", ids["b"], error="invalid_data")
+        self.assertEqual(self.database.read_bytes(), before)
+
+    def test_parallel_links_count_paths_separately_even_with_one_target(self):
+        citation = {"source": "x.md", "locator": "L1", "sha256": sha256(b"claim").hexdigest()}
+        self.setup_notes(decision("one", {"path": [{"link": "CITES"}], "property": "open"}),
+                         facts=[note("0"), dict(note("1", open=True), evidence=[citation])],
+                         relations=[dict(edge(key, "0", "1"), evidence=[citation]) for key in ("a", "b")])
+        path = self.root / "x.md"
+        path.write_text("claim")
+        issue, = self.call("repair", "diagnose", "--decision", "one", "--id", "0")["findings"]
+        self.assertEqual((issue["paths"], issue["distinct_targets"], issue["distinct_values"]), (2, 1, 1))
+        path.write_text("edited")
+        issue, = self.call("repair", "diagnose", "--decision", "one", "--id", "0")["findings"]
+        self.assertEqual((issue["category"], issue["code"]), ("inconclusive", "stale_path_evidence"))
+        path.unlink()
+        issue, = self.call("repair", "diagnose", "--decision", "one", "--id", "0")["findings"]
+        self.assertEqual(issue["code"], "unverified_path_evidence")
+
+    def test_missing_value_on_one_path_does_not_prove_bad_policy(self):
+        self.setup_notes(decision("one", {"path": [{"link": "CITES"}], "property": "open"}),
+                         facts=[note("0"), note("1", open=True), note("2")],
+                         relations=[dict(edge(k, "0", k), evidence=[{"source": "test", "locator": "L1"}])
+                                    for k in ("1", "2")])
+        report = self.call("repair", "diagnose", "--decision", "one", "--id", "0")
+        issue, = [x for x in report["findings"] if x["code"] == "incomplete_paths"]
+        self.assertEqual((issue["category"], issue["complete_paths"]), ("inconclusive", 1))
+        self.assertNotIn("rule_design", report["summary"]["by_category"])
+
+    def test_all_conditions_skipped_differs_from_a_known_failure(self):
+        rule = decision("conditional", {"property": "open"})
+        rule["policy"]["rules"][0]["when"] = {"field": "v", "op": "eq", "value": False}
+        self.setup_notes(rule, facts=[dict(note(k, open=k == "0"), evidence=[{"source": "log", "locator": "L1"}])
+                                     for k in ("0", "1")])
+        report = self.call("repair", "diagnose")
+        self.assertEqual(report["audited"], 2)
+        issue, = report["findings"]
+        self.assertEqual((issue["subject_id"], issue["code"]), ("0", "no_applicable_rules"))
+
+    def test_diagnosis_never_trusts_edited_documents_or_old_sources(self):
+        self.setup_notes()
+        full = self.raw(edge("a", "0", "1"))
+        draft = self.select(full)
+        tampered = deepcopy(draft)
+        tampered["items"][0]["target_id"] = "2"
+        self.diagnose(tampered, error="workspace_error")
+        self.diagnose(draft, "--records", "log.jsonl", error="invalid_request")
+        self.diagnose(draft, "--limit", 0, error="invalid_request")
+        self.diagnose(draft, "--item", "missing", error="invalid_data")
+        self.call("ontology", "create", "elsewhere")
+        self.diagnose(draft, workspace="elsewhere", error="invalid_data")
+        self.raw(edge("a", "0", "2"))
+        self.diagnose(full, error="workspace_error")
+        self.diagnose(draft, error="invalid_data")
+        self.assertEqual(self.call("repair", "history")["items"], [])
+
+    def test_pagination_and_trial_limit_disclose_omitted_work(self):
+        self.setup_notes(count=10)
+        full = self.raw(*(edge(str(i), str(i), "9") for i in range(9)))
+        draft = self.select(full)
+        report = self.diagnose(draft, "--limit", 4)
+        self.assertEqual(report["next_offset"], 4)
+        self.assertEqual(report["summary"]["total_gaps"], 10)
+        self.assertEqual(len(report["trials"]), 8)
+        remaining, = report["selection"]["untested_item_ids"]
+        last = self.diagnose(draft, "--offset", 4, "--limit", 6, "--item", remaining)
+        self.assertIsNone(last["next_offset"])
+        self.assertEqual(last["trials"][0]["item_id"], remaining)
+        self.assertEqual(len({x["subject_id"] for x in report["findings"] + last["findings"]}), 10)
+
+    def test_dependency_and_conflicting_values_stay_unresolved(self):
+        named = decision("named", {"property": "name"})
+        named["policy"]["rules"][0]["require"]["value"] = "a"
+        self.setup_notes(named, decision("open", {"property": "open"}), facts=[note("0", name="a")])
+        draft = self.select(self.raw(note("0", name="a", open=True)))
+        trials = self.diagnose(draft)["trials"]
+        self.assertEqual({t["action"]: t["state"] for t in trials},
+                         {"cite_record": "previewed", "set_property": "blocked"})
+        conflict = self.diagnose(self.raw(note("0", open=True), note("0", open=False)))
+        self.assertIn("conflicting_value", [i["code"] for i in conflict["findings"]
+                                            if i["category"] == "inconclusive"])

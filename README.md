@@ -77,6 +77,8 @@ The second command finds `Project/P1`. Its delivery check goes from `passed` to 
 
 Give the agent a local source directory. [`p2o repair propose`](docs/evidence-repair.md) finds gaps on the active snapshot and cites explicit records or Markdown links. A mention in prose stays a lead.
 
+[`p2o repair diagnose`](docs/evidence-repair.md#diagnose-the-cause) explains what to check next. Is the source missing? Is a documented link absent from the graph? Does the binding point to the wrong field, or does the decision expect a single path where several exist? The agent can test each pending edit separately and show where the outcomes disagree.
+
 With [`p2o repair select`](docs/evidence-repair.md#review-individual-items), the agent can recommend accepting, rejecting or deferring each item. Every selection previews the combined effect on all decisions. A human checks the sources and confirms that exact selection in a terminal. `repair history` shows the saved choices and reasons. `repair resume` rechecks pending items against current evidence.
 
 [Try the missing review example](docs/evidence-repair.md#try-it-offline) in an isolated workspace. Recovering a review can reveal a rejection.
