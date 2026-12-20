@@ -9,7 +9,7 @@ from ..execution import SnapshotProvenance, SnapshotRequestError, SubjectNotFoun
 from ..packages import Manifest, PackageMaterial
 from ..storage import SnapshotRecord, SnapshotStore
 from ..workspace import Revision, Workspace, WorkspaceError
-from . import repair_log
+from . import repair_log, rule_history
 from .declarations import Definition
 from .evaluation import Evaluator, Query, VERSION
 from .evidence import verify_sources
@@ -220,6 +220,14 @@ class Ontology:
         _save(db, record, data)
         self.ws.activate(db, ref, operation=operation)
 
+    def retained(self, db, revision):
+        return View.open(db, self.ws.resolve(db, revision=revision)).load(db)
+
+    def regression(self, db, data, entries=None):
+        if entries is None:
+            entries = rule_history.load(self.ws, db)
+        return rule_history.replay(entries, data, lambda revision: self.retained(db, revision))
+
     def population(self, snapshot_id=None):
         """Resolve once and verify the entire snapshot before traversing links."""
         with self.ws.reader() as db:
@@ -238,6 +246,7 @@ class Ontology:
             raise SnapshotRequestError("--source-root and --expect-snapshot require a proposed change")
         mode = "proposal" if change is not None else "compare" if compare_to is not None else "audit"
         change, sources = _pin_sources(change, source_root)
+        tests = {}
         with self.ws.reader() as db:
             before = View.open(db, self.ws.resolve(db, snapshot_id=snapshot_id))
             if expected is not None and before.ref.id != expected:
@@ -251,6 +260,8 @@ class Ontology:
                 after = View.from_record(record)
             else:
                 after, data = before, original
+            if change and (change.decisions or change.remove_decisions or change.definition):
+                tests["regression"] = self.regression(db, data)
         baseline = Evaluator(self.ws.name, original, before.provenance())
         trial = baseline if before.ref == after.ref else Evaluator(self.ws.name, data, after.provenance())
         report = compare(baseline, trial, at, show=show or ("gaps" if mode == "audit" else "changed"),
@@ -258,7 +269,7 @@ class Ontology:
         return {"schema_version": "p2o.impact.v1", "workspace": self.ws.name, "mode": mode, "dry_run": True,
                 "base_revision": before.ref.id, "base_snapshot_id": before.ref.snapshot_id,
                 "revision": after.ref.id, **after.provenance().model_dump(), "requested_at": at.isoformat(),
-                "sources": sources, **report}
+                "sources": sources, **report, **tests}
 
     def apply(self, change: Changes, *, expected=None, candidate=None, dry_run=False, source_root=None,
               review_limit=20, preview: Query | None = None):
@@ -274,10 +285,15 @@ class Ontology:
             if not dry_run and guarded and expected is None:
                 raise WorkspaceError("Changing existing data requires --expect-revision. Preview with --dry-run")
             changed = before.ref != after.ref
+            comparison = {}
+            if change.decisions or change.remove_decisions or change.definition:
+                tests = self.regression(db, data)
+                comparison["regression"] = tests
+                if not dry_run:
+                    rule_history.guard(tests, original, data)
             if changed and not dry_run:
                 self._activate(db, record, data, after.ref, "apply")
             review = original.review_relations(data, change, review_limit) if dry_run else None
-            comparison = {}
             if preview:
                 trial = preview.run(self.ws.name, data, after.provenance())
                 old = original.decisions.get(preview.name)
@@ -313,10 +329,13 @@ class Ontology:
         with self._write() as db:
             previous = self._current(db, expected)
             target = View.open(db, self.ws.resolve(db, revision=revision))
-            target.load(db)
+            data = target.load(db)
+            tests = self.regression(db, data)
+            rule_history.guard(tests, previous, data)
             if previous.ref != target.ref:
                 self.ws.activate(db, target.ref, operation="rollback")
-            return {**target.summary(), "base_revision": previous.ref.id, "changed": previous.ref != target.ref}
+            return {**target.summary(), "base_revision": previous.ref.id, "changed": previous.ref != target.ref,
+                    "regression": tests}
 
     def read(self, operation, *, snapshot_id=None, source_root=None, **filters):
         with self.ws.reader() as db:
@@ -329,6 +348,12 @@ class Ontology:
                     item.model_dump(exclude_defaults=True) for item in view.decisions.values()
                 ]}
             if operation == "show":
+                if snapshot_id is None:
+                    releases = rule_history.load(self.ws, db)
+                    if releases:
+                        latest = releases[-1]
+                        summary["rule_release"] = dict(version=latest["version"], release_id=latest["release_id"],
+                                                       covered_decisions=latest["regression"]["covered_decisions"])
                 return summary
             if operation in ("facts", "relations"):
                 return {**summary, **view.find(db, operation == "relations", **filters)}

@@ -10,6 +10,8 @@ Use [`p2o repair compare`](rule-options.md) on the same selection to preview alt
 
 Run [`p2o repair test`](rule-options.md#test-a-tie) with the comparison and its selection to generate a blank question sheet. Supply `--answers` to score each option. A specific `--option` requires a complete answer set and fails on any mismatch.
 
+Use [`repair publish --dry-run`](rule-options.md#publish-a-local-rule-version) to preview a local release of one decision with its answered questions. `ontology releases` lists its history. `ontology regress FILE` tests a proposal against frozen examples. `ontology publish --dry-run` previews a later edit using inherited suites. Only the reviewer confirms publication in a terminal.
+
 Use [`p2o repair propose`](evidence-repair.md) to look up missing links or properties in local sources. [`p2o repair select`](evidence-repair.md#review-individual-items) previews the combined effect of individual choices. Hand the saved selection to a human for confirmation. Use `p2o repair history` to inspect the receipt and `p2o repair resume` to revisit pending items.
 
 A coding agent can answer a concrete question from local files. Why does only one of two lamps delivered on the same day qualify for a return? Run the command from the repository root with uv installed.
@@ -141,7 +143,7 @@ Use `reason_code` and `missing_evidence` to decide what to ask for next. An orde
 | 0 | Successful command, including negative and unknown decisions | Read `decisions` for checks, `p2o.rule-preview.v1` for a rule preview or `p2o.package-result.v1` for package commands |
 | 2 | Bad arguments, partial version pin or request before the order or capture | `invalid_request` |
 | 3 | Missing subject, unreadable or invalid input, missing snapshot or unsupported evaluator | `subject_not_found`, `source_unavailable`, `invalid_data`, `snapshot_unavailable`, `evaluator_unavailable`, `approval_required` or `workspace_error` |
-| 4 | Package acceptance mismatch | `acceptance_failed` with per-subject `error.failures` |
+| 4 | Package or rule acceptance mismatch | `acceptance_failed` with `error.failures` for each affected subject or question |
 
 On failure stdout stays empty. Read `error.code` and `error.message` from the JSON object on stderr. No partial batch is returned. For a script that parses stderr, invoke the installed `p2o` directly so the package manager cannot add installation logs.
 

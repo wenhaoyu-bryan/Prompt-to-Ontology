@@ -71,6 +71,9 @@ jobs:
 
           # Bind the same decision kernel to the new types, with no domain adapter.
           cli("ontology", "apply", "records/decisions.json", *local)
+          assert cli("ontology", "releases", "--workspace", "pilot")["items"] == []
+          untested = cli("ontology", "regress", "--workspace", "pilot")
+          assert untested["status"] == "no_tests" and "delivery-ready" in untested["uncovered_decisions"]
           subject = ("--decision", "delivery-ready", "--id", "P1", "--at", "2026-03-20T00:00:00Z")
           check = ("check", "ontology", "--workspace", "pilot", *subject)
           passed = cli(*check)["decisions"][0]

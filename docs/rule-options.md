@@ -137,4 +137,67 @@ p2o repair history --workspace audit --rules --id 1 --json
 
 The terminal asks for a phrase tied to both IDs. Enter cancels. The CLI regenerates the comparison before and after confirmation and checks workspace history under the SQLite write lock. The local receipt records one choice per comparison and binding. It includes the rule edit, preview results and reviewer label. The label defaults to the local account and provides no identity verification.
 
-A choice has **no activation effect**. `keep` has no edit. For a different choice, review the evidence separately, then preview the receipt's `option.changes` with [ontology impact](ontology-cli.md#analyze-decision-impact) on the intended revision. If the evidence differs, repeat the comparison. Any activation requires a separate, reviewed write. The CLI cannot establish business meaning from matching values or citations.
+A choice has **no activation effect**. Publication has its own confirmation. Review proposed evidence separately. A release changes the active revision or its review history, so regenerate stale selections before applying evidence.
+
+## Publish a local rule version
+
+Continue the conflicting reviews example above. A reviewer wants a rejection to veto approval. The two links are still under review. The test cases can describe both links while the active workspace contains neither. Publishing the decision leaves all proposed data edits pending separate review.
+
+### Preview the decision and answers
+
+An agent can prepare this preview. The option ID, comparison, selection and complete answer sheet must match. Every question for the selected binding needs an answer. Read the proposed definition and the independent expectations together.
+
+```sh
+option=$(jq -er '.groups[0].options[] | select(.kind == "all_match") | .option_id' "$comparison")
+reason="Every review must approve. A rejection vetoes release."
+p2o repair publish "$comparison" --selection "$selection" --answers "$answers" \
+  --option "$option" --source-root "$d" --workspace audit --reason "$reason" \
+  --dry-run --json > "$P2O_HOME/release-preview.json"
+jq '{version, decision, added_questions, regression, active_impact, evidence_approved}' \
+  "$P2O_HOME/release-preview.json"
+```
+
+Expect eight passing cases for `ready`, zero changes to live verdicts and `evidence_approved: false`. `has-project` still has no published questions. Review `questions`, `original` and `definition` in the preview. The current data can agree with several policies even when a mixed case would give different answers.
+
+### Confirm in a terminal
+
+Only the reviewer runs the following command. The CLI displays the exact release and asks for a phrase tied to its ID. Press Enter to cancel. It rereads the files, rechecks the comparison and tests, and verifies the reviewed state under the SQLite write lock. A different review, changed inputs or a failed write leaves the previous release active. The reviewer name is a local label. This workflow assumes a trusted local account.
+
+```text
+p2o repair publish "$comparison" --selection "$selection" --answers "$answers" \
+  --option "$option" --source-root "$d" --workspace audit --reason "$reason"
+p2o ontology releases --workspace audit --json
+p2o ontology releases --workspace audit --version 1 --json
+p2o ontology regress --workspace audit --version 1 --json
+```
+
+Each workspace numbers its own releases from 1. `release_id` covers the decision, original revision, tests, reason, reviewer and previous release ID. Even `keep` can publish new tests without changing the data snapshot. `ontology show` includes the latest rule release. A release detail shows newly added questions. Read `regression.suites` for the earlier versions it inherits.
+
+### Catch a regression
+
+After that first publication, try the competing “one approval suffices” rule. Run these commands in the same shell.
+
+```text
+jq '.groups[0].options[] | select(.kind == "any_match") | .changes' \
+  "$comparison" > "$P2O_HOME/any.json"
+p2o ontology impact "$P2O_HOME/any.json" --workspace audit --json | \
+  jq '{live_changes: .summary.status_changed, regression}'
+p2o ontology regress "$P2O_HOME/any.json" --workspace audit --json
+```
+
+The mixed case changes from `failed` to `passed`. The explicit regression command exits 4. Read `error.failures` on stderr for the original version, decision, question ID, scenario, subject and expected and actual verdicts. Removing the tested decision also fails. Previews such as `ontology impact`, `ontology apply --dry-run` and `repair compare` return their reports even on a mismatch. Check `regression.status` and `uncovered_decisions`. `no_tests` means the workspace has no published questions.
+
+### Publish a passing follow-up
+
+An edit to an already tested decision can inherit all earlier suites. Give `ontology publish` exactly one complete definition in `decisions`. This example only renames the rule.
+
+```text
+jq '{decisions: [.definition]} | .decisions[0].policy.rules[0].id = "approval_veto"' \
+  "$P2O_HOME/release-preview.json" > "$P2O_HOME/rename.json"
+p2o ontology publish "$P2O_HOME/rename.json" --workspace audit \
+  --reason "Clarify the veto rule name" --dry-run --json
+```
+
+After inspection, the reviewer repeats that command without `--dry-run` to confirm. A direct `ontology apply` or rollback cannot replace a published decision. To restore an earlier definition, submit it as a new version and run the complete history. New answered comparisons can add suites. The CLI has no automatic exception for a changed business requirement.
+
+Tests replay the original input snapshot with saved, isolated changes for each hypothetical question. They use the installed evaluator and report both its version and the one used at publication. The original source folder, answer files and generator are unnecessary for replay. Keep the workspace database private. Its test records may contain private IDs and field values. Application tags, external package approvals and evidence approvals have independent histories.

@@ -85,6 +85,8 @@ What if one reviewer approves and another rejects? [`p2o repair compare`](docs/r
 
 When the records cannot distinguish two policies, the CLI tries synthetic boundary cases in memory. [`p2o repair test`](docs/rule-options.md#test-a-tie) exports the questions without predictions and checks the alternatives against answers supplied by the rule owner.
 
+A reviewer can [publish the rule and its acceptance cases together](docs/rule-options.md#publish-a-local-rule-version) in the local workspace. Later edits automatically replay those cases. An agent can run `p2o ontology regress change.json --workspace pilot --json` before proposing an edit. A regression identifies the original version, question and unexpected verdict, and blocks the write.
+
 [Try the missing review example](docs/evidence-repair.md#try-it-offline) in an isolated workspace. Recovering a review can reveal a rejection.
 
 ### Run a business package

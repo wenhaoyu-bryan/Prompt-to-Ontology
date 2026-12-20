@@ -5,7 +5,7 @@ from copy import deepcopy
 import sys
 
 from ..runtime import parse_utc
-from . import repair, repair_log, rule_cases
+from . import repair, repair_log, rule_cases, rule_history
 from .declarations import Definition
 from .diagnostic_checks import diagnose_gap
 from .evaluation import Evaluator
@@ -191,6 +191,18 @@ def _group(engine, at, audit, key, findings, focus, include_cases):
     return result
 
 
+def simulate(active, root, doc, ids):
+    """Reconstruct the preview graph without promoting any proposed evidence."""
+    items = doc["items"]
+    accepted = trial_evaluator(active, compose(active.data, items), root,
+                               doc["impact"]["snapshot_id"] if doc["impact"] else None)
+    evidence = accepted
+    if ids:
+        augmented = [{**i, "choice": "accept"} if i["item_id"] in ids else i for i in items]
+        evidence = trial_evaluator(active, compose(active.data, augmented), root)
+    return accepted, evidence
+
+
 def compare_options(db, root, selection, *, item_ids=None, all_pending=False, decision=None, field=None,
                     include_cases=True):
     doc, _, index = repair.verified(db, root, selection)
@@ -214,12 +226,7 @@ def compare_options(db, root, selection, *, item_ids=None, all_pending=False, de
                               or field not in definitions[decision].bindings):
         raise ValueError("Specify a known --decision and its --field")
     at = parse_utc(doc["requested_at"])
-    accepted = trial_evaluator(active, compose(active.data, items), root,
-                               doc["impact"]["snapshot_id"] if doc["impact"] else None)
-    evidence = accepted
-    if ids:
-        augmented = [{**i, "choice": "accept"} if i["item_id"] in ids else i for i in items]
-        evidence = trial_evaluator(active, compose(active.data, augmented), root)
+    accepted, evidence = simulate(active, root, doc, ids)
     pending_effect = _impact(accepted, evidence, at)
     audit = _impact(evidence, evidence, at, "gaps")
     groups, skipped = _groups(evidence, index, at, audit["items"], decision, field)
@@ -235,6 +242,17 @@ def compare_options(db, root, selection, *, item_ids=None, all_pending=False, de
         group = _group(evidence, at, audit, key, groups[key], focus or set(groups[key]), include_cases)
         group["focus_scope"] = "new_pending_gaps" if focus else "all_triggers"
         proposals.append(group)
+    if proposals:
+        with db.ws.reader() as conn:
+            repair_log.check_position(db.ws, conn, doc)
+            entries = rule_history.load(db.ws, conn)
+            if entries:
+                for group in proposals:
+                    for option in group["options"]:
+                        candidate = active.data
+                        if option["changes"]:
+                            candidate, _ = candidate.merge(Changes.model_validate(option["changes"]))
+                        option["regression"] = db.regression(conn, candidate, entries)
     report = {k: doc[k] for k in ("workspace", "position", "proposal_id", "base_revision", "base_snapshot_id",
                                   "requested_at", "evaluation_version", "sources_sha256", "counts")}
     report.update(schema_version=FORMAT if include_cases else LEGACY, dry_run=True, semantics_checked=False,

@@ -95,6 +95,8 @@ The [collector](../backend/release_readiness/github.py) runs explicitly. The dec
 
 **P5.10 tests ambiguous choices.** The [case generator](../backend/p2o/ontology/rule_cases.py) perturbs a temporary population, validates it against the same schema and runs the full decision policy for each option. Synthetic results stay separate from workspace impact, sources and approval records. [Acceptance scoring](../backend/p2o/ontology/rule_tests.py) rechecks a pinned comparison and accepts independent answers only.
 
+**P5.11 versions reviewed decisions.** [Publication](../backend/p2o/ontology/rule_publish.py) atomically activates one decision, appends its local review and saves the expected verdicts with the precise test inputs. Each suite references an immutable base revision and stores the simulated differences separately from live records. [Regression checks](../backend/p2o/ontology/rule_history.py) reconstruct that population per question and evaluate the proposed bindings and policy. An incompatible case, missing decision or changed verdict blocks activation. The workspace retains previous suites across edits. Application releases and package approvals have separate lifecycles.
+
 ## Delivery order
 
 | Priority | Change | Acceptance |
@@ -116,4 +118,5 @@ The [collector](../backend/release_readiness/github.py) runs explicitly. The dec
 | P5.8 | Gap diagnosis | Separate missing source evidence, missing links, possible binding errors and rule assumptions. Isolate pending changes and show incomplete or conflicting evidence. |
 | P5.9 | Rule comparison | [Compare proposals](rule-options.md) across all verdicts, flag hidden counterexamples and record a human preference separately from activation. |
 | P5.10 | Counterexamples and rule acceptance | [Test ties](rule-options.md#test-a-tie) with valid synthetic cases, report inconclusive results and check independently answered questions. |
+| P5.11 | Local rule versions | [Publish a reviewed decision](rule-options.md#publish-a-local-rule-version) with its test cases and block later regressions even when current verdicts agree. |
 | P6 | Agent-assisted design | Give an agent source material. Validate the proposed changes and their impact, approve in the workspace, then verify the published version through all clients. |

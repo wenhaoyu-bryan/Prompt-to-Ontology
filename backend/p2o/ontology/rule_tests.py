@@ -1,6 +1,7 @@
 """Blind question sheets and scoring against independent, reviewable expectations."""
 
 from ..packages import AcceptanceError
+from . import rule_history
 from .model import canonical
 from .rule_options import FORMAT
 
@@ -60,10 +61,15 @@ def score(report, answers, option_id=None):
                     raise ValueError("Answer every question for the specified option before testing it")
                 if failures:
                     raise AcceptanceError(failures)
+                if "regression" in option:
+                    rule_history.require_pass(option["regression"])
             status = "unanswered" if not checked else "partial" if checked < len(cases) else "passed"
+            history = option.get("regression")
+            if failures or (history and history["failed"]):
+                status = "failed"
             results.append(dict(decision=group["decision"], field=group["field"], option_id=option["option_id"],
                                 kind=option["kind"], total=len(cases), checked=checked, failures=failures,
-                                status="failed" if failures else status))
+                                status=status, **({"regression": history} if history else {})))
     if option_id is not None and not results:
         raise ValueError("Specify a full option ID from this comparison")
     return dict(schema_version="p2o.rule-test.v1", comparison_id=report["comparison_id"],

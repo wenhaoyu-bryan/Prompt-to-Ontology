@@ -89,7 +89,7 @@ def _plans(prop, test, observed, limits):
 
 
 def _edit(record, attributes):
-    # No real citation can vouch for a simulated property. These rows never leave the trial.
+    # A hypothetical property has no real citation, even in a saved regression fixture.
     values = record.properties.copy()
     for name, value in attributes.items():
         if value is None:
@@ -127,7 +127,7 @@ def _graphs(engine, definitions, field, subject, limits):
             inputs = {prop.name: value[0], alternative.name: other}
             simulated = _edit(row, inputs)
             delta = Changes(relations=[simulated]) if edge else Changes(facts=[simulated])
-            yield kind, inputs, Graph(data.merge(delta)[0])
+            yield kind, inputs, Graph(data.merge(delta)[0]), delta
         return
 
     observed = [records[key].properties[prop.name] for key in owners]
@@ -156,7 +156,7 @@ def _graphs(engine, definitions, field, subject, limits):
             limits["cannot_isolate_one_path"] += 1
             continue
         yield kind, {"property": prop.name, "paths": len(paths) if values else 0,
-                     "owners": len(owners) if len(values) == 2 else len(values), "values": values}, graph
+                     "owners": len(owners) if len(values) == 2 else len(values), "values": values}, graph, delta
 
 
 def _question(name, ident, field, inputs, *, rebind):
@@ -178,25 +178,32 @@ def _question(name, ident, field, inputs, *, rebind):
     return f"If {scenario}, should {name} for {canonical(ident)} pass, fail or remain unknown?"
 
 
-def generate(engine, group, definitions, focus):
-    """Score candidate policies on identical shadow inputs. Never suggest a correct answer."""
-    limits = Counter()
-    questions = []
+def trials(engine, group, definitions, selected, limits):
+    """Pair each question with its exact input mutation so publishing can freeze it."""
     name, field = group["decision"], group["field"]
-    selected = sorted(focus)[:MAX_SUBJECTS]
     for ident in selected:
         subject = group["subject_type"], ident
-        for kind, inputs, graph in _graphs(engine, definitions, field, subject, limits):
-            results = {}
-            for label, policy in definitions.items():
-                bound = BoundValues(graph, graph.objects[subject], policy)
-                _, verdict = evaluate_policy(policy, bound)
-                results[label] = verdict.status
+        for kind, inputs, graph, delta in _graphs(engine, definitions, field, subject, limits):
             spec = dict(decision=name, subject_type=subject[0], subject_id=ident, field=field,
                         scenario=kind, inputs=inputs)
             key = digest([engine.source.snapshot_id, spec])
             prompt = _question(name, ident, field, inputs, rebind="rebind" in definitions)
-            questions.append(dict(**spec, question_id=key, question=prompt, expected=None, verdicts=results))
+            yield dict(**spec, question_id=key, question=prompt, expected=None), graph, delta
+
+
+def generate(engine, group, definitions, focus):
+    """Score candidate policies on identical shadow inputs. Never suggest a correct answer."""
+    limits = Counter()
+    questions = []
+    selected = sorted(focus)[:MAX_SUBJECTS]
+    for case, graph, _ in trials(engine, group, definitions, selected, limits):
+        subject = case["subject_type"], case["subject_id"]
+        results = {}
+        for label, policy in definitions.items():
+            bound = BoundValues(graph, graph.objects[subject], policy)
+            _, verdict = evaluate_policy(policy, bound)
+            results[label] = verdict.status
+        questions.append(dict(**case, verdicts=results))
     pairs = []
     for a, b in combinations(definitions, 2):
         observed = sum(r["verdicts"][a] != r["verdicts"][b] for r in group["disagreements"])

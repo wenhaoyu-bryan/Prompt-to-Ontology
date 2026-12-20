@@ -85,6 +85,8 @@ p2o ontology impact "$d/missing-review.json" --workspace pilot --filter new-gaps
 
 如果现有数据无法区分两种规则，CLI 会在内存里构造边界案例。[`p2o repair test`](docs/rule-options.md#test-a-tie) 可以导出不含预测结果的验收题，按业务负责人给出的答案逐项核对各方案。
 
+审核人可以在本地工作区[把规则和验收题一起发布](docs/rule-options.md#publish-a-local-rule-version)。后续改规则时，CLI 自动重跑历史题。Agent 也能在提交方案前运行 `p2o ontology regress change.json --workspace pilot --json`。出现退化时，CLI 会指出原版本、题号、预期与实际结论，并阻止写入。
+
 [用隔离工作区试一次验收记录缺失](docs/evidence-repair.md#try-it-offline)。找回证据后，可能发现项目验收被拒绝。
 
 ### 运行一个业务包

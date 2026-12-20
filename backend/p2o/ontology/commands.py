@@ -9,7 +9,7 @@ import sys
 from ..execution import SnapshotRequestError
 from ..runtime import parse_utc
 from ..workspace import ApprovalRequired
-from . import diagnosis, repair, repair_log, rule_options, rule_review, rule_tests
+from . import diagnosis, repair, repair_log, rule_options, rule_publish, rule_review, rule_tests
 from .evaluation import Query
 from .explore import Explorer
 from .model import Changes, Schema, decode_json
@@ -47,6 +47,12 @@ def register(actions, checks, once):
     def page(p):
         p.add_argument("--limit", action=once, type=int, help="Page size 1–1000, default 50.")
         p.add_argument("--offset", action=once, type=int, help="Use next_offset with the returned snapshot ID.")
+
+    def publication(p):
+        p.set_defaults(handler=run_publish)
+        p.add_argument("--dry-run", action="store_true", help="Check the complete release without approving it.")
+        p.add_argument("--reason", action=once, required=True, help="Requirement behind this release.")
+        p.add_argument("--reviewer", action=once, help="Local reviewer label. Defaults to the OS username.")
 
     explore = group("explore", "Discover a local ontology. Start with explore overview --workspace NAME --json.")
 
@@ -88,6 +94,7 @@ def register(actions, checks, once):
         ("diagnose", "Explain evidence gaps or test pending items individually against a saved selection."),
         ("compare", "Propose independent rule alternatives on a selection. Recheck all decisions per option."),
         ("test", "Rebuild a comparison. Print blind questions or score independently supplied answers."),
+        ("publish", "Review and publish one rule and its answered questions locally. No evidence writes."),
         ("choose", "Human terminal only. Record a rule preference without approving evidence or activating it."),
         ("select", "List pending items or update their dispositions and preview just the accepted edits."),
         ("resume", "Recheck pending items of a confirmed review against current sources and decisions."),
@@ -118,11 +125,14 @@ def register(actions, checks, once):
             pending.add_argument("--item", action="append", help="Include a pending ID in the simulation. Repeatable.")
             p.add_argument("--decision", action=once, help="Suggest edits only for this decision.")
             p.add_argument("--field", action=once, help="Suggest edits only for this binding of --decision.")
-        elif name in ("choose", "test"):
+        elif name in ("choose", "test", "publish"):
             p.add_argument("file", help="Saved repair comparison.")
             p.add_argument("--selection", action=once, required=True, help="Selection used for comparison.")
-            p.add_argument("--option", action=once, required=name == "choose", help="Full option ID.")
-            if name == "test":
+            p.add_argument("--option", action=once, required=name != "test", help="Full option ID.")
+            if name == "publish":
+                publication(p)
+                p.add_argument("--answers", action=once, required=True, help="Independently answered question sheet.")
+            elif name == "test":
                 p.add_argument("--answers", action=once, help="Score a filled question sheet. Omit to print a blank one.")
             else:
                 p.add_argument("--reason", action=once, required=True, help="Why this rule fits the requirement.")
@@ -149,6 +159,17 @@ def register(actions, checks, once):
     command(ont, "describe", "Return the JSON Schema for a complete change.", workspace=False)
     command(ont, "show", "Show identifiers and counts.", pin=True)
     command(ont, "history", "List revisions and recent activations.")
+    p = command(ont, "publish", "Review a new version of one tested decision, inheriting every earlier suite.")
+    p.add_argument("file", help="One decisions-only change.")
+    publication(p)
+    for name, help_text in (("releases", "List local rule releases or inspect a version and its new questions."),
+                            ("regress", "Run historical acceptance cases against current or proposed rules.")):
+        p = command(ont, name, help_text)
+        p.set_defaults(handler=run_regression)
+        target = p.add_mutually_exclusive_group()
+        target.add_argument("--version", type=int, action=once, help="Local rule version number.")
+        if name == "regress":
+            target.add_argument("file", nargs="?", help="Optional ontology change to test without activating it.")
     command(ont, "export", "Emit a reusable JSON document for ontology apply.", pin=True)
     p = command(ont, "impact", "Recheck all decisions locally. Preview a change or audit evidence gaps.", pin=True)
     p.set_defaults(handler=run_impact)
@@ -428,6 +449,9 @@ def _print_options(report, stream):
             print("   ", summary["after"], "resolved in focus", option["resolved_in_focus"],
                   "of", len(option["focus"]), "risks", option["risks"], file=stream)
             print("   ", option["tradeoff"], file=stream)
+            if tests := option.get("regression"):
+                print("    Regression", tests["status"], tests["failed"], "of", tests["checked"], "failed",
+                      file=stream)
     if not report["groups"]:
         print("No supported rule proposal.", file=stream)
     if report["omitted_groups"]:
@@ -454,6 +478,40 @@ def _choose(db, args):
         raise ApprovalRequired("Cancelled. No choice was recorded")
     return rule_review.record(db, args.source_root, _input(args.selection), _input(args.file), args.option,
                               report["comparison_id"], args.reviewer, args.reason)
+
+
+def run_publish(args):
+    db = Ontology(args.workspace)
+    paths = [args.file] if args.action == "ontology" else [args.file, args.selection, args.answers]
+    if not args.dry_run and ("-" in paths or not sys.stdin.isatty() or not sys.stderr.isatty()):
+        raise ApprovalRequired("Publishing requires saved files and a human terminal. Preview with --dry-run")
+    if paths.count("-") > 1:
+        raise SnapshotRequestError("Use stdin for only one input")
+
+    def prepare(confirmed_id=None):
+        options = dict(reviewer=args.reviewer, reason=args.reason, confirmed_id=confirmed_id)
+        if args.action == "ontology":
+            return rule_publish.from_edit(db, _input(args.file), **options)
+        return rule_publish.from_comparison(db, args.source_root, _input(args.selection), _input(args.file),
+                                            _input(args.answers), args.option, **options)
+
+    result = prepare()
+    if not args.dry_run:
+        print("Review the decision, expectations and live impact. This does not approve evidence.", file=sys.stderr)
+        print(json.dumps(result, ensure_ascii=True, indent=2), file=sys.stderr)
+        phrase = "publish " + result["release_id"][:12]
+        print(f"Type {phrase!r} to publish locally or Enter to cancel: ", end="", file=sys.stderr, flush=True)
+        if sys.stdin.readline().strip() != phrase:
+            raise ApprovalRequired("Cancelled. No rule release was published")
+        result = prepare(result["release_id"])
+    print(json.dumps(result, ensure_ascii=False, allow_nan=False, indent=None if args.json else 2))
+
+
+def run_regression(args):
+    change = _input(args.file) if getattr(args, "file", None) is not None else None
+    result = rule_publish.inspect(Ontology(args.workspace), version=args.version, change=change,
+                                  regress=args.operation == "regress")
+    print(json.dumps(result, ensure_ascii=False, allow_nan=False, indent=None if args.json else 2))
 
 
 def run_repair(args):
@@ -540,6 +598,10 @@ def run_impact(args):
     summary = result["summary"]
     print(f"Read-only {result['mode']}  {summary['total']} decision/subject pairs  "
           f"{summary['after']['with_gaps']} with gaps")
+    if tests := result.get("regression"):
+        print("Regression", tests["status"], tests["checked"], "checked,", tests["failed"], "failed")
+        for failure in tests["failures"]:
+            print(json.dumps(failure, ensure_ascii=False))
     if not result["decisions"]:
         print("No decision definitions in scope. There are no verdicts to compare.")
     elif result["mode"] != "audit":
