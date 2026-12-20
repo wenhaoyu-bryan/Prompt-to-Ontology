@@ -12,6 +12,8 @@ Run [`p2o repair test`](rule-options.md#test-a-tie) with the comparison and its 
 
 Use [`repair publish --dry-run`](rule-options.md#publish-a-local-rule-version) to preview a local release of one decision with its answered questions. `ontology releases` lists its history. `ontology regress FILE` tests a proposal against frozen examples. `ontology publish --dry-run` previews a later edit using inherited suites. Only the reviewer confirms publication in a terminal.
 
+Use [`ontology triage`](requirement-triage.md) across documents, optionally with `--analysis FILE`. Submit the saved result with `ontology submit-review FILE` and inspect it with `ontology review-queue --priority P0`. All three commands take `--workspace NAME --source-root DIR`. Only a reviewer confirms the original clause for monitoring.
+
 For new requirements, run [`p2o ontology discover --workspace NAME --source-root DIR --json`](rule-options.md#discover-requirements-in-documents). Save the local report and preview one candidate with `ontology register FILE --candidate ID --source-root DIR --workspace NAME --reason TEXT --dry-run`. Inspect the review history with `ontology registrations --workspace NAME --json`.
 
 Start with [`p2o ontology audit-sources --workspace NAME --source-root DIR --json`](rule-options.md#monitor-source-changes) when source material changes. For continuous checks, add `--watch 30`. The foreground process prints one JSON line per changed report. Check `untracked` for coverage gaps. An owner can register a citation for an existing tested field with `ontology track`.

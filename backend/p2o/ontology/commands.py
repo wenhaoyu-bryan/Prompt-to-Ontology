@@ -10,7 +10,7 @@ from ..execution import SnapshotRequestError
 from ..runtime import parse_utc
 from ..workspace import ApprovalRequired
 from . import diagnosis, repair, repair_log, requirement_audit, requirement_discovery, requirement_registry
-from . import rule_options, rule_publish, rule_review, rule_tests
+from . import requirement_queue, requirement_triage, rule_options, rule_publish, rule_review, rule_tests
 from .evaluation import Query
 from .evidence import requirement_excerpt
 from .explore import Explorer
@@ -167,6 +167,22 @@ def register(actions, checks, once):
     page(p)
     p.add_argument("--extract", action=once, help="JSON with explicit source line numbers for an agent-selected clause.")
     p.set_defaults(handler=run_requirements)
+    p = command(ont, "triage", "Prioritize duplicate, related and conflicting clauses across the complete source set.")
+    sources(p, required=True)
+    p.add_argument("--analysis", action=once, help="Optional agent interpretations pinned to this corpus.")
+    p.set_defaults(handler=run_triage)
+    p = command(ont, "submit-review", "Send a verified triage report to this workspace's local human review queue.")
+    sources(p, required=True)
+    p.add_argument("file", help="Complete triage JSON or - for stdin.")
+    p.add_argument("--dry-run", action="store_true", help="Verify the report without recording a submission.")
+    p.set_defaults(handler=run_triage)
+    p = command(ont, "review-queue", "Inspect a local requirement submission with its original sources.")
+    sources(p, required=True)
+    page(p)
+    p.add_argument("--queue-id", action=once, help="Exact submitted queue. Defaults to the latest submission.")
+    p.add_argument("--priority", action=once, choices=["P0", "P1", "P2", "P3"], help="Show just this priority.")
+    p.add_argument("--candidate", action=once, help="Export one original discovery page for a human to review.")
+    p.set_defaults(handler=run_triage)
     p = command(ont, "register", "Review one discovery candidate for local monitoring without publishing a rule.")
     p.add_argument("file", help="Saved ontology discover JSON.")
     sources(p, required=True)
@@ -517,6 +533,22 @@ def _choose(db, args):
         raise ApprovalRequired("Cancelled. No choice was recorded")
     return rule_review.record(db, args.source_root, _input(args.selection), _input(args.file), args.option,
                               report["comparison_id"], args.reviewer, args.reason)
+
+
+def run_triage(args):
+    db = Ontology(args.workspace)
+    if args.operation == "triage":
+        analysis = _input(args.analysis) if args.analysis else None
+        with db.ws.reader() as conn:
+            result = requirement_triage.triage(db, conn, args.source_root, analysis=analysis)
+    elif args.operation == "submit-review":
+        result = requirement_queue.submit(db, args.source_root, _input(args.file), dry_run=args.dry_run)
+    else:
+        if args.candidate is not None and any(x is not None for x in (args.priority, args.offset, args.limit)):
+            raise SnapshotRequestError("Use --candidate without pagination or priority filters")
+        result = requirement_queue.review(db, args.source_root, queue_id=args.queue_id, candidate=args.candidate,
+                                          priority=args.priority, **_pagination(args))
+    print(json.dumps(result, ensure_ascii=False, allow_nan=False, indent=None if args.json else 2))
 
 
 def run_requirements(args):

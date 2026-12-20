@@ -224,17 +224,10 @@ def _signal(row):
     return result
 
 
-def discover(db, conn, root, *, extraction=None, limit=50, offset=0):
-    if type(limit) is not int or not 1 <= limit <= 1000 or type(offset) is not int or offset < 0:
-        raise ValueError("Expected a discovery page of 1–1000 candidates and a nonnegative offset")
-    view = db._current(conn, None)
-    index = SourceIndex(view, root, Sources())
-    hint = Extraction.model_validate(extraction) if extraction is not None else None
+def scan(index, hint, counts):
+    """Keep the same source order and candidate identities for paging and cross-file triage."""
     if hint and hint.source not in index.lines:
         raise ValueError("Choose a visible .md or .txt source under --source-root")
-    counts = Counter()
-    candidates = []
-    total = 0
     for name in [hint.source] if hint else index.lines:
         lines = index.lines[name]
         rows = list(_classified(lines))
@@ -247,12 +240,24 @@ def discover(db, conn, root, *, extraction=None, limit=50, offset=0):
             if row.tentative:
                 counts["uncertain"] += 1
                 continue
-            total += 1
-            if total <= offset or total > offset + limit:
-                continue
-            candidate = _draft(name, lines, rows, row, hint)
-            candidates.append(candidate)
-            counts[candidate["review_focus"]] += 1
+            yield name, lines, rows, row
+
+
+def discover(db, conn, root, *, extraction=None, limit=50, offset=0, index=None):
+    if type(limit) is not int or not 1 <= limit <= 1000 or type(offset) is not int or offset < 0:
+        raise ValueError("Expected a discovery page of 1–1000 candidates and a nonnegative offset")
+    view = db._current(conn, None)
+    index = index or SourceIndex(view, root, Sources())
+    hint = Extraction.model_validate(extraction) if extraction is not None else None
+    counts = Counter()
+    candidates = []
+    total = 0
+    for total, source in enumerate(scan(index, hint, counts), 1):
+        if total <= offset or total > offset + limit:
+            continue
+        candidate = _draft(*source, hint)
+        candidates.append(candidate)
+        counts[candidate["review_focus"]] += 1
     if hint and not total:
         raise ValueError("Choose a visible, non-tentative rule line from this document")
     result = dict(schema_version="p2o.discovery.v1", workspace=db.ws.name, base_revision=view.ref.id,

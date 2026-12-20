@@ -91,6 +91,8 @@ p2o ontology impact "$d/missing-review.json" --workspace pilot --filter new-gaps
 
 **从文档或 SOP 开始。** [`p2o ontology discover`](docs/rule-options.md#discover-requirements-in-documents) 在本地 Markdown 和文本中查找候选需求，列出适用对象、规则、例外条件和待作答的验收题。即使还没有运行规则，审核人也可以先登记一条需求，持续跟踪原文。
 
+[`p2o ontology triage`](docs/requirement-triage.md) 把重复和等价表述归组，标出潜在冲突，区分业务候选、历史要求、个人观点和待澄清内容。Agent 可以按优先级提交到本地审核队列，每条原文都能追溯。
+
 **资料更新后，哪些规则和验收题要复核？** [`p2o ontology audit-sources`](docs/rule-options.md#monitor-source-changes) 会从已登记的原文定位到相关规则和题目。加上 `--watch 30` 可以在本地持续检查。Agent 可起草调整方案并试算影响，审核前原规则继续生效。
 
 [用隔离工作区试一次验收记录缺失](docs/evidence-repair.md#try-it-offline)。找回证据后，可能发现项目验收被拒绝。

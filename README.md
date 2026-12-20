@@ -91,6 +91,8 @@ A reviewer can [publish the rule and its acceptance cases together](docs/rule-op
 
 **Start from a document or SOP.** [`p2o ontology discover`](docs/rule-options.md#discover-requirements-in-documents) drafts a scope, rule, exceptions and unanswered acceptance questions from local Markdown or text. A reviewer can register one clause for monitoring before a rule exists.
 
+[`p2o ontology triage`](docs/requirement-triage.md) groups repeated clauses, flags possible conflicts and separates current policy candidates from historical notes and opinions. An agent can submit a prioritized queue to a local reviewer. Every source remains available for inspection.
+
 **When a source changes**, [`p2o ontology audit-sources`](docs/rule-options.md#monitor-source-changes) traces tracked clauses to the rules and test cases that need review. Use `--watch 30` for local monitoring. The agent can prepare an amendment and preview its impact while the current decision stays active.
 
 [Try the missing review example](docs/evidence-repair.md#try-it-offline) in an isolated workspace. Recovering a review can reveal a rejection.

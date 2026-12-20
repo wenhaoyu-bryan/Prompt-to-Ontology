@@ -92,6 +92,17 @@ jobs:
           receipt = cli("ontology", "register", "discovery.json", *policy, "--candidate", clause["candidate_id"],
                         "--reason", "Inspect a requirement before binding", "--dry-run")
           assert receipt["dry_run"] and not receipt["rule_activated"]
+          Path("policies/dispatch.md").write_text(
+              "Orders must ship within 2 days.\nOrders shall be dispatched within 48 hours.\n"
+              "Orders must not ship within 2 days.\n")
+          queue = cli("ontology", "triage", *policy)
+          assert queue["counts"]["grouping"]["normalized_equivalence"] == 1
+          assert queue["counts"]["priorities"]["P0"] == 2
+          Path("triage.json").write_text(json.dumps(queue))
+          submitted = cli("ontology", "submit-review", "triage.json", *policy)
+          assert submitted["approved"] == 0 and submitted["state"] == "pending_review"
+          first = cli("ontology", "review-queue", *policy, "--priority", "P0", "--limit", "1")
+          assert first["total"] == 2 and first["comparisons"]["0"]["kind"] == "possible_conflict"
           assert cli("ontology", "registrations", "--workspace", "pilot")["items"] == []
           subject = ("--decision", "delivery-ready", "--id", "P1", "--at", "2026-03-20T00:00:00Z")
           check = ("check", "ontology", "--workspace", "pilot", *subject)
