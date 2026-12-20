@@ -9,7 +9,8 @@ import sys
 from ..execution import SnapshotRequestError
 from ..runtime import parse_utc
 from ..workspace import ApprovalRequired
-from . import diagnosis, repair, repair_log, requirement_audit, rule_options, rule_publish, rule_review, rule_tests
+from . import diagnosis, repair, repair_log, requirement_audit, requirement_discovery, requirement_registry
+from . import rule_options, rule_publish, rule_review, rule_tests
 from .evaluation import Query
 from .evidence import requirement_excerpt
 from .explore import Explorer
@@ -161,6 +162,23 @@ def register(actions, checks, once):
     command(ont, "describe", "Return the JSON Schema for a complete change.", workspace=False)
     command(ont, "show", "Show identifiers and counts.", pin=True)
     command(ont, "history", "List revisions and recent activations.")
+    p = command(ont, "discover", "Draft cited requirements and blind questions from Markdown and text.")
+    sources(p, required=True)
+    page(p)
+    p.add_argument("--extract", action=once, help="JSON with explicit source line numbers for an agent-selected clause.")
+    p.set_defaults(handler=run_requirements)
+    p = command(ont, "register", "Review one discovery candidate for local monitoring without publishing a rule.")
+    p.add_argument("file", help="Saved ontology discover JSON.")
+    sources(p, required=True)
+    p.add_argument("--candidate", action=once, required=True, help="Exact candidate_id from the report.")
+    p.add_argument("--decision", action=once, help="Optional existing decision to monitor.")
+    p.add_argument("--field", action=once, help="Field used by that decision.")
+    p.add_argument("--supersede", action=once, help="Current registration_id to revise after review.")
+    p.add_argument("--reason", action=once, required=True, help="Reason for registering or revising this requirement.")
+    p.add_argument("--reviewer", action=once, help="Reviewer label. Defaults to the OS username.")
+    p.add_argument("--dry-run", action="store_true", help="Check the registration without recording approval.")
+    p.set_defaults(handler=run_requirements)
+    command(ont, "registrations", "List local design approvals and their history.").set_defaults(handler=run_requirements)
     p = command(ont, "track", "Review a requirement reference for a tested field without changing its answers.")
     p.add_argument("file", help="One requirement reference without expectations.")
     sources(p, required=True)
@@ -499,6 +517,36 @@ def _choose(db, args):
         raise ApprovalRequired("Cancelled. No choice was recorded")
     return rule_review.record(db, args.source_root, _input(args.selection), _input(args.file), args.option,
                               report["comparison_id"], args.reviewer, args.reason)
+
+
+def run_requirements(args):
+    db = Ontology(args.workspace)
+    if args.operation == "discover":
+        extraction = _input(args.extract) if args.extract else None
+        with db.ws.reader() as conn:
+            result = requirement_discovery.discover(db, conn, args.source_root, extraction=extraction, **_pagination(args))
+    elif args.operation == "registrations":
+        with db.ws.reader() as conn:
+            result = dict(workspace=db.ws.name, items=requirement_registry.history(db.ws, conn))
+    else:
+        def prepare(confirmed_id=None):
+            return requirement_registry.register(
+                db, args.source_root, _input(args.file), args.candidate, decision=args.decision, field=args.field,
+                supersede=args.supersede, reviewer=args.reviewer, reason=args.reason, confirmed_id=confirmed_id)
+
+        if not args.dry_run and (args.file == "-" or not sys.stdin.isatty() or not sys.stderr.isatty()):
+            raise ApprovalRequired("Registration requires a saved report and a human terminal. Use --dry-run")
+        result = prepare()
+        if not args.dry_run:
+            print("Review the scope, clause, exceptions, draft questions and untrusted source text.", file=sys.stderr)
+            print("Register for monitoring only. No rules, answers or evidence will be activated.", file=sys.stderr)
+            print(json.dumps(result, ensure_ascii=False, indent=2), file=sys.stderr)
+            phrase = "register " + result["registration_id"][:12]
+            print(f"Type {phrase!r} to register locally or Enter to cancel: ", end="", file=sys.stderr, flush=True)
+            if sys.stdin.readline().strip() != phrase:
+                raise ApprovalRequired("Cancelled. No requirement was registered")
+            result = prepare(result["registration_id"])
+    print(json.dumps(result, ensure_ascii=False, allow_nan=False, indent=None if args.json else 2))
 
 
 def run_source_audit(args):

@@ -89,6 +89,8 @@ p2o ontology impact "$d/missing-review.json" --workspace pilot --filter new-gaps
 
 **如果业务要求真的变了呢？** [`p2o ontology evolve`](docs/rule-options.md#review-a-business-requirement-change) 用新旧两套验收标准分别检查两条规则，按有原文依据的需求逐题提出调整建议。仍有回归未解释时，发布会被拦截。审核人确认后，规则和新答案一起生效，历史版本仍可按当时的答案复验。
 
+**从文档或 SOP 开始。** [`p2o ontology discover`](docs/rule-options.md#discover-requirements-in-documents) 在本地 Markdown 和文本中查找候选需求，列出适用对象、规则、例外条件和待作答的验收题。即使还没有运行规则，审核人也可以先登记一条需求，持续跟踪原文。
+
 **资料更新后，哪些规则和验收题要复核？** [`p2o ontology audit-sources`](docs/rule-options.md#monitor-source-changes) 会从已登记的原文定位到相关规则和题目。加上 `--watch 30` 可以在本地持续检查。Agent 可起草调整方案并试算影响，审核前原规则继续生效。
 
 [用隔离工作区试一次验收记录缺失](docs/evidence-repair.md#try-it-offline)。找回证据后，可能发现项目验收被拒绝。

@@ -4,8 +4,9 @@ from collections import Counter, defaultdict
 from time import sleep
 
 from ..workspace import WorkspaceError
-from . import repair_log, rule_evolution, rule_history
+from . import repair_log, requirement_registry, rule_evolution, rule_history
 from .declarations import Definition
+from .evidence import source_reader
 from .explore import rule_fields
 from .model import Evidence, canonical
 from .repair_selection import digest
@@ -86,7 +87,8 @@ def _proposal(db, conn, view, data, entries, history, check, questions, root):
 
 def audit(db, root, *, evidence_root=None, excerpts=False):
     """Scan only the latest reference for each requirement. Earlier pins remain historical."""
-    inspect = inspector(root)
+    read = source_reader(root)
+    inspect = inspector(root, read=read)
     with db.ws.reader() as conn:
         view = db._current(conn, None)
         data = view.load(conn)
@@ -120,10 +122,15 @@ def audit(db, root, *, evidence_root=None, excerpts=False):
                 row["questions"] = [dict(q, priority="direct" if q["answer_requirement"] == key else "related")
                                     for q in questions[scope]]
             items.append(row)
+        registrations = requirement_registry.monitor(db.ws, conn, view, inspect, read, questions, excerpts=excerpts)
+        for row in registrations:
+            if row["binding"] and not row.get("binding_changed"):
+                tracked.add((row["binding"]["decision"], row["binding"]["field"]))
         untracked = [dict(decision=name, field=field, rule_ids=ids, cases=len(questions[name, field]))
                      for (name, field), ids in dependencies.items() if (name, field) not in tracked]
-        summary = Counter(r["status"] for r in items)
-        pending = [r for r in items if r["status"] != "unchanged"]
+        monitored = items + registrations
+        summary = Counter(r["status"] for r in monitored)
+        pending = [r for r in monitored if r["status"] != "unchanged"]
         evidence = evidence_report(data, evidence_root, entries) if evidence_root is not None else None
         if evidence:
             for link in evidence["simulated_links"]["changes"]:
@@ -132,9 +139,10 @@ def audit(db, root, *, evidence_root=None, excerpts=False):
             schema_version="p2o.source-audit.v1", dry_run=True, semantics_checked=False,
             workspace=db.ws.name, base_revision=view.ref.id, base_snapshot_id=view.ref.snapshot_id,
             through_version=len(entries), position=repair_log.position(db.ws, conn),
-            tracked=len(items), counts=dict(summary), untracked=untracked, requirements=items, evidence=evidence,
+            tracked=len(monitored), counts=dict(summary), untracked=untracked, requirements=items, evidence=evidence,
+            registrations=registrations,
             state="review_required" if pending or (evidence and evidence["action"] == "review_evidence") else
-                  "no_requirements" if not items else "checked",
+                  "no_requirements" if not monitored else "checked",
         )
         return dict(report, audit_id=digest(report))
 

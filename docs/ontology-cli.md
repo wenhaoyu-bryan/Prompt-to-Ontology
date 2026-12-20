@@ -80,6 +80,7 @@ The full [schema](../sample-data/project-records/schema.json), [objects](../samp
 | `ontology show`, `validate` | Read counts and version IDs, or recheck the entire snapshot including its digest. |
 | `ontology history`, `ontology rollback` | List revisions and the last 100 activations, or activate a retained revision. |
 | `ontology releases`, `ontology regress` | Inspect [local rule versions](rule-options.md#publish-a-local-rule-version) or rerun their frozen cases. Use `--version N` for a historical version. |
+| `ontology discover`, `ontology register FILE`, `ontology registrations` | [Discover and review requirements](rule-options.md#discover-requirements-in-documents) in local documents. Keep questions unanswered and register only a human-reviewed candidate. Rule activation is separate. |
 | `ontology audit-sources`, `ontology track FILE` | [Inspect source changes](rule-options.md#monitor-source-changes) or review a reference for an existing tested field. Supply `--source-root DIR`. Use `--evidence-root DIR` on the audit to check active records and simulated links too. |
 | `ontology evolve FILE` | [Compare a policy revision](rule-options.md#review-a-business-requirement-change) against existing cases. Read `state`, `scores`, `adjustments`, `regressions` and `live` before requesting review. |
 | `ontology export` | Return an apply document. Import it into an empty workspace to reproduce the snapshot. Importing into an existing one keeps unrelated rows. |

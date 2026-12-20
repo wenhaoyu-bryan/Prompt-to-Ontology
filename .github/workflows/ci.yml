@@ -80,6 +80,19 @@ jobs:
           audit = cli("ontology", "audit-sources", *local, "--evidence-root", "records")
           assert audit["state"] == "no_requirements" and audit["untracked"]
           assert audit["evidence"]["counts"] == {"unchanged": 10}
+          Path("policies").mkdir()
+          Path("policies/review.md").write_text(
+              "Scope: Projects\nEvery delivery must pass review.\nException: cancelled deliveries.\n")
+          policy = ("--workspace", "pilot", "--source-root", "policies")
+          discovery = cli("ontology", "discover", *policy)
+          clause, = discovery["candidates"]
+          assert clause["exceptions"][0]["citation"]["locator"] == "L3"
+          assert all(q["expected"] is None for q in clause["questions"])
+          Path("discovery.json").write_text(json.dumps(discovery))
+          receipt = cli("ontology", "register", "discovery.json", *policy, "--candidate", clause["candidate_id"],
+                        "--reason", "Inspect a requirement before binding", "--dry-run")
+          assert receipt["dry_run"] and not receipt["rule_activated"]
+          assert cli("ontology", "registrations", "--workspace", "pilot")["items"] == []
           subject = ("--decision", "delivery-ready", "--id", "P1", "--at", "2026-03-20T00:00:00Z")
           check = ("check", "ontology", "--workspace", "pilot", *subject)
           passed = cli(*check)["decisions"][0]

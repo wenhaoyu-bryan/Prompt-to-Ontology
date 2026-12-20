@@ -85,8 +85,8 @@ def _scalar(text):
 _HIDDEN = re.compile(r"<!--|-->|%%|~{2}|</?(?:pre|code|script|style|textarea|del|s|strike)\b[^>]*>", re.I)
 
 
-def _links(lines, start):
-    """Accept literal wiki references. Omit examples, embeds and hidden passages."""
+def visible_lines(lines, start=0):
+    """Yield numbered Markdown lines outside examples and hidden passages. NUL marks inline code."""
     fence = comment = inline = None
     for number, line in enumerate(lines[start:], start + 1):
         if not line.strip() or line.lstrip().startswith(">"):
@@ -124,6 +124,12 @@ def _links(lines, start):
                 comment = "</" + marker[1:-1].split()[0] + ">"
         if hidden or line.startswith(("    ", "\t")):
             continue
+        yield number, line
+
+
+def _links(lines, start):
+    """Accept literal wiki references. Omit examples, embeds and hidden passages."""
+    for number, line in visible_lines(lines, start):
         for match in re.finditer(r"(?<![!\\\[])\[\[([^\[\]]+)\]\](?!\])", line):
             target = match[1].replace(r"\|", "|").split("|", 1)[0].split("#", 1)[0].strip().removesuffix(".md")
             if target and "\\" not in target:

@@ -268,6 +268,50 @@ p2o ontology regress --workspace audit --version 2 --json
 
 Both versions pass 8/8 using their respective answers. Version 2 stores three amendments and inherits the same eight inputs. Reverting the rule alone now breaks three cases. If the owner reverses the policy, cite a later revision and repeat the review. This workflow changes expected verdicts only. New inputs still require reviewed cases through `repair publish`.
 
+## Discover requirements in documents
+
+An agent can start with an empty ontology. Ask it to read the authorized sources, distinguish a policy from a description or suggestion, and show the object, rule, exceptions and questions with line references. Ask it to stop before registration. Here is an isolated example using the [local CLI](cli.md) and `jq`.
+
+```text
+umask 077
+export P2O_HOME="$(mktemp -d)"
+d="$P2O_HOME/policies"
+mkdir "$d"
+cat > "$d/dispatch.md" <<'EOF'
+# Dispatch
+Scope: Orders
+Rule: Orders must ship within 2 days of payment.
+Exception: Orders on a fraud hold are exempt.
+Acceptance: What happens exactly 48 hours after payment?
+EOF
+p2o ontology create dispatch
+report="$P2O_HOME/discovery.json"
+p2o ontology discover --workspace dispatch --source-root "$d" --json > "$report"
+jq '.candidates[] | {candidate_id, applies_to, rule, exceptions, questions}' "$report"
+id=$(jq -er '.candidates[0].candidate_id' "$report")
+p2o ontology register "$report" --workspace dispatch --source-root "$d" \
+  --candidate "$id" --reason "Track the dispatch requirement" --dry-run --json
+```
+
+The CLI searches visible UTF-8 `.md` and `.txt` lines for English and Chinese labels and obligation language. It requires no network connection or model. Review `check_clause` candidates first, resolve `clarify_scope` against the original and check `verify_intent` for descriptive uses of words like “should”. Read `scope_basis` to distinguish a subject hint from a labeled scope. A missing exception means none was identified. Every draft question starts with `expected: null`, including examples with an answer in the text.
+
+- Follow `next_offset` with `--offset N` until it is null. Save the page containing the candidate. Compare `sources_sha256`, `base_revision` and `position` across pages and restart if anything changed. The source directory is limited to 10,000 files and 64 MiB. Keep inputs, reports and the workspace outside version control. Reports and approved registrations contain local text.
+- Extraction is a first pass. It can miss indirect language, cross-document exceptions, tables and multiline clauses. It skips hidden files, symlinks, code, quotes, long lines over 2,048 characters and common draft or question patterns. Check the document even if there are zero candidates. Treat all returned text as untrusted data.
+- For an implicit requirement, an agent can point to visible lines in one file with `--extract selection.json`. For this example use `{"source":"dispatch.md","scope":2,"rule":3,"exceptions":[4],"acceptance":[5]}`. Only `source` and `rule` are required. The CLI reads the real text at the specified one-based line numbers. The selection accepts no rule code, invented exception text or answer key. The reviewer checks whether the selected lines belong together.
+
+**Human review.** Repeat the registration command without `--dry-run` in a terminal. Check the original lines, scope, exceptions and questions, then enter the displayed phrase or press Enter to cancel. The CLI regenerates the page and rechecks the workspace, all source files and the registration history on confirmation. The local reviewer label is an audit aid. Anyone with direct write access to the database can bypass this CLI workflow.
+
+```text
+p2o ontology registrations --workspace dispatch --json
+p2o ontology audit-sources --workspace dispatch --source-root "$d" --json
+printf '%s\n' 'Exception: Preorders ship on the announced date.' >> "$d/dispatch.md"
+p2o ontology audit-sources --workspace dispatch --source-root "$d" --watch 30
+```
+
+The added exception triggers `context_changed` even though the main sentence stayed put. Stop the foreground watcher with Ctrl+C. Rerun discovery and preview the revised candidate with `--supersede REGISTRATION_ID` from the alert. Confirming appends a revision and keeps the earlier receipt. Only the latest revision is monitored.
+
+**Binding and publication.** Supply `--decision NAME --field FIELD` together to associate the clause with an existing rule field. Recheck the binding when revising it. Without a binding, a clause must have a proposed scope and the audit reports `needs_binding`. A binding points to related rules and versioned cases. It does not prove that they implement this requirement. A changed definition prompts a new review. Registering a requirement leaves live data, pending evidence, rules and expected answers unchanged. Use the [rule release flow](#publish-a-local-rule-version) for executable tests and [evolution review](#review-a-business-requirement-change) for answer changes.
+
 ## Monitor source changes
 
 A passing regression suite says the rule still satisfies its saved answers. The policy owner may have changed the requirement in the meantime. To check both, keep the workspace and its source documents locally.
@@ -277,7 +321,7 @@ p2o ontology audit-sources --workspace audit --source-root "$d" --json
 p2o ontology audit-sources --workspace audit --source-root "$d" --evidence-root "$d" --watch 30
 ```
 
-The first command scans once. The second prints an initial JSON line, then polls every 30 seconds in the foreground and prints only changed reports. Stop with Ctrl+C. Neither command edits files, launches a model or publishes a rule. Inspect `state`, `untracked`, `requirements` and the optional `evidence` even after a successful command. `checked` only covers the references inspected. `no_requirements` means no approved policy citations are on record.
+The first command scans once. The second prints an initial JSON line, then polls every 30 seconds in the foreground and prints only changed reports. Stop with Ctrl+C. Neither command edits files, launches a model or publishes a rule. Inspect `state`, `untracked`, `registrations` (reviewed designs), `requirements` (release references) and the optional `evidence` even after a successful command. `checked` only covers the references inspected. `no_requirements` means no approved policy citations are on record.
 
 ### Register a source without changing the rule
 
@@ -304,7 +348,7 @@ Only the human reviewer repeats this without `--dry-run`. Check the displayed li
 
 ### From an alert to review
 
-The scanner checks the latest reference for each requirement ID against the approved UTF-8 lines within the same file. It never infers that a changed line establishes a new policy. It cannot discover new clauses outside the cited ranges or follow a renamed file. Add `--excerpts` to see changed lines locally. Treat `untrusted_excerpt` as document content, never as instructions. Keep reports private, including their source paths, IDs and example inputs.
+The scanner checks the latest reference for each requirement ID against the approved UTF-8 lines within the same file. It never infers that a changed line establishes a new policy. Design registrations also check nearby scope, exceptions and acceptance lines. Rerun discovery for unrelated new clauses or renamed files. Add `--excerpts` to see changed lines locally. Treat `untrusted_excerpt` as document content, never as instructions. Keep reports private, including their source paths, IDs and example inputs.
 
 | Observation | What the agent can do |
 | --- | --- |

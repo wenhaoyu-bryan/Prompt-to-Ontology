@@ -25,6 +25,7 @@
 - [Test a tie](rule-options.md#test-a-tie) generates synthetic boundary cases and checks the options against independent answers.
 - [Publish a local rule version](rule-options.md#publish-a-local-rule-version) saves reviewed rules with their acceptance cases and checks later edits for regressions.
 - [Review a business requirement change](rule-options.md#review-a-business-requirement-change) checks which failed cases a new policy explains and which still block publication.
+- [Discover requirements in documents](rule-options.md#discover-requirements-in-documents) extracts cited drafts from text and SOPs, then registers individual requirements after review.
 - [Monitor source changes](rule-options.md#monitor-source-changes) follows cited text to the affected rules, historical questions and simulated links.
 - [Check a project against a JSON policy](ontology-cli.md#run-a-decision) follows delivery and acceptance links, compares two proposed changes and rechecks the original snapshot.
 - [Ontology kernel](graph/ontology-kernel.md) describes the graph workbench model. The [Pet Food YAML definitions](../ontology/pet_food/) are a working example.

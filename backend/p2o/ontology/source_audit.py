@@ -9,8 +9,8 @@ from .evidence import line_range, source_reader
 from .model import Evidence
 
 
-def inspector(root):
-    read = source_reader(root)
+def inspector(root, *, read=None):
+    read = read or source_reader(root)
 
     @lru_cache(maxsize=32)
     def positions(source, width):
