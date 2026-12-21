@@ -1,8 +1,17 @@
 # Documentation
 
-[Project overview](../README.md) · [项目概览](../README.zh-CN.md)
+[Project overview](../README.md) · [项目概览](../README.zh-CN.md) · [References and design notes / 参考项目](references.md)
 
-[Architecture and priorities](architecture.md) explains the current runtimes, local CLI and package boundaries.
+## Start with a question · 从一个问题开始
+
+**Building an Ontology System with Coding Agents** · [Follow the exercises](../README.md#building-an-ontology-system-with-coding-agents) · [中文学习路线](../README.zh-CN.md#building-an-ontology-system-with-coding-agents)
+
+| Goal / 目标 | First step / 第一步 | Check / 验收 |
+| --- | --- | --- |
+| Ask an agent / 让 Agent 查一笔退货 | [Copy a prompt](../README.md#ask-your-coding-agent) · [中文提示词](../README.zh-CN.md#让-coding-agent-跑第一道题) | Only LINE-B changes. 只有 B 的结论改变。 |
+| Model team records / 用团队资料建模 | [Project brief](../sample-data/project-records/brief.md) → [CLI model](../README.md#build-a-local-ontology) · [中文步骤](../README.zh-CN.md#用-coding-agent-创建本地本体) | One owner. 原文只指定一位负责人。 |
+| Follow the evidence / 复核依据 | [Decision trace](../README.md#trace-a-decision-to-its-sources) · [图谱视图](../README.zh-CN.md#从判定追到原始记录) | No delivery date, no deadline. 缺签收就无法计算期限。 |
+| Help improve a case / 贡献一个反例 | [Contributor guide](../CONTRIBUTING.md) · [贡献指南](../CONTRIBUTING.zh-CN.md) | Include inputs and expected results. 给出输入和预期答案。 |
 
 ## Run a scenario
 
@@ -20,6 +29,10 @@
 - [Create a local ontology with the CLI](ontology-cli.md) covers typed JSON, citation checks, SQLite queries and rollback with a synthetic project brief.
 - [Explore an unfamiliar workspace](ontology-cli.md#explore-an-unfamiliar-workspace) starts with the workspace name, discovers objects and rules and finds a cited path between two records.
 - [Analyze decision impact](ontology-cli.md#analyze-decision-impact) checks all subjects, locates missing evidence and compares proposed changes or retained snapshots.
+- [Check a project against a JSON policy](ontology-cli.md#run-a-decision) follows delivery and acceptance links, compares two proposed changes and rechecks the original snapshot.
+
+### Review evidence and rules
+
 - [Repair missing evidence](evidence-repair.md) searches local sources, previews a selection of individual repairs and records human approvals. Recheck deferred items as evidence changes.
 - [Diagnose a gap](evidence-repair.md#diagnose-the-cause) distinguishes missing sources or links from suspected binding and rule issues. Trial each pending choice independently.
 - [Compare rule alternatives](rule-options.md) explains why two reviewers can produce different verdicts, how to find counterexamples and how a human records a preference.
@@ -29,7 +42,9 @@
 - [Discover requirements in documents](rule-options.md#discover-requirements-in-documents) extracts cited drafts from text and SOPs, then registers individual requirements after review.
 - [Triage requirements](requirement-triage.md) groups equivalent clauses, checks possible conflicts and submits a local queue for human review.
 - [Monitor source changes](rule-options.md#monitor-source-changes) follows cited text to the affected rules, historical questions and simulated links.
-- [Check a project against a JSON policy](ontology-cli.md#run-a-decision) follows delivery and acceptance links, compares two proposed changes and rechecks the original snapshot.
+
+### Import data in the web workbench
+
 - [Ontology kernel](graph/ontology-kernel.md) describes the graph workbench model. The [Pet Food YAML definitions](../ontology/pet_food/) are a working example.
 - [Assisted build](assisted-build.md) covers schema design drafts, field mapping, and verification. See the [data pipeline](import/data-pipeline.md) and [graph payload reference](ready-data-contract.md) for the Pet Food workbench.
 - [Object CSV upload](import/custom-csv-upload.md) and [relationship CSV upload](import/relationship-csv-upload.md) describe how to bring in your own records.
@@ -42,7 +57,8 @@
 
 ## Develop and release
 
-- [Contributing](../CONTRIBUTING.md) · [贡献指南](../CONTRIBUTING.zh-CN.md) · [UI design system](../DESIGN.md)
+- [Architecture and priorities](architecture.md) explains the current runtimes, local CLI and package boundaries.
+- [Working with a coding agent](../AGENTS.md) · [Contributing](../CONTRIBUTING.md) · [贡献指南](../CONTRIBUTING.zh-CN.md) · [UI design system](../DESIGN.md)
 - [Release process](releasing.md) · [Release history](release-history.md)
 - [Recording notes and screenshots](../media/README.md)
 
