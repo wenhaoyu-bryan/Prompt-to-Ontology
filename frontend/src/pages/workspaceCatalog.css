@@ -1,0 +1,111 @@
+.ontology-directory,
+.ontology-overview {
+  font-size: 14px;
+  line-height: 1.55;
+  color: var(--pto-text);
+  overflow-wrap: anywhere;
+  font-variant-numeric: tabular-nums;
+}
+
+.directory-toolbar, .directory-title, .directory-links, .ov-heading, .ov-section-heading, .ov-tools, .ov-tabs,
+.ov-metadata, .ov-record, .ov-source, .ov-source summary, .ov-identity, .ov-metrics {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+}
+.directory-toolbar, .ov-heading, .ov-section-heading, .ov-record, .ov-source summary { justify-content: space-between; }
+.directory-toolbar, .ov-heading, .ov-tools, .ov-metadata, .ov-section-heading, .ov-metrics { flex-wrap: wrap; }
+.directory-toolbar { padding: 10px 0 12px; border-bottom: 1px solid var(--pto-border); }
+.directory-toolbar h2, .ov-section-heading h2 { font-size: 15px; margin: 0; font-weight: 600; }
+.directory-toolbar h2 span, .directory-state, .ontology-directory small, .ov-metadata, .ov-muted,
+.ontology-overview small, .ov-section-heading span, .ov-tabs a, .ov-metrics span { color: var(--pto-text-secondary); }
+.directory-toolbar h2 span, .ov-section-heading h2 span { font-size: 13px; font-weight: 400; margin-inline-start: 5px; }
+.directory-toolbar .ant-input-affix-wrapper { width: min(214px, 60vw); }
+.directory-row {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) minmax(112px, 18%) minmax(180px, 20%);
+  align-items: center;
+  gap: 14px;
+  padding: 15px 8px;
+  border-bottom: 1px solid var(--pto-border);
+}
+.directory-head {
+  position: absolute; width: 1px; height: 1px;
+  overflow: hidden; clip-path: inset(50%); white-space: nowrap;
+}
+.directory-title { gap: 14px; }
+.directory-title > .anticon { color: var(--pto-text-secondary); font-size: 17px; }
+.directory-title strong { font-size: 15px; font-weight: 600; }
+.directory-title small, .ov-record small { display: block; font-size: 13px; margin-top: 2px; }
+.directory-state { font-size: 13px; }
+.directory-links { justify-content: end; gap: 20px; font-size: 13px; }
+.ontology-directory a, .ontology-overview a { color: inherit; }
+.ontology-directory a:hover, .ontology-overview a:hover { text-decoration: underline; }
+@media (max-width: 680px) {
+  .directory-row { grid-template-columns: minmax(0, 1fr) auto; padding: 12px 0; gap: 8px; }
+  .directory-links { grid-column: 1 / -1; justify-content: start; padding-inline-start: 31px; }
+  .directory-title { align-items: baseline; }
+  .directory-toolbar .ant-input-affix-wrapper { width: min(182px, 50vw); }
+}
+
+.ontology-overview { max-width: 1100px; margin: 0 auto; padding-bottom: 28px; }
+.ov-heading { gap: 12px 18px; }
+.ov-heading h1.ant-typography { margin: 0 0 4px; font-size: 25px; letter-spacing: -.025em; }
+.ov-metadata { gap: 4px 16px; font-size: 13px; }
+.ontology-overview .ov-metadata a { text-decoration: underline; text-underline-offset: 3px; }
+.ontology-overview .ov-graph {
+  display: inline-flex; gap: 7px; align-items: center; padding: 5px 12px;
+  color: var(--pto-page-bg); background: var(--pto-text); border-radius: 6px;
+}
+.ontology-overview .ov-graph:hover { text-decoration: none; opacity: .86; }
+.ov-tabs { gap: 24px; border-bottom: 1px solid var(--pto-border); margin: 15px 0 20px; }
+.ov-tabs a { padding: 9px 0; margin-bottom: -1px; border-bottom: 2px solid transparent; }
+.ov-tabs a[aria-current], .ov-tabs a:hover { text-decoration: none; color: var(--pto-text); }
+.ov-tabs a[aria-current] { font-weight: 600; border-color: currentColor; }
+.ov-metrics { gap: 8px 30px; margin-bottom: 27px; }
+.ov-metrics span { font-size: 13px; }
+.ov-metrics strong { font-size: 18px; font-weight: 550; color: var(--pto-text); margin-right: 3px; }
+.ov-columns { display: grid; grid-template-columns: minmax(0, 1.35fr) minmax(310px, 1fr); gap: 0 clamp(24px, 4vw, 64px); }
+.ov-columns section { margin-bottom: 32px; }
+.ov-columns section > .ov-section-heading { padding-bottom: 9px; border-bottom: 1px solid var(--pto-border); }
+.ov-section-heading a, .ov-section-heading > span, .ov-muted, .ov-version, .ov-record a.ov-count { font-size: 13px; }
+.ov-section-heading a .anticon, .ov-count .anticon { font-size: 11px; }
+.ov-record, .ov-source summary { padding: 11px 0; border-bottom: 1px solid var(--pto-border); }
+.ov-record strong { font-weight: 550; }
+.ov-count, .ov-source .ov-identity:last-child { flex: none; color: var(--pto-text-secondary); }
+details.ov-source { display: block; }
+.ov-source summary { cursor: pointer; list-style: none; }
+.ov-source summary::-webkit-details-marker { display: none; }
+.ov-source summary:hover { background: var(--pto-hover); }
+.ov-source summary .anticon-down { font-size: 11px; }
+.ov-source[open] .anticon-down { transform: rotate(180deg); }
+.ov-citations { padding-left: 18px; }
+.ov-citations .ov-record { flex-wrap: wrap; }
+.ov-version { display: grid; grid-template-columns: auto minmax(0, 1fr); gap: 10px 18px; }
+.ov-version dt { color: var(--pto-text-secondary); }
+.ov-version dd { margin: 0; text-align: end; }
+.ov-outcome { border-left: 2px solid var(--pto-border); padding: 2px 0 2px 15px; margin: 14px 0; }
+.ov-outcome .ov-section-heading { margin-bottom: 8px; }
+.ov-outcome .ov-rule { display: flex; gap: 10px; justify-content: space-between; font-size: 13px; padding: 4px 0; }
+.ov-outcome .ant-btn { margin: 7px 0 0 -7px; }
+.ov-outcome .decision-verdict { color: var(--pto-text); }
+.ov-outcome .ov-rule .decision-verdict { color: var(--pto-text-secondary); font-weight: 400; }
+@media (max-width: 810px) {
+  .ov-columns { grid-template-columns: minmax(0, 1fr); }
+  .ov-metrics { gap: 4px 16px; }
+  .ov-metrics strong { font-size: 16px; }
+  .ov-heading { align-items: start; }
+  .ov-tools { gap: 6px; }
+}
+.ov-outcome .ov-rule-details summary { cursor: pointer; list-style: none; align-items: center; }
+.ov-outcome .ov-rule-details summary::-webkit-details-marker { display: none; }
+.ov-rule-details .anticon-down { font-size: 10px; transform: rotate(-90deg); }
+.ov-rule-details[open] .anticon-down { transform: none; }
+.ov-rule-details summary:hover { background: var(--pto-hover); }
+.ov-rule .decision-verdict { margin-left: auto; }
+.ov-rule-details[open] .ov-rule .decision-verdict { font-weight: 550; color: var(--pto-text); }
+.ov-input { padding: 2px 0 7px 18px; font-size: 13px; }
+.ov-input small { font-size: 12px; }
+.ov-observation { display: flex; justify-content: space-between; flex-wrap: wrap; align-items: center; gap: 4px; margin: 6px 0 2px; }
+.ov-observation .ant-btn { margin: 0; font-size: 13px; }
+.ov-path { display: block; margin-top: 2px; font-size: 11px; }

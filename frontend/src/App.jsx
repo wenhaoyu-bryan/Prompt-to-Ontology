@@ -18,6 +18,7 @@ import WorkspaceHome, { WorkspaceSources } from "./pages/workspace";
 import "./i18n";
 
 // Keep login and the default landing page on the initial path.
+const WorkspaceOverview = lazy(() => import("./pages/workspaceOverview"));
 const WorkspaceCheck = lazy(() => import("./pages/workspaceCheck"));
 const DashboardPage = lazy(() => import("./pages/dashboard"));
 const ObjectsPage = lazy(() => import("./pages/objects"));
@@ -79,6 +80,7 @@ function AppInner() {
           <Route index element={<Navigate to="/workspace" replace />} />
           <Route path="/returns" element={<RetailReturnsPage />} />
           <Route path="/workspace" element={<WorkspaceHome />} />
+          <Route path="/workspace/overview" element={<WorkspaceOverview />} />
           <Route path="/workspace/check" element={<WorkspaceCheck />} />
           <Route path="/workspace/sources" element={<WorkspaceSources />} />
           <Route path="/dashboard" element={<DashboardPage />} />

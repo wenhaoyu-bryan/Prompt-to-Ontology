@@ -1,6 +1,6 @@
 import { useRef, useState } from "react";
 import { Alert, Button, Empty, Form, Input, Modal, Space, Spin, Table, Tag, Typography } from "antd";
-import { ApartmentOutlined, ArrowLeftOutlined, ArrowRightOutlined, DatabaseOutlined, PlusOutlined } from "@ant-design/icons";
+import { ApartmentOutlined, ArrowLeftOutlined, ArrowRightOutlined, DatabaseOutlined, PlusOutlined, SearchOutlined, CodeOutlined, FileTextOutlined } from "@ant-design/icons";
 import { useTranslation } from "react-i18next";
 import { Link, useLocation, useNavigate, useOutletContext, useSearchParams } from "react-router-dom";
 import { hasRetailDecisionContext, useRetailOntology } from "../providers/retailOntology";
@@ -11,6 +11,7 @@ import {
 
 import { useWorkspaceRead } from "../providers/workspaceRuntime";
 import "./decisionEvidence.css";
+import "./workspaceCatalog.css";
 
 const { Text, Title } = Typography;
 
@@ -39,6 +40,25 @@ export default function WorkspaceHome() {
   const { shared, recentChecks } = useOutletContext();
   const packages = shared.data?.workspaces || [];
   const graphs = useWorkspaceRead("/runtime/graph-ontologies");
+  const [filter, setFilter] = useState("");
+  const native = graphs.data?.ontologies || [];
+  const rows = [
+    ...native.map(name => ({
+      key: "native:" + name, name, kind: "native", description: zh ? "CLI 本体" : "CLI ontology",
+      icon: <CodeOutlined />, changes: true,
+    })),
+    ...packages.map(entry => ({
+      key: "package:" + entry.workspace, name: entry.workspace, kind: "package",
+      description: entry.capability || (zh ? "共享业务包" : "Shared package"),
+      icon: <DatabaseOutlined />, changes: entry.reviews_enabled, error: entry.error,
+    })),
+    ...ontologies.map(item => ({
+      key: "catalog:" + item.id, name: ontologyName(item, zh), kind: item.kind,
+      description: ontologyDescription(item, zh), path: openOntology(item),
+      icon: item.kind === "draft" ? <FileTextOutlined /> : <ApartmentOutlined />,
+    })),
+  ].filter(row => [row.name, row.description].join(" ").toLowerCase().includes(filter.trim().toLowerCase()));
+  const recent = recentChecks.filter(r => packages.some(e => e.workspace === r.workspace && !e.error));
   const createLabel = zh ? "新建本体" : "New ontology";
 
   function showCreate() {
@@ -75,88 +95,68 @@ export default function WorkspaceHome() {
           {returnLocation && <Link to={returnLocation}>
             <Space size={6}><ArrowLeftOutlined aria-hidden="true" />{zh ? "返回上次工作页" : "Return to previous view"}</Space>
           </Link>}
-          <Button type={packages.length ? "default" : "primary"} icon={<PlusOutlined aria-hidden="true" />} onClick={showCreate} disabled={loading || error}>{createLabel}</Button>
+          <Button type="primary" icon={<PlusOutlined aria-hidden="true" />} onClick={showCreate} disabled={loading || error}>{createLabel}</Button>
         </Space>
       </div>
-      {shared.error && <Alert type="warning" title={zh ? "无法获取共享工作区" : "Shared workspaces unavailable"}
-        action={<Button onClick={shared.retry}>{zh ? "重试" : "Retry"}</Button>} />}
-      {graphs.data?.ontologies?.length > 0 && <section className="shared-workspaces">
-        <h2>{zh ? "CLI 本体" : "CLI ontologies"}</h2>
-        {graphs.data.ontologies.map(name => <div key={name} className="shared-workspace-row">
-          <strong>{name}</strong>
-          <Space size="middle">
-            <Link to={"/graph?workspace=" + encodeURIComponent(name) + "&view=model"}>{zh ? "模型" : "Model"}</Link>
-            <Link to={"/graph?workspace=" + encodeURIComponent(name) + "&view=objects"}>{zh ? "对象关系" : "Objects"}</Link>
+      {[
+        [shared.error, shared.retry, zh ? "无法获取共享工作区" : "Shared workspaces unavailable"],
+        [graphs.error, graphs.retry, zh ? "无法读取 CLI 本体" : "CLI ontologies unavailable"],
+        [error, reload, zh ? "无法加载本体列表。" : "The ontology list could not be loaded."],
+      ].map(([failed, retry, title]) => failed && <Alert key={title} type="warning" title={title}
+        action={<Button onClick={retry}>{zh ? "重试" : "Retry"}</Button>} />)}
+      <section className="ontology-directory">
+        <div className="directory-toolbar">
+          <h2>{zh ? "全部本体" : "All ontologies"} <span>{rows.length}</span></h2>
+          <Space wrap>
+            {packages.some(e => !e.error) && <Link to="/workspace/check">{zh ? "新查询" : "New query"}</Link>}
+            <Input allowClear prefix={<SearchOutlined />} value={filter} onChange={e => setFilter(e.target.value)}
+              aria-label={zh ? "搜索本体" : "Search ontologies"} placeholder={zh ? "搜索本体…" : "Search ontologies…"} />
           </Space>
-        </div>)}
-      </section>}
-      {packages.length > 0 && <section className="shared-workspaces">
-        <div className="decision-heading">
-          <h2>{zh ? "CLI 共享工作区" : "Shared CLI workspaces"}</h2>
-          <Link to="/workspace/check">{zh ? "新查询" : "New query"}</Link>
         </div>
-        {packages.map((entry) => <div className="shared-workspace-row" key={entry.workspace}>
-          <div><strong>{entry.workspace}</strong><small>{entry.capability}</small></div>
-          {entry.error ? <small>{entry.error === "approval_required"
-            ? (zh ? "等待 CLI 审核" : "Awaiting CLI approval") : (zh ? "不可用" : "Unavailable")}</small> :
-            <Space wrap size="middle">
-              <Link to={"/graph?workspace=" + encodeURIComponent(entry.workspace) + "&view=model"}>{zh ? "查看图谱" : "View graph"}</Link>
-              {entry.reviews_enabled && <Link to={"/workspace/check?workspace=" + entry.workspace + "&view=reviews"}>{zh ? "规则审核" : "Rule reviews"}</Link>}
-              {entry.reviews_enabled && <Link to={"/workspace/check?workspace=" + entry.workspace + "&view=versions"}>{zh ? "版本记录" : "Revisions"}</Link>}
-              <Link to={"/workspace/check?workspace=" + entry.workspace}>
-                {zh ? "查看判定" : "Inspect decision"} <ArrowRightOutlined aria-hidden="true" />
-              </Link>
-            </Space>}
-        </div>)}
-        {recentChecks.some(r => packages.some(e => e.workspace === r.workspace && !e.error)) &&
-          <div className="shared-workspace-row"><small>{zh ? "本次会话查看过" : "Viewed this session"}</small>
-            <Space wrap>{recentChecks.filter(r => packages.some(e => e.workspace === r.workspace && !e.error)).map(r =>
-              <Link key={r.path} to={r.path}>{r.workspace} · {r.subject} · <code>{r.snapshot}</code></Link>)}</Space>
-          </div>}
-      </section>}
-      {error ? (
-        <Alert showIcon type="error" title={zh ? "无法加载本体列表。" : "The ontology list could not be loaded."}
-          action={<Button onClick={reload}>{zh ? "重试" : "Retry"}</Button>} />
-      ) : (
-        <Table size="middle" rowKey="id" dataSource={ontologies} loading={loading} pagination={false}
-          locale={{ emptyText: <Empty image={Empty.PRESENTED_IMAGE_SIMPLE}
-            description={zh ? "还没有本体" : "No ontologies yet"} /> }}
-          columns={[
-            {
-              title: zh ? "本体" : "Ontology",
-              key: "name",
-              render: (_, ontology) => (
-                <Space align="start">
-                  <ApartmentOutlined aria-hidden="true" style={{ marginTop: 4 }} />
-                  <div style={{ overflowWrap: "anywhere" }}>
-                    <Link to={openOntology(ontology)}><Text strong>{ontologyName(ontology, zh)}</Text></Link>
-                    {ontologyDescription(ontology, zh) && <>
-                      <br /><Text type="secondary">{ontologyDescription(ontology, zh)}</Text>
-                    </>}
+        <Spin spinning={Boolean(loading || shared.pending || graphs.pending)}>
+          <div className="directory-table" role="table" aria-label={zh ? "本体列表" : "Ontologies"}>
+            <div role="row" className="directory-head">
+              <span role="columnheader">{zh ? "本体" : "Ontology"}</span>
+              <span role="columnheader">{zh ? "状态" : "Status"}</span>
+              <span role="columnheader">{zh ? "操作" : "Actions"}</span>
+            </div>
+            {rows.map(row => {
+              const blocked = !row.path && native.includes(row.name) && packages.some(e => e.workspace === row.name);
+              const destination = row.path || "/workspace/overview?" + new URLSearchParams({ workspace: row.name });
+              const unavailable = row.error || blocked;
+              const status = blocked ? (zh ? "CLI 名称冲突" : "CLI name conflict")
+                : row.error === "approval_required" ? (zh ? "等待 CLI 审核" : "Awaiting CLI approval")
+                : row.error ? (zh ? "不可用" : "Unavailable")
+                : row.kind === "draft" ? (zh ? "设计中" : "In design")
+                : row.kind === "package" ? (zh ? "已审核" : "Approved")
+                : (zh ? "可浏览" : "Available");
+              return <div role="row" className="directory-row" key={row.key}>
+                <div role="rowheader" className="directory-title">
+                  {row.icon}
+                  <div>
+                    <strong>{unavailable ? row.name : <Link to={destination}>{row.name}</Link>}</strong>
+                    {row.description && <small>{row.description}</small>}
                   </div>
-                </Space>
-              ),
-            },
-            {
-              title: zh ? "状态" : "Status",
-              key: "status",
-              width: 112,
-              render: (_, { kind }) => <Tag>{kind === "draft"
-                ? (zh ? "设计中" : "In design") : (zh ? "可浏览" : "Available")}</Tag>,
-            },
-            {
-              key: "action",
-              width: 92,
-              align: "right",
-              responsive: ["sm"],
-              render: (_, ontology) => <Link to={openOntology(ontology)} aria-label={zh
-                ? "打开" + ontologyName(ontology, zh) : "Open " + ontologyName(ontology, zh)}>
-                {zh ? "打开" : "Open"} <ArrowRightOutlined aria-hidden="true" />
-              </Link>,
-            },
-          ]}
-        />
-      )}
+                </div>
+                <span role="cell" className="directory-state">{status}</span>
+                <div role="cell" className="directory-links">{!unavailable && <>
+                  {row.changes && <Link to={destination + "&view=changes"}>{zh ? "变更" : "Changes"}</Link>}
+                  <Link to={destination} aria-label={(row.path ? (zh ? "打开" : "Open ") : (zh ? "本体概览 " : "Overview of ")) + row.name}>
+                    {row.path ? (zh ? "打开" : "Open") : (zh ? "概览" : "Overview")} <ArrowRightOutlined aria-hidden />
+                  </Link>
+                </>}</div>
+              </div>;
+            })}
+          </div>
+          {!rows.length && !loading && !shared.pending && !graphs.pending && <Empty image={Empty.PRESENTED_IMAGE_SIMPLE}
+            description={filter.trim() ? (zh ? "没有匹配的本体" : "No matching ontologies") : (zh ? "还没有本体" : "No ontologies yet")} />}
+        </Spin>
+        {recent.length > 0 && <div className="shared-workspace-row">
+          <small>{zh ? "本次会话查看过" : "Viewed this session"}</small>
+          <Space wrap>{recent.map(r =>
+            <Link key={r.path} to={r.path}>{r.workspace} · {r.subject} · <code>{r.snapshot}</code></Link>)}</Space>
+        </div>}
+      </section>
       <Modal title={createLabel} open={open} okText={zh ? "创建" : "Create"}
         cancelText={zh ? "取消" : "Cancel"} onOk={() => form.submit()} confirmLoading={saving}
         cancelButtonProps={{ disabled: saving }} closable={!saving} keyboard={!saving} mask={{ closable: false }}

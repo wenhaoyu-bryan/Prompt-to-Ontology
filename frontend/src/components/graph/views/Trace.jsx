@@ -1,4 +1,5 @@
 import { useState } from "react";
+import { Link } from "react-router-dom";
 import { Button, Input, Segmented, Select, Spin } from "antd";
 import { BranchesOutlined, UnorderedListOutlined, ArrowRightOutlined } from "@ant-design/icons";
 import { useWorkspaceRead } from "../../../providers/workspaceRuntime";
@@ -7,6 +8,7 @@ import { Verdict } from "../../../pages/decisionEvidence";
 import { Blank, Panel, Fields, Sources } from "./Shared";
 import { display, focusOn, short, change } from "./graphData";
 import Canvas from "./Canvas";
+import { EvidenceButton } from "../../evidence/EvidenceInspector";
 
 const record = (data, id) => data.nodes.find((n) => n.id === id);
 const compactTime = (value) => value?.replace("T", " ").replace(/(:00)?(Z|\+00:00)$/, " UTC");
@@ -37,6 +39,16 @@ function Question({ data, params, go, zh }) {
   );
   const [time, setTime] = useState("");
   const subjects = data.nodes.filter((n) => n.type === data.subject_type);
+  if (!data.capability && params.has("workspace") && data.snapshot_id) {
+    const scope = new URLSearchParams({ workspace: params.get("workspace"), snapshot_id: data.snapshot_id });
+    return (
+      <Blank action={<Link to={"/workspace/overview?" + scope}>{zh ? "查看本体概览" : "Open ontology overview"} <ArrowRightOutlined /></Link>}>
+        {zh
+          ? "此图谱暂不支持判定追踪。可在本体概览中查看该快照的决策定义和来源证据。"
+          : "Decision traces are unavailable for this graph. Review definitions and sources in the snapshot overview."}
+      </Blank>
+    );
+  }
   if (!data.capability)
     return (
       <Blank
@@ -141,6 +153,7 @@ function Side({ data, check, zh, title, go, counterpart }) {
                   <ArrowRightOutlined />
                 </button>
                 <Sources item={node} zh={zh} />
+                <EvidenceButton data={data} item={node} zh={zh} />
                 <details>
                   <summary>{zh ? "原始字段" : "Raw fields"}</summary>
                   <Fields values={node.properties} />

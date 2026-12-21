@@ -36,7 +36,7 @@ import {
   FolderOpenOutlined,
   MenuOutlined,
 } from "@ant-design/icons";
-import { useNavigate, useLocation, Outlet } from "react-router-dom";
+import { Link, useNavigate, useLocation, Outlet } from "react-router-dom";
 import { useTranslation } from "react-i18next";
 import { useWorkspaceRead } from "../../providers/workspaceRuntime";
 import { useThemeContext } from "../../providers/ThemeProvider";
@@ -83,11 +83,13 @@ function WorkspaceLayout() {
   const currentKey = location.pathname.replace(/\/+$/, "") || "/workspace";
   const isReturns = currentKey === "/returns";
   const isPackageCheck = currentKey === "/workspace/check";
+  const isOverview = currentKey === "/workspace/overview";
   const isWorkspaceHome = currentKey === "/workspace";
   const isWorkspaceGraph = currentKey === "/graph" && new URLSearchParams(location.search).has("workspace");
   const isWorkspacePage = !isWorkspaceGraph && (WORKSPACE_ROUTES.includes(currentKey) || currentKey === "/pipeline");
   const currentSearch = new URLSearchParams(location.search);
   const currentContext = readWorkspaceContext(currentSearch);
+  const [overviewScope, setOverviewScope] = useState(null);
   const [recentChecks, setRecentChecks] = useState([]);
   const path = isPackageCheck && recentChecks[0]?.locationKey === location.key && recentChecks[0].path;
   const pinnedSearch = path ? path.slice(path.indexOf("?")) : null;
@@ -104,7 +106,7 @@ function WorkspaceLayout() {
     currentContext.ontology !== RETAIL_ONTOLOGY && currentContext.ontology !== REFERENCE_ONTOLOGY &&
     !selectedOntology;
   const unknownOntology = requiresCatalog && !catalogLoading && !catalogError;
-  const referenceToolsAvailable = !isWorkspaceGraph && !isRetail && (navContext.ontology === null || navContext.ontology === REFERENCE_ONTOLOGY);
+  const referenceToolsAvailable = !isOverview && !isWorkspaceGraph && !isPackageCheck && !isRetail && (navContext.ontology === null || navContext.ontology === REFERENCE_ONTOLOGY);
   const draftNavigation = navigationOntology?.kind === "draft";
   const selectedDraft = selectedOntology?.kind === "draft";
   const hasDecisionScope = [
@@ -116,8 +118,8 @@ function WorkspaceLayout() {
   const unsupportedScope =
     (isReturns && currentContext.ontology !== null && currentContext.ontology !== RETAIL_ONTOLOGY) ||
     (currentContext.ontology === RETAIL_ONTOLOGY && !WORKSPACE_ROUTES.includes(currentKey) && !isReturns) ||
-    ((isPackageCheck || isWorkspaceGraph) && currentContext.ontology !== null) ||
-    (!isReturns && !isPackageCheck && !isWorkspaceGraph && currentContext.ontology !== RETAIL_ONTOLOGY && hasDecisionScope) ||
+    ((isPackageCheck || isWorkspaceGraph || isOverview) && currentContext.ontology !== null) ||
+    (!isReturns && !isPackageCheck && !isWorkspaceGraph && !isOverview && currentContext.ontology !== RETAIL_ONTOLOGY && hasDecisionScope) ||
     (selectedDraft && currentKey !== "/schema");
   const shared = useWorkspaceRead(unsupportedScope || requiresCatalog ? null : "/runtime/workspaces");
   const sharedEntries = shared.data?.workspaces || [];
@@ -188,40 +190,40 @@ function WorkspaceLayout() {
   function navigateMenu({ key }) {
     setDrawerOpen(false);
     if (key === currentKey) return;
-    if (key === "/workspace/check" && returnLocation?.pathname === key) {
-      navigate(returnLocation);
+    const overviewOrigin = returnLocation?.pathname === "/workspace/overview";
+    const graphOrigin = returnLocation?.pathname === "/graph" && new URLSearchParams(returnLocation.search).has("workspace");
+    if ((overviewOrigin || graphOrigin || (isPackageCheck && packageName && key === "/graph")) && ["/graph", "/schema", "/objects"].includes(key)) {
+      // Only forward the graph scope. Overview filters and proposal ids are local to their own pages.
+      const source = new URLSearchParams(isOverview && overviewScope?.key === location.key
+        ? overviewScope.search : returnLocation?.search || location.search);
+      const model = key === "/schema";
+      if (graphOrigin) {
+        if (key !== "/graph") source.set("view", model ? "model" : "objects");
+        navigate("/graph?" + source);
+      } else if (isPackageCheck && pinnedSearch) {
+        source.set("view", model ? "model" : key === "/objects" ? "objects" : "trace");
+        navigate("/graph?" + source);
+      } else if (source.get("workspace")) {
+        const query = new URLSearchParams({ workspace: source.get("workspace"),
+          view: model || (overviewOrigin && key === "/graph") ? "model" : "objects" });
+        for (const field of ["snapshot_id", "evaluation_version"]) {
+          if (source.has(field)) query.set(field, source.get(field));
+        }
+        navigate("/graph?" + query);
+      }
       return;
     }
-    const graphOrigin = returnLocation?.pathname === "/graph" && new URLSearchParams(returnLocation.search).has("workspace");
-    if (graphOrigin || (isPackageCheck && packageName && key === "/graph")) {
-      const source = new URLSearchParams(graphOrigin ? returnLocation.search : pinnedSearch || location.search);
-      const workspace = source.get("workspace");
-      if (["/graph", "/schema", "/objects"].includes(key)) {
-        if (!graphOrigin && !pinnedSearch) {
-          navigate("/graph?workspace=" + encodeURIComponent(workspace) + "&view=objects");
-          return;
-        }
-        if (key !== "/graph" || !graphOrigin) source.set("view", key === "/schema" ? "model" : key === "/objects" ? "objects" : "trace");
-        navigate("/graph?" + source);
-        return;
-      }
-      if (key === "/workspace/check" && sharedEntries.some(entry => entry.workspace === workspace)) {
-        const query = new URLSearchParams({ workspace });
-        if (source.has("subject_id")) {
-          for (const name of ["capability", "subject_id", "requested_at", "snapshot_id", "evaluation_version"]) {
-            if (source.has(name)) query.set(name, source.get(name));
-          }
-        }
-        navigate(key + "?" + query);
-        return;
-      }
-    }
-    if ((isPackageCheck || graphOrigin) && (WORKSPACE_ROUTES.includes(key) || key === "/pipeline" || TOOL_ROUTES.includes(key))) {
+    if ((isPackageCheck || graphOrigin || overviewOrigin) && (WORKSPACE_ROUTES.includes(key) || key === "/pipeline" || TOOL_ROUTES.includes(key))) {
       setChooseFor(key);
       return;
     }
     if (TOOL_ROUTES.includes(key) && !referenceToolsAvailable) return;
     if (key === "/workspace" || key === "/models" || TOOL_ROUTES.includes(key)) {
+      if (isOverview && overviewScope?.key === location.key) {
+        const previous = new URLSearchParams(returnLocation.search);
+        for (const [field, value] of new URLSearchParams(overviewScope.search)) previous.set(field, value);
+        returnLocation.search = "?" + previous;
+      }
       navigate(key, { state: { workspaceReturn: returnLocation } });
       return;
     }
@@ -256,14 +258,12 @@ function WorkspaceLayout() {
     { key: "/verified-qa", icon: <FileSearchOutlined />, label: t("nav.verifiedQA") },
   ];
   const modelsItem = { key: "/models", icon: <RobotOutlined />, label: t("nav.agentModels") };
-  const packageItem = { key: "/workspace/check", icon: <FileSearchOutlined />, label: zh ? "业务包判定" : "Package checks" };
   const menuItems = [
     {
       key: "/workspace",
       icon: <FolderOpenOutlined />,
       label: t("nav.ontologyWorkspace"),
     },
-    ...((isPackageCheck || sharedEntries.length > 0) ? [packageItem] : []),
     { key: "workspace-divider", type: "divider" },
     ...workspaceItems,
     {
@@ -285,6 +285,7 @@ function WorkspaceLayout() {
 
   const currentTool = tools.find((item) => item.key === currentKey);
   const currentLabel = currentTool?.label || {
+    "/workspace/overview": currentSearch.get("view") === "changes" ? (zh ? "变更" : "Changes") : (zh ? "本体概览" : "Ontology overview"),
     "/workspace/check": zh ? "业务包判定" : "Package checks",
     "/workspace": t("nav.ontologyWorkspace"),
     "/returns": t("nav.retailReturns"),
@@ -292,8 +293,13 @@ function WorkspaceLayout() {
     "/models": modelsItem.label,
   }[currentKey] || workspaceItems.find((item) => item.key === currentKey)?.label || t("app.name");
   // Scope describes the data a tool actually reads, independent of the navigation tree.
-  const breadcrumbScope = isWorkspaceGraph || (isPackageCheck && sharedEntries.some(item => item.workspace === packageName))
-    ? packageName : TOOL_ROUTES.includes(currentKey) && !unsupportedScope && !unknownOntology ? labelFor(REFERENCE_ONTOLOGY) :
+  const hasWorkspace = isWorkspaceGraph || isOverview || (isPackageCheck && sharedEntries.some(item => item.workspace === packageName));
+  const overviewQuery = new URLSearchParams({ workspace: packageName });
+  const scopeParams = pinnedSearch ? new URLSearchParams(pinnedSearch) : currentSearch;
+  for (const field of ["snapshot_id", "evaluation_version"]) {
+    if (scopeParams.has(field)) overviewQuery.set(field, scopeParams.get(field));
+  }
+  const breadcrumbScope = hasWorkspace ? packageName : TOOL_ROUTES.includes(currentKey) && !unsupportedScope && !unknownOntology ? labelFor(REFERENCE_ONTOLOGY) :
     (!isMobile && ((!isReturns && !isWorkspaceHome) || sidebarCollapsed) ? t("app.name") : null);
 
   const userMenuItems = [
@@ -366,7 +372,7 @@ function WorkspaceLayout() {
         className="sidebar-menu"
         mode="inline"
         inlineCollapsed={sidebarCollapsed}
-        selectedKeys={[currentKey]}
+        selectedKeys={[isOverview || isPackageCheck ? "/workspace" : currentKey]}
         openKeys={sidebarCollapsed ? undefined : openKeys}
         onOpenChange={sidebarCollapsed ? undefined : setOpenKeys}
         triggerSubMenuAction="click"
@@ -507,7 +513,10 @@ function WorkspaceLayout() {
                 </>
               ) : breadcrumbScope ? (
                 <>
-                  <span className="workspace-heading-scope">{breadcrumbScope}</span>
+                  {hasWorkspace && !isOverview
+                    ? <Link className="workspace-heading-scope" title={zh ? "本体概览" : "Ontology overview"}
+                        to={"/workspace/overview?" + overviewQuery}>{breadcrumbScope}</Link>
+                    : <span className="workspace-heading-scope">{breadcrumbScope}</span>}
                   <span aria-hidden="true">/</span>
                 </>
               ) : null}
@@ -574,7 +583,7 @@ function WorkspaceLayout() {
                   </div>
                 }
               >
-                <Outlet context={{ shared, recentChecks, setRecentChecks, pinnedSearch }} />
+                <Outlet context={{ shared, recentChecks, setRecentChecks, pinnedSearch, setOverviewScope }} />
               </Suspense>
             </Alert.ErrorBoundary>
           )}
@@ -582,7 +591,7 @@ function WorkspaceLayout() {
       </Layout>
       <Modal title={zh ? "选择本体" : "Choose ontology"} open={Boolean(chooseFor)}
         onCancel={() => setChooseFor(null)} footer={null} width={460}>
-        <p className="workspace-note">{zh ? "此工具读取本体数据。选择要打开的本体，当前业务包保持不变。"
+        <p className="workspace-note">{zh ? "此工具读取本体数据。选择要打开的本体，当前工作区保持不变。"
           : "Choose the ontology for this tool. Your CLI workspace stays unchanged."}</p>
         {catalogLoading ? <Spin /> : catalogError ? <Button onClick={reloadCatalog}>{t("common.retry")}</Button> :
           ontologies.filter((ontology) => TOOL_ROUTES.includes(chooseFor)

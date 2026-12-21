@@ -8,7 +8,7 @@ export const TOOL_ROUTES = [
   "/dashboard", "/agent", "/verified-qa", "/review", "/graph-governance", "/agent-traces",
 ];
 const WORK_PAGES = new Set([
-  "/schema", "/workspace/check", "/workspace/sources", "/pipeline", "/objects", "/graph", "/rule-studio", "/returns",
+  "/schema", "/workspace/overview", "/workspace/check", "/workspace/sources", "/pipeline", "/objects", "/graph", "/rule-studio", "/returns",
   ...TOOL_ROUTES,
 ]);
 

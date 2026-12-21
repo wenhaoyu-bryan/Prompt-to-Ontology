@@ -54,7 +54,7 @@ npm ci
 VITE_API_TARGET=http://127.0.0.1:8765 npm run dev -- --host 127.0.0.1 --port 5173 --strictPort
 ```
 
-Open [Package checks](http://127.0.0.1:5173/workspace/check) with `demo` / `demo`. Select `shop`, enter `LINE-B` and `2026-12-06T12:00:00Z`, and choose **Check approved version**. Copy the evidence link to keep this result's inputs.
+Open the [ontology workspace](http://127.0.0.1:5173/workspace) with `demo` / `demo`. Choose **shop → Overview → New query** or go directly to [Package checks](http://127.0.0.1:5173/workspace/check?workspace=shop). Enter `LINE-B` and `2026-12-06T12:00:00Z`, and choose **Check approved version**. Copy the evidence link to keep this result's inputs.
 
 In terminal 3, enable the extra read-only tools for this process.
 
@@ -100,7 +100,7 @@ cp sample-data/rule-examples/retail-returns.json "$proposal/decision-rules.json"
 p2o package propose "$proposal" --workspace shop --json
 ```
 
-Open the returned `web_path` on the local web server, or choose **Rule reviews** for `shop`. This is an additional limit, so it cannot extend the base policy. The 14-day rule changes LINE-A and fails the original test. Review the changed cases and use a record link to inspect its baseline. The report covers the acceptance cases only. Failed or missing assertions prevent approval.
+Open the returned `web_path` on the local web server, or open [shop → Changes](http://127.0.0.1:5173/workspace/overview?workspace=shop&view=changes). This is an additional limit, so it cannot extend the base policy. The 14-day rule changes LINE-A and fails the original test. Review the changed cases and use a record link to inspect its baseline. The report covers the acceptance cases only. Failed or missing assertions prevent approval.
 
 ```sh
 sed 's/"value": 14/"value": 21/' sample-data/rule-examples/retail-returns.json > "$proposal/decision-rules.json"
@@ -157,6 +157,10 @@ export P2O_GRAPH_ONTOLOGIES=pilot
 # Optional. Permit excerpts from the local documents used by this workspace.
 export P2O_GRAPH_SOURCE_ROOTS="$(jq -cn --arg dir "$PWD/sample-data/project-records" '{pilot:$dir}')"
 ```
+
+In [pilot → Overview](http://127.0.0.1:5173/workspace/overview?workspace=pilot), open a rule to see which records supplied its inputs. **Inspect evidence** opens the original source location, the snapshot fields and a link back to the pinned graph. Only matching, verified lines appear as excerpts. **Copy for agent** copies the selected record and its context to the clipboard. Review that data before sharing it.
+
+[Changes](http://127.0.0.1:5173/workspace/overview?workspace=pilot&view=changes) compares two retained snapshots, evaluating both at the same instant. The left selector is the baseline. The right is the target. Swap the snapshots to reverse the comparison, or copy the CLI command to reproduce it. This view never activates a revision. The selector includes up to 100 recent activations. The preview lists up to 50 edits per group and 20 fields per edit. Decision impact is paginated. For a shared package, **Changes** shows proposals and revision history when local reviews are enabled.
 
 Open [project P1](http://127.0.0.1:5173/graph?workspace=pilot&view=objects&node=P1&node_type=Project) and select its ownership link. Excerpts require a matching source digest. An ontology without a configured evaluator still has model and relationship views. It cannot produce a decision trace.
 

@@ -1,9 +1,11 @@
-import { useState } from "react";
-import { Button, Space, Typography } from "antd";
+import { Space, Typography } from "antd";
 import { Link } from "react-router-dom";
 import { CheckOutlined, CloseOutlined, QuestionCircleOutlined, MinusOutlined, LinkOutlined, CodeOutlined } from "@ant-design/icons";
 import { checks, condition, explain, fieldName, outcome, reproduce } from "./decisionSummary";
+import CopyAction from "../components/evidence/CopyAction";
+import { DecisionEvidenceButton } from "../components/evidence/EvidenceInspector";
 
+export { CopyAction };
 const { Text } = Typography;
 
 export function Verdict({ value, zh }) {
@@ -13,26 +15,6 @@ export function Verdict({ value, zh }) {
     skipped: MinusOutlined,
   }[value] || QuestionCircleOutlined;
   return <span className="decision-verdict">{outcome(value, zh)}<Icon aria-hidden="true" /></span>;
-}
-
-export function CopyAction({ text, children, icon, zh }) {
-  const [state, setState] = useState("");
-  async function copy() {
-    try {
-      await navigator.clipboard.writeText(text);
-      setState("copied");
-      setTimeout(() => setState(""), 2400);
-    } catch {
-      setState("manual");
-    }
-  }
-  return <div className="decision-copy">
-    <Button type="text" size="small" onClick={copy} icon={state === "copied" ? <CheckOutlined /> : icon}>
-      <span aria-live="polite">{state === "copied" ? (zh ? "已复制" : "Copied") : children}</span>
-    </Button>
-    {state === "manual" && <textarea readOnly onFocus={(event) => event.target.select()}
-      aria-label={zh ? "手动复制" : "Copy manually"} value={text} />}
-  </div>;
 }
 
 function RuleTrace({ rules, zh }) {
@@ -55,7 +37,7 @@ function utc(value) {
   return value ? value.replace("T", " ").replace("Z", " UTC") : "—";
 }
 
-function ReturnSources({ row, zh }) {
+function ReturnSources({ row, zh, children }) {
   const { evidence, policy } = row;
   const list = [
     [zh ? "下单" : "Order", utc(row.ordered_at), evidence.order],
@@ -65,7 +47,10 @@ function ReturnSources({ row, zh }) {
     [zh ? "申请" : "Request", utc(row.requested_at), null],
   ];
   return <section>
-    <h2>{zh ? "判定依据" : "Decision evidence"}</h2>
+    <div className="decision-heading">
+      <h2>{zh ? "判定依据" : "Decision evidence"}</h2>
+      {children}
+    </div>
     <div className="decision-list">
       {list.map(([label, value, record]) => <div className="decision-source" key={label}>
         <small>{label}</small><span>{value || "—"}</span>
@@ -75,7 +60,7 @@ function ReturnSources({ row, zh }) {
   </section>;
 }
 
-function ReleaseSources({ row, zh }) {
+function ReleaseSources({ row, zh, children }) {
   const { evidence, policy } = row;
   const links = [
     [evidence.commit_url, zh ? "查看提交" : "Commit"],
@@ -86,7 +71,7 @@ function ReleaseSources({ row, zh }) {
     <div className="decision-heading">
       <h2>{zh ? "发布依据" : "Release evidence"}</h2>
       <Space wrap>{links.filter(([url]) => url?.startsWith("https://github.com/")).map(([url, label]) =>
-        <a key={url} href={url} target="_blank" rel="noreferrer">{label} ↗</a>)}</Space>
+        <a key={url} href={url} target="_blank" rel="noreferrer">{label} ↗</a>)}{children}</Space>
     </div>
     <div className="decision-list">
       <div className="decision-source"><small>{zh ? "提交" : "Commit"}</small><code>{row.commit}</code><span>{row.version || "—"}</span></div>
@@ -125,6 +110,7 @@ export default function DecisionEvidence({ data, pinned, zh, children }) {
   const release = data.subject_type === "GitCommit";
   const source = pinned ? (zh ? "固定快照" : "Pinned snapshot") : (zh ? "查询时的已审核版本" : "Approved at query time");
   const command = reproduce(data);
+  const Sources = release ? ReleaseSources : ReturnSources;
   return <article className="decision-result">
     <header>
       <div className="decision-heading">
@@ -143,7 +129,9 @@ export default function DecisionEvidence({ data, pinned, zh, children }) {
     </header>
     {children}
     <RuleTrace rules={row.rule_evaluation?.results} zh={zh} />
-    {release ? <ReleaseSources row={row} zh={zh} /> : <ReturnSources row={row} zh={zh} />}
+    <Sources row={row} zh={zh}>
+      <DecisionEvidenceButton key={data.web_path} result={data} zh={zh} />
+    </Sources>
     <details>
       <summary>{zh ? "版本与复现命令" : "Versions and CLI reproduction"}</summary>
       {[

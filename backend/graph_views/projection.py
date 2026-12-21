@@ -1,5 +1,7 @@
 """Stable typed identities for the three views. No traversal infers a citation."""
 
+from pathlib import PureWindowsPath
+
 from p2o.declarative import FILENAME
 from p2o.ontology.evidence import source_reader, verified_excerpt
 from p2o.ontology.store import MAPPING, View
@@ -23,6 +25,14 @@ def fact(kind, record_id, properties, evidence, **extra):
                 evidence=evidence, **extra)
 
 
+def source_label(name):
+    # Unpinned citations can be supplied without the CLI's relative-path checks.
+    path = PureWindowsPath(name)
+    if path.anchor or ".." in path.parts or name.lower().startswith(("file:", "~/")):
+        return "[private]"
+    return name
+
+
 def ontology_graph(name, snapshot_id=None, root=None):
     workspace = Workspace(name)
     with workspace.reader() as db:
@@ -35,6 +45,8 @@ def ontology_graph(name, snapshot_id=None, root=None):
 
     def citation(item):
         ref = item.data()
+        ref["source"] = source_label(item.source)
+        ref["locator"] = source_label(item.locator)
         if root and item.sha256:
             ref["verified"] = False
             if read:

@@ -1,0 +1,34 @@
+.nc-pair { display: grid; grid-template-columns: minmax(0, 1fr) auto minmax(0, 1fr); column-gap: 12px; align-items: end; }
+.nc-pair > div { min-width: 0; }
+.nc-pair > button { grid-column: 2; grid-row: 1; }
+.nc-pair > div:last-child { grid-column: 3; }
+.nc-pair .ant-select { width: 100%; margin-top: 4px; font-variant-numeric: tabular-nums; }
+.nc-pages { display: flex; align-items: center; justify-content: end; gap: 12px; margin: 8px 0; }
+.nc-history { display: grid; grid-template-columns: 1fr 1.1fr 1.2fr 170px; gap: 12px; padding: 10px 0; align-items: center; border-top: 1px solid var(--pto-border); }
+@media (max-width: 900px) {
+  .nc-history { grid-template-columns: 1fr 1fr; gap: 4px 10px; }
+  .nc-history button { justify-self: start; white-space: normal; height: auto; }
+}
+.native-changes h2 { margin-bottom: 4px; }
+.native-changes details { margin-top: 10px; }
+.native-changes summary small, .nc-record small { margin-inline-start: 6px; font-weight: 400; }
+.native-changes table { margin-top: 4px; }
+.native-changes table th:first-child { width: 26%; }
+.native-changes .nc-record { background: var(--pto-hover); }
+.native-changes .nc-record th, .native-changes .nc-record td { vertical-align: middle; }
+.nc-fields .ant-btn { font-size: 13px; margin-inline-start: -6px; }
+.nc-fields th[scope="row"] { color: var(--pto-text-secondary); }
+@media (max-width: 640px) {
+  .nc-pair { grid-template-columns: minmax(0, 1fr) auto; gap: 6px; }
+  .nc-pair > div:last-child { grid-column: 1; }
+  .nc-pair > button { grid-row: 1 / 3; align-self: center; transform: rotate(90deg); }
+  .nc-fields .ant-btn { height: auto; padding: 2px; margin: 0; font-size: 12px; white-space: normal; text-align: start; }
+  .nc-fields .ant-btn .anticon { display: none; }
+  .native-changes .nc-impact thead th:first-child, .native-changes .nc-impact thead th:last-child { font-size: 0; }
+  .nc-impact tr { display: grid; grid-template-columns: 1fr 1fr; gap: 0; }
+  .native-changes .nc-impact tr > :first-child, .nc-impact tr > :last-child {
+    grid-column: 1 / -1; width: auto; padding: 4px; border: none;
+  }
+  .nc-impact tbody th { margin-top: 10px; background: var(--pto-hover); }
+  .nc-impact tbody td:last-child { color: var(--pto-text-secondary); }
+}

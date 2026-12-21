@@ -157,7 +157,8 @@ export default function WorkspaceCheck() {
         {entry ? <nav className="decision-tabs" aria-label={zh ? "业务包" : "Package"}>
           {tabs.filter(([key]) => key === "check" || entry.reviews_enabled).map(([key, label, target]) => (view || "check") === key
             ? <strong key={key} aria-current="page">{label}</strong>
-            : <Link key={key} to={{ pathname: "/workspace/check", search: target }} state={state}>{label}</Link>)}
+            : <Link key={key} to={{ pathname: key === "reviews" && fromReview && new URLSearchParams(reviewSearch).get("view") === "changes"
+              ? "/workspace/overview" : "/workspace/check", search: target }} state={state}>{label}</Link>)}
         </nav> : <Text strong>{zh ? "业务包判定" : "Package checks"}</Text>}
         <Link to="/workspace" state={{ workspaceReturn: previous }}>{zh ? "返回本体工作区" : "Back to workspace"}</Link>
       </div>

@@ -9,6 +9,7 @@ import {
 } from "@ant-design/icons";
 import SigmaGraph from "../SigmaGraph";
 import Canvas from "./Canvas";
+import { EvidenceButton } from "../../evidence/EvidenceInspector";
 import { Blank, Fields, Panel, Sources } from "./Shared";
 import { display, focusOn, opposite } from "./graphData";
 
@@ -185,6 +186,7 @@ export default function Objects({ data, params, go, zh }) {
       )}
       <Fields values={relation.properties} />
       <Sources item={relation} zh={zh} />
+      <EvidenceButton data={data} item={relation} zh={zh} />
       <Button block onClick={() => go({ view: "model", relationship: relation.type })}>
         {zh ? "查看关系定义" : "Show relationship definition"}
       </Button>
@@ -212,6 +214,7 @@ export default function Objects({ data, params, go, zh }) {
         </Button>
       )}
       <Sources item={selected} zh={zh} />
+      <EvidenceButton data={data} item={selected} zh={zh} />
       <section>
         <h4>{zh ? "属性" : "Properties"}</h4>
         <Fields values={selected.properties} />

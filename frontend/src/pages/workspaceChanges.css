@@ -1,0 +1,55 @@
+.decision-workspace.workspace-changes { max-width: none; }
+.workspace-changes .workspace-note { margin: 8px 0 20px; color: var(--pto-text-secondary); font-size: 13px; }
+.change-options { display: flex; flex-wrap: wrap; gap: 4px; margin-block: 6px; }
+.change-options :is(a, button) {
+  display: inline-flex;
+  gap: 8px;
+  align-items: center;
+  border: 0;
+  padding: 5px 9px;
+  color: var(--pto-text-secondary);
+  font: inherit;
+  font-size: 13px;
+  background: transparent;
+  cursor: pointer;
+  border-radius: 5px;
+}
+.change-options :is(a, button):is(:hover, [aria-current], [aria-pressed="true"]) {
+  color: var(--pto-text);
+  background: var(--pto-hover);
+  text-decoration: none;
+}
+.change-options :is([aria-current], [aria-pressed="true"]) { font-weight: 600; }
+.change-options span { color: var(--pto-text-secondary); font-weight: 400; }
+.change-list { list-style: none; margin: 8px 0 16px; padding: 0; }
+.change-proposal {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) minmax(0, 1.45fr) auto 16px;
+  align-items: center;
+  gap: 8px 20px;
+  padding: 16px 8px;
+  border-top: 1px solid var(--pto-border);
+  color: inherit;
+}
+.change-proposal > div { min-width: 0; }
+.change-proposal .anticon { color: var(--pto-text-secondary); font-size: 13px; }
+.workspace-changes .change-proposal:hover { background: var(--pto-hover); text-decoration: none; color: inherit; }
+.change-proposal:hover strong, .change-back:hover { text-decoration: underline; text-underline-offset: 3px; }
+.change-status { text-align: right; font-weight: 500; }
+.change-status small { font-weight: 400; }
+.change-back { display: inline-flex; align-items: center; gap: 6px; margin: 0 0 12px; font-size: 13px; }
+.change-label { display: inline-block; margin-inline-start: 8px; font-size: 12px; }
+.change-cases { margin-top: 0; }
+.change-cases th:first-child { width: 26%; }
+.change-cases th, .change-cases td { padding-block: 12px; }
+@media (max-width: 900px) {
+  .change-proposal { grid-template-columns: minmax(0, 1fr) auto; gap: 6px; }
+  .change-proposal > .anticon { display: none; }
+  .change-status { grid-area: 1 / 2; max-width: 180px; }
+  .change-impact { grid-column: 1 / -1; }
+}
+@media (max-width: 560px) {
+  .change-status { max-width: 120px; }
+  .change-cases th:first-child { width: 30%; }
+  .change-label { display: block; margin: 3px 0; }
+}

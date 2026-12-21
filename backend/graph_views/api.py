@@ -4,7 +4,7 @@ import json
 import os
 from pathlib import Path
 import sqlite3
-from typing import Annotated
+from typing import Annotated, Literal
 
 from fastapi import APIRouter, Depends, HTTPException, Query
 from pydantic import BaseModel, ConfigDict, Field
@@ -22,6 +22,7 @@ from retail_returns.service import RETURN_ELIGIBILITY, bind_returns
 from workspace_runtime_api import local_only, shared_names
 
 from . import release, returns
+from .overview import ontology_overview
 from .projection import ontology_graph
 
 router = APIRouter(prefix="/api/runtime", tags=["Graph views"], dependencies=[Depends(local_only)])
@@ -55,6 +56,33 @@ def source_root(name):
         if path.is_absolute():
             return path
     return None
+
+
+class OverviewQuery(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+    workspace: str
+    snapshot_id: str | None = Field(None, min_length=1, max_length=128)
+    compare_to: str | None = Field(None, min_length=1, max_length=128)
+    offset: int = Field(0, ge=0)
+    limit: int = Field(50, ge=1, le=100)
+    filter: Literal["all", "changed", "new-gaps", "effects", "gaps", "status"] = "all"
+
+
+@router.get("/ontology-overview")
+def overview(query: Annotated[OverviewQuery, Query()]):
+    """Inspect a CLI snapshot and optionally compare it against an earlier baseline."""
+    if query.workspace not in ontology_names():
+        raise HTTPException(404, "workspace_unavailable")
+    try:
+        return ontology_overview(query.workspace, root=source_root(query.workspace),
+                                 snapshot_id=query.snapshot_id, compare_to=query.compare_to,
+                                 offset=query.offset, limit=query.limit, show=query.filter)
+    except SnapshotUnavailableError:
+        raise HTTPException(410, "snapshot_unavailable") from None
+    except WorkspaceError:
+        raise HTTPException(404, "workspace_unavailable") from None
+    except (ValueError, OSError, KeyError, OverflowError, sqlite3.Error):
+        raise HTTPException(503, "source_unavailable") from None
 
 
 def evaluate(query, scope, binding, version):
