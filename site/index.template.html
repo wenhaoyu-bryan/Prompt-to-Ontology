@@ -16,6 +16,8 @@
   <link rel="alternate" hreflang="x-default" href="$site_url">
   <link rel="icon" href="${asset}brand.svg" type="image/svg+xml">
   <link rel="stylesheet" href="${asset}site.css">
+  <link rel="stylesheet" href="${asset}pilot.css">
+  <script src="${asset}pilot.js" defer></script>
   <script src="${asset}workspace.js" defer></script>
   <script src="${asset}site.js" defer></script>
 </head>
@@ -46,6 +48,18 @@
       <symbol id="i-focus" viewBox="0 0 24 24"><circle cx="12" cy="12" r="8"/><circle cx="12" cy="12" r="3"/><path d="M12 2v2m0 16v2M2 12h2m16 0h2"/></symbol>
       <symbol id="i-code" viewBox="0 0 24 24"><path d="M8 4H7a2 2 0 0 0-2 2v3l-2 3 2 3v3a2 2 0 0 0 2 2h1M16 4h1a2 2 0 0 1 2 2v3l2 3-2 3v3a2 2 0 0 1-2 2h-1"/></symbol>
       <symbol id="i-menu" viewBox="0 0 24 24"><path d="M3 6h18M3 12h18M3 18h18"/></symbol>
+      <symbol id="i-user" viewBox="0 0 24 24"><circle cx="12" cy="8" r="4"/><path d="M4 21v-2a6 6 0 0 1 6-6h4a6 6 0 0 1 6 6v2"/></symbol>
+      <symbol id="i-delta" viewBox="0 0 24 24"><circle cx="6" cy="6" r="3"/><circle cx="18" cy="18" r="3"/><path d="M6 9v11M18 15V9a3 3 0 0 0-3-3h-2m3-3-3 3 3 3"/></symbol>
+      <symbol id="i-grid" viewBox="0 0 24 24"><rect x="3" y="3" width="18" height="18" rx="2"/><path d="M3 10h18M10 10v11"/></symbol>
+      <symbol id="i-chevron" viewBox="0 0 24 24"><path d="m6 9 6 6 6-6"/></symbol>
+      <symbol id="i-right" viewBox="0 0 24 24"><path d="m9 6 6 6-6 6"/></symbol>
+      <symbol id="i-link" viewBox="0 0 24 24"><path d="m10 8 3-3a4.95 4.95 0 0 1 7 7l-3 3M14 16l-3 3a4.95 4.95 0 0 1-7-7l3-3m1 4 6-6"/></symbol>
+      <symbol id="i-expand" viewBox="0 0 24 24"><path d="M3 9V3h6M15 3h6v6M3 15v6h6m6 0h6v-6"/></symbol>
+      <symbol id="i-swap" viewBox="0 0 24 24"><path d="M3 8h18l-5-5m5 13H3l5 5"/></symbol>
+      <symbol id="i-failed" viewBox="0 0 24 24"><circle cx="12" cy="12" r="9"/><path d="m9 9 6 6-6-6m0 6 6-6"/></symbol>
+      <symbol id="i-unknown" viewBox="0 0 24 24"><circle cx="12" cy="12" r="9"/><path d="M9 9a3 3 0 1 1 4.7 2.5c-1.2.7-1.7 1.1-1.7 2.3m0 2.9v.2"/></symbol>
+      <symbol id="i-approve" viewBox="0 0 24 24"><path d="M8 5H5a1 1 0 0 0-1 1v14q0 1 1 1h14q1 0 1-1V6q0-1-1-1h-3"/><rect x="8" y="3" width="8" height="4" rx="1"/><path d="m8 14 3 3 5-6"/></symbol>
+      <symbol id="i-agent" viewBox="0 0 24 24"><rect x="3" y="4" width="18" height="16" rx="3"/><path d="m7 9 3 3-3 3m6 0h4"/></symbol>
     </defs>
   </svg>
   <header class="site-header">
@@ -55,9 +69,9 @@
         Prompt-to-Ontology
       </a>
       <nav id="navigation" class="header-nav" aria-label="$navigation">
-        <a href="#workbench">$nav_workbench</a>
-        <a href="#demo">$nav_demo</a>
-        <a href="#start">$nav_start</a>
+        <a href="#playground">$nav_workbench</a>
+        <a href="#demo" title="$try_demo">$nav_demo</a>
+        <a data-start-pilot href="#start">$nav_start</a>
         <a href="$repo/tree/main/docs">$nav_docs <svg class="icon" aria-hidden="true"><use href="#i-up"></use></svg></a>
       </nav>
       <div class="header-links">
@@ -73,11 +87,88 @@
 
   <main id="main">
     <section class="wrap hero" aria-labelledby="hero-heading">
-      <h1 id="hero-heading">$headline</h1>
-      <p>$description</p>
-      <div class="actions">
-        <a class="button primary" data-cli href="#start"><svg class="icon" aria-hidden="true"><use href="#i-terminal"></use></svg> $run_locally</a>
-        <a class="button secondary" href="#demo">$try_demo <svg class="icon" aria-hidden="true"><use href="#i-down"></use></svg></a>
+      <div class="intro">
+        <h1 id="hero-heading">$headline <span>$headline_end</span></h1>
+        <p>$description</p>
+        <div class="actions">
+          <a class="button primary" id="try-pilot" href="#playground">$explore <svg class="icon" aria-hidden="true"><use href="#i-down"></use></svg></a>
+          <button type="button" class="button secondary" id="ask-agent" aria-haspopup="dialog"><svg class="icon" aria-hidden="true"><use href="#i-agent"></use></svg> $ask_agent</button>
+        </div>
+      </div>
+      $flow
+    </section>
+
+    <section id="playground" class="wrap playground" aria-label="$nav_workbench" hidden>
+      <div class="lab" id="lab">
+        <div class="lab-header">
+          <button class="directory-btn" type="button" id="directory-btn" aria-haspopup="dialog" aria-label="$directory">
+            <svg class="icon" aria-hidden="true"><use href="#i-folder"></use></svg> <span>pilot</span><svg class="icon" aria-hidden="true"><use href="#i-chevron"></use></svg>
+          </button>
+          <div class="lab-tabs" role="group" aria-label="$workspace_views">
+            <button type="button" data-panel="overview"><svg class="icon" aria-hidden="true"><use href="#i-grid"></use></svg> $overview</button>
+            <button type="button" data-panel="graph"><svg class="icon" aria-hidden="true"><use href="#i-graph"></use></svg> $lab_graph</button>
+            <button type="button" data-panel="changes"><svg class="icon" aria-hidden="true"><use href="#i-delta"></use></svg> $changes</button>
+          </div>
+          <div class="lab-tools">
+            <button type="button" id="share-pilot" aria-label="$share" title="$share"><svg class="icon" aria-hidden="true"><use href="#i-link"></use></svg> <span>$share</span></button>
+            <button type="button" id="expand-pilot" aria-label="$expand" title="$expand" aria-haspopup="dialog"><svg class="icon" aria-hidden="true"><use href="#i-expand"></use></svg></button>
+          </div>
+        </div>
+        <div id="pilot-content" class="pilot-content"></div>
+        <div class="sr-only" id="pilot-status" role="status"></div>
+      </div>
+      <div class="workspace-caption">
+        <span>$pilot_caption</span>
+        <a class="text-link" data-start-pilot href="#start">$cli_replay <svg class="icon" aria-hidden="true"><use href="#i-down"></use></svg></a>
+      </div>
+    </section>
+    <noscript><p class="wrap"><a class="text-link" href="$repo/blob/main/docs/ontology-cli.md">$cli_replay <svg class="icon" aria-hidden="true"><use href="#i-up"></use></svg></a></p></noscript>
+
+    <section id="demo" class="section demo" aria-labelledby="demo-heading">
+      <div class="wrap">
+        <p class="eyebrow"><svg class="icon" aria-hidden="true"><use href="#i-rules"></use></svg>$demo_label</p>
+        <h2 id="demo-heading">$demo_heading</h2>
+        <div class="demo-intro">
+          <p>$demo_description</p>
+          <div id="policy-controls" class="policy-controls" hidden>
+            <div id="policy-switch" class="segmented" role="group" aria-label="$window_selector" aria-describedby="preview-note">
+              <button type="button" data-policy="current" aria-pressed="true">$current_window</button>
+              <button type="button" data-policy="draft" aria-pressed="false">$draft_window</button>
+            </div>
+            <p id="preview-note">$preview_note</p>
+          </div>
+        </div>
+        <noscript><p class="script-note">$demo_noscript</p></noscript>
+        <div id="draft-impact" role="status" aria-atomic="true"></div>
+        <div id="decision-panel" class="decision-panel" hidden>
+          <div class="line-picker">
+            <p class="picker-label" id="order-selector">$order_selector</p>
+            <div id="line-options" class="line-options" role="group" aria-labelledby="order-selector"></div>
+          </div>
+          <div class="decision-detail">
+            <div class="result">
+              <div aria-live="polite" aria-atomic="true">
+                <h3 id="result-title"></h3>
+                <p id="result-explanation"></p>
+              </div>
+              <button type="button" id="result-json" class="text-button"><svg class="icon" aria-hidden="true"><use href="#i-code"></use></svg>$view_result</button>
+            </div>
+            <div id="window-chart" class="window-chart" aria-hidden="true">
+              <div class="scale"><div class="period"></div><div class="marker"></div></div>
+              <div class="scale-labels"><span id="start-day"></span><span id="end-day"></span></div>
+            </div>
+            <dl id="facts" class="facts"></dl>
+            <div class="result-foot">
+              <p id="request" class="request"></p>
+              <a class="text-link" data-cli href="#start"><svg class="icon" aria-hidden="true"><use href="#i-terminal"></use></svg>$cli_record</a>
+              <a id="see-graph" aria-controls="workbench" href="#workbench" class="text-link"><svg class="icon" aria-hidden="true"><use href="#i-graph"></use></svg>$see_graph</a>
+            </div>
+          </div>
+        </div>
+        <div class="demo-caption">
+          <p>$demo_caption</p>
+          <a class="text-link" href="$source">$view_dataset <svg class="icon" aria-hidden="true"><use href="#i-up"></use></svg></a>
+        </div>
       </div>
     </section>
 
@@ -129,55 +220,6 @@
         <a class="text-link" href="$repo/blob/main/docs/product-workflow.md">$workbench_guide <svg class="icon" aria-hidden="true"><use href="#i-up"></use></svg></a>
       </div>
     </section>
-    <noscript><p class="wrap"><a class="text-link" href="$repo/blob/main/docs/product-workflow.md">$workbench_guide <svg class="icon" aria-hidden="true"><use href="#i-up"></use></svg></a></p></noscript>
-
-    <section id="demo" class="section demo" aria-labelledby="demo-heading">
-      <div class="wrap">
-        <p class="eyebrow"><svg class="icon" aria-hidden="true"><use href="#i-rules"></use></svg>$demo_label</p>
-        <h2 id="demo-heading">$demo_heading</h2>
-        <div class="demo-intro">
-          <p>$demo_description</p>
-          <div id="policy-controls" class="policy-controls" hidden>
-            <div id="policy-switch" class="segmented" role="group" aria-label="$window_selector" aria-describedby="preview-note">
-              <button type="button" data-policy="current" aria-pressed="true">$current_window</button>
-              <button type="button" data-policy="draft" aria-pressed="false">$draft_window</button>
-            </div>
-            <p id="preview-note">$preview_note</p>
-          </div>
-        </div>
-        <noscript><p class="script-note">$demo_noscript</p></noscript>
-        <div id="draft-impact" role="status" aria-atomic="true"></div>
-        <div id="decision-panel" class="decision-panel" hidden>
-          <div class="line-picker">
-            <p class="picker-label" id="order-selector">$order_selector</p>
-            <div id="line-options" class="line-options" role="group" aria-labelledby="order-selector"></div>
-          </div>
-          <div class="decision-detail">
-            <div class="result">
-              <div aria-live="polite" aria-atomic="true">
-                <h3 id="result-title"></h3>
-                <p id="result-explanation"></p>
-              </div>
-              <button type="button" id="result-json" class="text-button"><svg class="icon" aria-hidden="true"><use href="#i-code"></use></svg>$view_result</button>
-            </div>
-            <div id="window-chart" class="window-chart" aria-hidden="true">
-              <div class="scale"><div class="period"></div><div class="marker"></div></div>
-              <div class="scale-labels"><span id="start-day"></span><span id="end-day"></span></div>
-            </div>
-            <dl id="facts" class="facts"></dl>
-            <div class="result-foot">
-              <p id="request" class="request"></p>
-              <a class="text-link" data-cli href="#start"><svg class="icon" aria-hidden="true"><use href="#i-terminal"></use></svg>$cli_record</a>
-              <a id="see-graph" href="#workbench" class="text-link"><svg class="icon" aria-hidden="true"><use href="#i-graph"></use></svg>$see_graph</a>
-            </div>
-          </div>
-        </div>
-        <div class="demo-caption">
-          <p>$demo_caption</p>
-          <a class="text-link" href="$source">$view_dataset <svg class="icon" aria-hidden="true"><use href="#i-up"></use></svg></a>
-        </div>
-      </div>
-    </section>
 
     <section id="start" class="section start" aria-labelledby="start-heading">
       <div class="wrap split">
@@ -185,13 +227,15 @@
           <p class="eyebrow"><svg class="icon" aria-hidden="true"><use href="#i-terminal"></use></svg>$start_label</p>
           <h2 id="start-heading">$start_heading</h2>
           <p id="start-description" class="section-copy">$start_description</p>
+          <a class="text-link" id="pilot-guide" hidden href="$repo/blob/main/docs/ontology-cli.md#run-a-decision">$pilot_guide <svg class="icon" aria-hidden="true"><use href="#i-up"></use></svg></a>
           <a class="text-link" id="cli-guide" href="$repo/blob/main/docs/cli.md">$cli_guide <svg class="icon" aria-hidden="true"><use href="#i-up"></use></svg></a>
           <a class="text-link" id="mcp-guide" hidden href="$repo/blob/main/docs/retail-returns-mcp.md">$agent_guide <svg class="icon" aria-hidden="true"><use href="#i-up"></use></svg></a>
         </div>
         <div class="terminal">
           <div class="terminal-bar">
             <div class="terminal-tabs" role="group" aria-label="$setup_selector">
-              <button type="button" data-setup="cli" aria-pressed="true">p2o CLI</button>
+              <button type="button" data-setup="pilot" aria-pressed="false">$pilot_tab</button>
+              <button type="button" data-setup="cli" aria-pressed="true">$retail_tab</button>
               <button type="button" data-setup="web" aria-pressed="false">$web</button>
               <button type="button" data-setup="agent" aria-pressed="false">Codex</button>
               <button type="button" data-setup="claude" aria-pressed="false">Claude</button>
@@ -206,6 +250,21 @@ python -m pip install .
 p2o check return-eligibility --data sample-data/retail-returns \
   $cli_query --json</code></pre>
           <p id="setup-detail" class="setup-detail" aria-live="polite">$cli_detail</p>
+          <template id="pilot-commands">(
+  set -e
+  P2O_HOME=$$(mktemp -d)
+  export P2O_HOME
+  d=sample-data/project-records
+  p2o ontology create pilot --schema "$$d/schema.json"
+  p2o facts import "$$d/facts.jsonl" --workspace pilot --source-root "$$d"
+  p2o relations import "$$d/relations.jsonl" --workspace pilot --source-root "$$d"
+  p2o ontology apply "$$d/decisions.json" --workspace pilot
+  for edit in rejected missing-review
+  do
+    p2o ontology impact "$$d/$$edit.json" --workspace pilot \
+      --source-root "$$d" --at $pilot_at
+  done
+)</template>
           <template id="web-commands">git clone --depth 1 $repo.git
 cd Prompt-to-Ontology
 cp .env.example .env
@@ -227,6 +286,14 @@ docker compose up --build --wait -d</template>
     </div>
   </footer>
 
+  <dialog id="pilot-full" aria-label="$nav_workbench"></dialog>
+  <dialog id="pilot-detail" class="pilot-detail" aria-labelledby="pilot-dialog-title">
+    <header class="dialog-heading">
+      <h2 id="pilot-dialog-title"></h2>
+      <form method="dialog"><button type="submit" aria-label="$close"><svg class="icon" aria-hidden="true"><use href="#i-close"></use></svg></button></form>
+    </header>
+    <div id="pilot-detail-body"></div>
+  </dialog>
   <dialog id="tour" aria-labelledby="workbench-heading">
     <header class="dialog-heading">
       <h2 id="workbench-heading">$workbench_label</h2>

@@ -1,0 +1,92 @@
+<svg class="flow" viewBox="0 0 596 300" fill="none" xmlns="http://www.w3.org/2000/svg"
+     role="group" aria-label="$flow_label" stroke-linejoin="round" stroke-linecap="round">
+  <defs>
+    <pattern id="blueprint" width="28" height="14" patternUnits="userSpaceOnUse">
+      <path d="M0 7 14 0 28 7 14 14Z" stroke="#acc7ee" stroke-width=".6"/>
+    </pattern>
+    <pattern id="hatch" width="4" height="4" patternUnits="userSpaceOnUse">
+      <path d="M0 4 4 0" stroke="#9ca3ac" stroke-width=".8"/>
+    </pattern>
+    <g id="flow-tile" stroke="#252b34" stroke-width="1.6">
+      <path fill="#e7e9ed" d="M-81 0 0 41 81 0V11L0 52-81 11Z"/>
+      <path fill="url(#hatch)" d="M0 41 81 0V11L0 52Z"/>
+      <path fill="#fff" d="M-81 0 0-41 81 0 0 41Z"/>
+      <path d="M0 41V52"/>
+    </g>
+    <g id="flow-sheet" stroke="#252b34" stroke-width="1.3">
+      <path fill="#fff" d="M0 0H47L61 14V76H0Z"/>
+      <path fill="#e2e9f2" d="M47 0V14H61"/>
+    </g>
+    <g id="flow-node" stroke="#235cac" stroke-width="1.6">
+      <path d="M-12 0v11a12 6 0 0 0 24 0V0" fill="#95bdf8"/>
+      <ellipse rx="12" ry="6" fill="#fff"/>
+      <path d="M-8 7v4m3-3v5" stroke="#fff" stroke-width="1"/>
+    </g>
+    <path id="flow-lines" d="m97 159 105 53 97-49 95 49 106-53M97 152l101-51 100 50 99-50 100 51"/>
+  </defs>
+  <g stroke="#c5cedb" stroke-width="1.1">
+    <path d="M29 118 205 30l84 42m30-6 72-36 179 90M88 215l98 49 65-32m95-1 64 32 96-48" stroke-dasharray="3 6"/>
+    <path d="M120 57h10m-5-5v10m124 205h10m-5-5v10m219-209h10m-5-5v10M28 216h10m-5-5v10m524-7h10m-5-5v10M302 26h10m-5-5v10"/>
+  </g>
+  <use href="#flow-lines" stroke="#acbede" stroke-width="1.4"/>
+  <use href="#flow-lines" class="signal" stroke="#205fb4" stroke-width="2.3" stroke-dasharray="7 205"/>
+  <g fill="#3977cd" stroke="white" stroke-width="1.4">
+    <path d="m198 96 9 5-9 5-9-5zm199 0 9 5-9 5-9-5zm-195 111 9 5-9 5-9-5zm192 0 9 5-9 5-9-5z"/>
+  </g>
+  <a href="#playground" data-flow="source" aria-label="$flow_source">
+    <title>$flow_source</title>
+    <g transform="translate(97 155)">
+      <use href="#flow-tile"/>
+      <g class="lift">
+        <use href="#flow-sheet" transform="matrix(1 .5 -1 .5 8 -74)"/>
+        <use href="#flow-sheet" transform="matrix(1 .5 -1 .5 8 -81)"/>
+        <g transform="matrix(1 .5 -1 .5 8 -88)">
+          <use href="#flow-sheet"/>
+          <path d="M10 14h22" stroke="#3267b1" stroke-width="5"/>
+          <path d="M10 26h40M10 34h40M10 42h28M10 55h40M10 63h21" stroke="#373f4c" stroke-width="2.4"/>
+        </g>
+      </g>
+    </g>
+  </a>
+  <a href="#playground" data-flow="model" aria-label="$flow_model">
+    <title>$flow_model</title>
+    <g transform="translate(298 147)" stroke="#245da8" stroke-width="1.7">
+      <path d="m-112 26 112-56 112 56v12L0 94l-112-56Z" fill="#e1edff"/>
+      <path d="M0 82v12M-112 26 0 82l112-56" fill="#fff"/>
+      <path d="m-112 9 112-56 112 56v12L0 77l-112-56Z" fill="#83b1f1"/>
+      <path d="M-112 9 0 65 112 9V21L0 77V65" fill="#3976c8"/>
+      <path d="M-112-9 0-65 112-9V3L0 59-112 3Z" fill="#d6e7ff"/>
+      <path d="M0 47v12" />
+      <path d="M-112-9 0-65 112-9 0 47Z" fill="#f1f6ff"/>
+      <path d="M-112-9 0-65 112-9 0 47Z" stroke="none" fill="url(#blueprint)"/>
+      <g class="lift">
+        <path d="M-68-12 0-46l67 34L0 21Zm0 0 68-6 67 6M0-46v67" stroke-width="2"/>
+        <use href="#flow-node" x="-68" y="-23"/>
+        <use href="#flow-node" y="-57"/>
+        <use href="#flow-node" x="67" y="-23"/>
+        <use href="#flow-node" y="10"/>
+        <path d="M-18-42v24a18 9 0 0 0 36 0v-24" fill="#397bd4"/>
+        <ellipse cy="-42" rx="18" ry="9" fill="#669ff0"/>
+        <ellipse cy="-42" rx="8" ry="4" fill="#fff" stroke="none"/>
+        <path d="M-13-32v13m4-11v14" stroke="#b9d9ff" stroke-width="1.3"/>
+      </g>
+      <path d="M-98 16v3m6 0v3m6 0v3" stroke="#fff" stroke-width="2.2"/>
+    </g>
+  </a>
+  <a href="#playground" data-flow="agent" aria-label="$ask_agent">
+    <title>$ask_agent</title>
+    <g transform="translate(499 155)">
+      <use href="#flow-tile"/>
+      <g class="lift" stroke="#252b34" stroke-width="1.65" transform="matrix(1 -.5 0 1 -51 -54)">
+        <path d="M0 0 10-1H98L106 7v73H9L0 71Z" fill="#e9edf3"/>
+        <path d="M0 0H98l8 8H9Z" fill="#fff"/>
+        <rect x="9" y="8" width="97" height="72" rx="3" fill="#fff"/>
+        <path d="M9 23h97"/>
+        <path d="M16 15h.3m5 0h.3m5 0h.3" stroke-width="3.1"/>
+        <path d="m32 39 14 12-14 12" stroke-width="4.7"/>
+        <path d="M57 63h19" stroke-width="4.7" stroke="#3267b1"/>
+        <path d="M0 0 9 8M0 0v71l9 9"/>
+      </g>
+    </g>
+  </a>
+</svg>
