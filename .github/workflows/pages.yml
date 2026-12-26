@@ -5,6 +5,7 @@ on:
     paths:
       - "site/**"
       - "sample-data/retail-returns/**"
+      - "sample-data/project-records/**"
       - "backend/retail_returns/**"
       - "backend/p2o/**"
       - "frontend/public/brand/favicon.svg"
@@ -15,6 +16,7 @@ on:
     paths:
       - "site/**"
       - "sample-data/retail-returns/**"
+      - "sample-data/project-records/**"
       - "backend/retail_returns/**"
       - "backend/p2o/**"
       - "frontend/public/brand/favicon.svg"
@@ -53,6 +55,7 @@ jobs:
         run: |
           node --check site/assets/site.js
           node --check site/assets/workspace.js
+          node --check site/assets/pilot.js
           python -m unittest discover -s site -p 'test_*.py'
           python site/build.py
 

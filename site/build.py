@@ -1,4 +1,4 @@
-"""Build the bilingual GitHub Pages site using the bundled Retail Returns data."""
+"""Build the bilingual GitHub Pages site from the pilot and Retail Returns samples."""
 
 import argparse
 import csv
@@ -54,6 +54,13 @@ def source_revision(ref: str) -> str:
     inputs = [SAMPLE / name for name in (*CSV_IDS, POLICIES, "questions.json", "rules.json")]
     inputs.extend(ROOT / "backend" / "retail_returns" / name for name in ("service.py", "snapshots.py", "fields.py", "examples.py", "lookup.py"))
     inputs.extend(ROOT / "backend" / "p2o" / name for name in ("declarative.py", "execution.py", "rules.py", "storage.py"))
+    inputs.extend(ROOT / "sample-data" / "project-records" / name for name in (
+        "brief.md", "reassessment.md", "facts.jsonl", "relations.jsonl", "schema.json",
+        "decisions.json", "rejected.json", "missing-review.json",
+    ))
+    inputs.extend(ROOT / "backend" / "p2o" / "ontology" / name for name in (
+        "model.py", "store.py", "evidence.py", "evaluation.py", "declarations.py", "impact.py",
+    ))
     for path in inputs:
         tracked = subprocess.check_output(
             ["git", "show", f"{revision}:{path.relative_to(ROOT).as_posix()}"], cwd=ROOT
@@ -170,7 +177,10 @@ def demo_data(revision: str) -> dict:
                 "sources": sources,
             })
 
+    pilot = json.loads(subprocess.check_output([sys.executable, "-B", str(SITE / "pilot.py")], cwd=ROOT))
+    pilot["source"] = f"{REPOSITORY}/blob/{revision}/sample-data/project-records/"
     return {
+        "pilot": pilot,
         "featured": FEATURED_LINE,
         "policyId": policy.policy_id,
         "currentDays": policy.return_window_days,
@@ -184,7 +194,9 @@ def demo_data(revision: str) -> dict:
 
 
 def render(output: Path, demo: dict, revision: str) -> None:
-    template = Template((SITE / "index.template.html").read_text(encoding="utf-8"))
+    markup = (SITE / "index.template.html").read_text(encoding="utf-8")
+    artwork = (SITE / "flow.svg").read_text(encoding="utf-8")
+    template = Template(markup.replace("$flow", artwork))
     effective = datetime.fromisoformat(demo["policyEffectiveFrom"])
     for lang, page, prefix, switch in (("en", "", "./", "./zh/"), ("zh-CN", "zh/", "../", "../")):
         translation = json.loads((SITE / "locales" / f"{lang}.json").read_bytes())
@@ -207,6 +219,7 @@ def render(output: Path, demo: dict, revision: str) -> None:
             **translation,
             "lang": lang,
             "cli_query": featured["cli"],
+            "pilot_at": demo["pilot"]["at"],
             "cli_detail": interface["cli_detail"].format(id=featured["id"], status=featured["current"]["status"]),
             "asset": f"{prefix}assets/",
             "switch": switch,
@@ -234,7 +247,7 @@ def build(output: Path, ref: str) -> None:
     render(output, demo_data(revision), revision)
     assets = output / "assets"
     assets.mkdir(exist_ok=True)
-    for name in ("site.css", "site.js", "workspace.js"):
+    for name in ("site.css", "site.js", "workspace.js", "pilot.js", "pilot.css"):
         shutil.copyfile(SITE / "assets" / name, assets / name)
     shutil.copyfile(ROOT / "frontend" / "public" / "brand" / "favicon.svg", assets / "brand.svg")
     for name in ARCHIVE_IMAGES:

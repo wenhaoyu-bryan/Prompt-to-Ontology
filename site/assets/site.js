@@ -110,8 +110,8 @@ const draftImpactText = format(words.draft_changes[changes.length === 0 ? "none"
 });
 const languageLink = byId("language-switch");
 const otherPage = new URL(languageLink.href);
-const smallScreen = matchMedia("(max-width: 650px)");
-let setupMode = ["web", "agent", "claude"].includes(query.get("setup")) ? query.get("setup") : "cli";
+const defaultScope = matchMedia("(max-width: 650px)").matches ? "path" : "all";
+let setupMode = ["cli", "web", "agent", "claude"].includes(query.get("setup")) ? query.get("setup") : "pilot";
 let currentView;
 let graphScope;
 
@@ -121,8 +121,8 @@ function syncNavigation() {
     ["line", selected.id, featured.id],
     ["policy", policyMode, "current"],
     ["view", currentView, "graph"],
-    ["scope", graphScope, smallScreen.matches ? "path" : "all"],
-    ["setup", setupMode, "cli"],
+    ["scope", graphScope, defaultScope],
+    ["setup", setupMode, "pilot"],
   ]) {
     if (value === initial) page.searchParams.delete(key);
     else page.searchParams.set(key, value);
@@ -147,7 +147,7 @@ function compare(id) {
 const workspace = createWorkspace({
   demo, words,
   initialView: query.get("view"),
-  initialScope: query.get("scope") ?? (smallScreen.matches ? "path" : "all"),
+  initialScope: query.get("scope") ?? defaultScope,
   onLine: chooseLine,
   onCompare: compare,
   onSource(source) {
@@ -160,8 +160,20 @@ const workspace = createWorkspace({
     syncNavigation();
   },
 });
-byId("see-graph").addEventListener("click", () => workspace.showView("graph"));
-window.addEventListener("hashchange", syncNavigation);
+// The original retail graph stays available from existing links and from each case.
+const retail = byId("workbench");
+retail.hidden = location.hash !== "#workbench" && !query.has("view") && !query.has("scope");
+byId("see-graph").addEventListener("click", () => {
+  retail.hidden = false;
+  workspace.showView("graph");
+});
+window.addEventListener("hashchange", () => {
+  if (location.hash === "#workbench" && retail.hidden) {
+    retail.hidden = false;
+    retail.scrollIntoView();
+  }
+  syncNavigation();
+});
 
 const maxWindow = Math.max(...demo.cases.flatMap(item =>
   [item.current.policy.return_window_days, item.draft.policy.return_window_days, item.current.elapsed_days]));
@@ -267,6 +279,7 @@ const setupTabs = Array.from(document.querySelectorAll("[data-setup]"));
 const setupCode = byId("setup-code");
 const setupDetail = byId("setup-detail");
 const cliCommands = setupCode.textContent;
+const pilotCommands = cliCommands.split("p2o check ")[0] + byId("pilot-commands").content.textContent;
 const cliHeading = byId("start-heading").textContent;
 const cliDescription = byId("start-description").textContent;
 const webCommands = byId("web-commands").content.textContent;
@@ -281,11 +294,16 @@ function renderSetup(mode) {
   syncNavigation();
   setupTabs.forEach((tab) => tab.setAttribute("aria-pressed", String(tab.dataset.setup === mode)));
   const cli = mode === "cli";
-  byId("start-heading").textContent = cli ? cliHeading : words.setup_heading;
-  byId("start-description").textContent = cli ? cliDescription : words.setup_description;
+  const pilot = mode === "pilot";
+  byId("start-heading").textContent = pilot ? words.pilotHeading : cli ? cliHeading : words.setup_heading;
+  byId("start-description").textContent = pilot ? words.pilotDescription : cli ? cliDescription : words.setup_description;
   byId("cli-guide").hidden = !cli;
-  byId("mcp-guide").hidden = cli;
-  if (cli) {
+  byId("pilot-guide").hidden = !pilot;
+  byId("mcp-guide").hidden = cli || pilot;
+  if (pilot) {
+    setupCode.textContent = pilotCommands;
+    setupDetail.textContent = words.pilotDetail;
+  } else if (cli) {
     setupCode.textContent = cliCommands.replace(featured.cli, () => selected.cli);
     setupDetail.textContent = format(words.cli_detail, { id: selected.id, status: selected.current.status });
   } else if (mode !== "web") {
@@ -309,6 +327,9 @@ function renderSetup(mode) {
 
 renderDecision();
 if (setupMode !== "cli") renderSetup(setupMode);
+for (const link of document.querySelectorAll("[data-start-pilot]")) {
+  link.addEventListener("click", () => renderSetup("pilot"));
+}
 for (const link of document.querySelectorAll("[data-cli]")) {
   link.addEventListener("click", () => renderSetup("cli"));
 }
@@ -337,3 +358,5 @@ copyButton.addEventListener("click", async () => {
     copyStatus.textContent = "";
   }, 2200);
 });
+
+createPilot({ pilot: demo.pilot, labels: words.lab, syncNavigation, copied: words.copied });

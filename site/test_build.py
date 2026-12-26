@@ -1,6 +1,8 @@
 """Verify the Pages build, including project-subpath navigation and demo provenance."""
 
+import hashlib
 import json
+import os
 import re
 import shlex
 import subprocess
@@ -69,6 +71,74 @@ class SiteBuildTest(unittest.TestCase):
                     if url.fragment:
                         self.assertIn(url.fragment, document.ids, target)
         self.assertEqual(self.payload()["demo"], self.payload("zh/")["demo"])
+
+    def test_pilot_snapshots_match_the_cli_for_both_independent_edits(self):
+        pilot = self.payload()["demo"]["pilot"]
+        versions = pilot["snapshots"]
+        sample = ROOT / "sample-data" / "project-records"
+        with tempfile.TemporaryDirectory() as home:
+            def cli(*args):
+                return json.loads(subprocess.check_output(
+                    [sys.executable, "-B", "-m", "p2o", *args, "--json"],
+                    env={**os.environ, "P2O_HOME": home}, cwd=ROOT / "backend",
+                ))
+
+            cli("ontology", "create", "pilot", "--schema", sample / "schema.json")
+            for kind in ("facts", "relations"):
+                cli(kind, "import", sample / f"{kind}.jsonl", "--workspace", "pilot", "--source-root", sample)
+            base = cli("ontology", "apply", sample / "decisions.json", "--workspace", "pilot")
+            self.assertEqual(base["snapshot_id"], versions["original"]["snapshot_id"])
+            for name, status in (("rejected", "failed"), ("missing-review", "unknown")):
+                report = cli("ontology", "impact", sample / f"{name}.json", "--workspace", "pilot",
+                             "--source-root", sample, "--at", pilot["at"])
+                item, = report["items"]
+                self.assertEqual(report["base_snapshot_id"], base["snapshot_id"])
+                self.assertEqual(report["snapshot_id"], versions[name]["snapshot_id"])
+                self.assertEqual(item["before"]["status"], "passed")
+                self.assertEqual(item["after"]["status"], status)
+                self.assertEqual(item["after"]["rule_outcomes"], versions[name]["result"]["rule_outcomes"])
+                self.assertEqual(item["edited_records"], pilot["comparisons"]["original"][name]["edited_records"])
+                self.assertEqual(item["changed_rules"], ["acceptance"])
+
+    def test_evidence_stays_on_its_snapshot_when_a_link_is_removed(self):
+        pilot = self.payload()["demo"]["pilot"]
+        original, rejected, missing = (pilot["snapshots"][k] for k in ("original", "rejected", "missing-review"))
+        self.assertTrue(original["records"]["A1"]["properties"]["approved"])
+        self.assertFalse(rejected["records"]["A1"]["properties"]["approved"])
+        self.assertEqual(missing["records"]["A1"], original["records"]["A1"])
+        self.assertNotIn("R4", missing["records"])
+        self.assertEqual(missing["result"]["gaps"][0]["reason"], "missing_link:REVIEWS")
+        self.assertEqual(missing["result"]["gaps"][0]["at"]["id"], "V1")
+        self.assertIn("/blob/" + source_revision("HEAD") + "/sample-data/project-records/", pilot["source"])
+        for version in pilot["snapshots"].values():
+            self.assertEqual(version["facts"] + version["relations"], len(version["records"]))
+            for row in version["records"].values():
+                ref, = row["evidence"]
+                source = ROOT / "sample-data" / "project-records" / ref["source"]
+                line = source.read_text(encoding="utf-8").splitlines()[int(ref["locator"][1:]) - 1]
+                self.assertEqual(row["excerpt"], line)
+                self.assertEqual(ref["sha256"], hashlib.sha256(line.encode()).hexdigest())
+        for left, targets in pilot["comparisons"].items():
+            for right, diff in targets.items():
+                self.assertEqual(diff["change"], "unchanged" if left == right else "status_changed")
+                for edit in diff["edited_records"]:
+                    for key, absent in ((left, "added"), (right, "removed")):
+                        self.assertEqual(edit["id"] in pilot["snapshots"][key]["records"], edit["change"] != absent)
+
+    def test_pilot_controls_and_agent_prompt_have_both_locales(self):
+        for page, html in self.pages.items():
+            pilot = self.payload(page)["demo"]["pilot"]
+            labels = self.payload(page)["interface"]["lab"]
+            self.assertEqual(set(labels["scenarios"]), set(pilot["snapshots"]))
+            self.assertEqual(set(labels["statuses"]), {"passed", "failed", "unknown"})
+            self.assertIn(pilot["at"], html)
+            self.assertIn('href="#playground"', html)
+            self.assertIn('href="#demo"', html)
+            self.assertIn('data-setup="pilot"', html)
+            for panel in ("overview", "graph", "changes"):
+                self.assertIn(f'data-panel="{panel}"', html)
+            for marker in ("{before}", "{after}", "{at}"):
+                self.assertIn(marker, labels["prompt"])
 
     def test_sample_matches_existing_acceptance_cases(self):
         cases = {case["id"]: case for case in self.payload()["demo"]["cases"]}
