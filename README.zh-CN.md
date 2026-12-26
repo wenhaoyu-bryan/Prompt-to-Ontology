@@ -2,7 +2,11 @@
 
 与 Coding Agent 一起构建业务本体的开源学习实验室与工具箱。
 
-**[在线试算](https://wenhaoyu-bryan.github.io/Prompt-to-Ontology/zh/#demo)** · [让 Agent 跑第一道题](#让-coding-agent-跑第一道题) · [安装 CLI](#快速开始) · [跟着系列做](#building-an-ontology-system-with-coding-agents) · [参与贡献](#参与贡献) · [English](README.md)
+## [在线体验本体工作区 →](https://wenhaoyu-bryan.github.io/Prompt-to-Ontology/zh/#playground)
+
+在示例图谱里对比两版快照，追溯判定依据，查看原文。无需安装，也无需 API Key。
+
+[官网](https://wenhaoyu-bryan.github.io/Prompt-to-Ontology/zh/) · [让 Agent 跑第一道题](#让-coding-agent-跑第一道题) · [安装 CLI](#快速开始) · [跟着系列做](#building-an-ontology-system-with-coding-agents) · [参与贡献](#参与贡献) · [English](README.md)
 
 [![最新版本](https://img.shields.io/github/v/release/wenhaoyu-bryan/Prompt-to-Ontology?label=Latest%20release)](https://github.com/wenhaoyu-bryan/Prompt-to-Ontology/releases/latest)
 [![CI](https://github.com/wenhaoyu-bryan/Prompt-to-Ontology/actions/workflows/ci.yml/badge.svg?branch=main)](https://github.com/wenhaoyu-bryan/Prompt-to-Ontology/actions/workflows/ci.yml)

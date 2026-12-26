@@ -2,7 +2,11 @@
 
 An open-source learning lab and toolkit for building business ontologies with coding agents.
 
-**[Try the demo without installing](https://wenhaoyu-bryan.github.io/Prompt-to-Ontology/#demo)** · [Ask your agent](#ask-your-coding-agent) · [Install the CLI](#quick-start) · [Follow the series](#building-an-ontology-system-with-coding-agents) · [Contribute](#contribute) · [中文](README.zh-CN.md)
+## [Try the ontology workspace online →](https://wenhaoyu-bryan.github.io/Prompt-to-Ontology/#playground)
+
+Explore the sample graph, compare snapshots and trace a decision back to its source. No installation or API key needed.
+
+[Website](https://wenhaoyu-bryan.github.io/Prompt-to-Ontology/) · [Ask your agent](#ask-your-coding-agent) · [Install the CLI](#quick-start) · [Follow the series](#building-an-ontology-system-with-coding-agents) · [Contribute](#contribute) · [中文](README.zh-CN.md)
 
 [![Latest release](https://img.shields.io/github/v/release/wenhaoyu-bryan/Prompt-to-Ontology?label=Latest%20release)](https://github.com/wenhaoyu-bryan/Prompt-to-Ontology/releases/latest)
 [![CI](https://github.com/wenhaoyu-bryan/Prompt-to-Ontology/actions/workflows/ci.yml/badge.svg?branch=main)](https://github.com/wenhaoyu-bryan/Prompt-to-Ontology/actions/workflows/ci.yml)
